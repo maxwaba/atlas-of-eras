@@ -274,23 +274,8 @@ export default function App() {
   }, []);
 
   const handleSelectYear = useCallback((year: number) => {
+    // Keep the user's exact globe position & orientation while scrubbing years on the 3D clock!
     setSelectedYear(year);
-    // Sync to closest major chapter when scrubbing across its year
-    let bestIdx = 0;
-    let bestDiff = Infinity;
-    for (let i = 0; i < TIMELINE_EVENTS.length; i++) {
-      const diff = Math.abs(TIMELINE_EVENTS[i].year - year);
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        bestIdx = i;
-      }
-    }
-    const snapThreshold =
-      year < -10000 ? 18000 : year < -500 ? 350 : year < 1450 ? 80 : 4;
-    if (bestDiff <= snapThreshold) {
-      setActiveSubStageId(null);
-      setActiveIndex(bestIdx);
-    }
   }, []);
 
   const handleSelectWikiEntry = useCallback(

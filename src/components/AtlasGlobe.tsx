@@ -808,14 +808,12 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
 
         milestonePopupRef.current = popup;
 
-        map.flyTo({
+        map.easeTo({
           center: [entry.lng, entry.lat],
-          zoom: Math.max(map.getZoom(), 6.2),
-          pitch: 46,
-          bearing: 8,
-          speed: 0.95,
-          curve: 1.05,
-          maxDuration: 1800,
+          zoom: Math.max(map.getZoom(), 6.0),
+          bearing: map.getBearing(),
+          pitch: map.getPitch(),
+          duration: 1050,
           essential: true,
         });
       },
@@ -836,8 +834,9 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         touchPitch: true,
         touchZoomRotate: true,
         doubleClickZoom: true,
-        fadeDuration: 350,
-        maxTileCacheSize: 450,
+        fadeDuration: 280,
+        maxTileCacheSize: 900,
+        cancelPendingTileRequestsWhileZooming: true,
         refreshExpiredTiles: false,
         pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
         canvasContextAttributes: { antialias: true, powerPreference: 'high-performance' },
@@ -1872,21 +1871,29 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         });
       });
 
+      let lastTelemetryPush = 0;
+      const emitCameraTelemetry = (force = false) => {
+        if (!onCameraMove) return;
+        const now = performance.now();
+        if (!force && now - lastTelemetryPush < 80) return;
+        lastTelemetryPush = now;
+        const center = map.getCenter();
+        onCameraMove({
+          bearing: map.getBearing(),
+          pitch: map.getPitch(),
+          zoom: map.getZoom(),
+          lng: normalizeLng(center.lng),
+          lat: center.lat,
+        });
+      };
+
       map.on('move', () => {
-        if (onCameraMove) {
-          const center = map.getCenter();
-          onCameraMove({
-            bearing: map.getBearing(),
-            pitch: map.getPitch(),
-            zoom: map.getZoom(),
-            lng: normalizeLng(center.lng),
-            lat: center.lat,
-          });
-        }
+        emitCameraTelemetry(false);
         syncSpatialOverlaysRef.current();
       });
 
-      map.on('render', () => {
+      map.on('moveend', () => {
+        emitCameraTelemetry(true);
         syncSpatialOverlaysRef.current();
       });
 
@@ -2181,10 +2188,19 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       );
     }, [activeIndex, hasEntered, powerFilters]);
 
-    // 6. Camera FlyTo & Era-Reactive Sky Transition
+    // Track whether the user explicitly clicked Recenter vs. switched times/chapters
+    const lastRecenterTickRef = useRef(recenterTick);
+    const hasInitialCameraEntryRef = useRef(false);
+
+    // 6. Camera Transition & Era-Reactive Sky (preserves user's chosen globe orientation!)
     useEffect(() => {
       const map = mapRef.current;
       if (!map || !activeEvent || !hasEntered) return;
+
+      const isExplicitRecenter = recenterTick !== lastRecenterTickRef.current;
+      lastRecenterTickRef.current = recenterTick;
+      const isInitialEntry = !hasInitialCameraEntryRef.current;
+      hasInitialCameraEntryRef.current = true;
 
       const flyToChapter = () => {
         milestonePopupRef.current?.remove();
@@ -2193,16 +2209,28 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           orbitFrameRef.current = null;
         }
 
-        map.flyTo({
-          center: [activeEvent.camera.lng, activeEvent.camera.lat],
-          zoom: activeEvent.camera.zoom,
-          pitch: activeEvent.camera.pitch,
-          bearing: activeEvent.camera.bearing,
-          speed: activeEvent.camera.zoom >= 12 ? 1.25 : 0.92,
-          curve: 1.05,
-          maxDuration: 2200,
-          essential: true,
-        });
+        if (isExplicitRecenter || isInitialEntry) {
+          // On first entry or explicit Recenter, glide smoothly to the chapter's showcase vantage
+          map.easeTo({
+            center: [activeEvent.camera.lng, activeEvent.camera.lat],
+            zoom: activeEvent.camera.zoom,
+            pitch: activeEvent.camera.pitch,
+            bearing: activeEvent.camera.bearing,
+            duration: 1200,
+            essential: true,
+          });
+        } else {
+          // When selecting a different time/chapter, KEEP the user's chosen globe orientation
+          // (exact bearing & pitch) and use smooth easeTo without flyTo's zoom-out tile chopping!
+          map.easeTo({
+            center: [activeEvent.camera.lng, activeEvent.camera.lat],
+            zoom: activeEvent.camera.zoom,
+            bearing: map.getBearing(),
+            pitch: map.getPitch(),
+            duration: 1100,
+            essential: true,
+          });
+        }
 
         // Silently pre-warm browser cache with satellite tiles for adjacent chapters
         // so clicking Next/Prev glides in with minimal loading blocks
