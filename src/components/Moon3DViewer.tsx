@@ -525,7 +525,7 @@ export const Moon3DViewer: React.FC<Moon3DViewerProps> = ({
     <div
       data-draggable-panel
       style={panelStyle}
-      className={`pointer-events-auto fixed top-14 left-1/2 z-40 max-h-[calc(100vh-14.5rem)] w-[94vw] max-w-[740px] -translate-x-1/2 overflow-y-auto rounded-2xl border border-[#F4C430]/45 bg-[#070D19]/95 p-4 text-left shadow-[0_24px_64px_rgba(0,0,0,0.88)] backdrop-blur-xl ${
+      className={`pointer-events-auto fixed top-14 left-1/2 z-40 max-h-[calc(100dvh-10.5rem)] w-[95vw] max-w-[740px] -translate-x-1/2 overflow-y-auto rounded-2xl border border-[#F4C430]/45 bg-[#070D19]/95 p-3.5 text-left shadow-[0_24px_64px_rgba(0,0,0,0.88)] backdrop-blur-xl sm:p-4 md:max-h-[calc(100vh-14.5rem)] ${
         isDragging ? 'transition-none' : 'transition-shadow'
       }`}
     >

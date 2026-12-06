@@ -231,7 +231,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
         <aside
           data-draggable-panel
           style={drawerDragStyle}
-          className={`pointer-events-auto fixed inset-x-3 bottom-[9.75rem] z-30 md:inset-x-auto md:top-[5.25rem] md:bottom-auto md:left-4 md:w-[430px] md:max-h-[calc(100vh-16.75rem)] lg:w-[465px] ${
+          className={`pointer-events-auto fixed inset-x-2.5 bottom-[12.6rem] z-30 sm:inset-x-3 md:inset-x-auto md:top-[5.25rem] md:bottom-auto md:left-4 md:w-[430px] md:max-h-[calc(100vh-16.75rem)] lg:w-[465px] ${
             isDrawerDragging ? 'transition-none' : 'transition-all duration-500'
           } ${
             isCollapsed
@@ -240,13 +240,13 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
           }`}
         >
           <div
-            className="relative flex max-h-full flex-col overflow-hidden rounded-2xl border bg-[#080E1A]/90 text-[#E8DFCA] shadow-2xl backdrop-blur-xl"
+            className="relative flex max-h-full flex-col overflow-hidden rounded-2xl border bg-[#080E1A]/92 text-[#E8DFCA] shadow-2xl backdrop-blur-xl"
             style={{ borderColor: `${accent}44` }}
           >
-            {/* Draggable Window Grip Bar */}
+            {/* Draggable Window Grip Bar (Desktop only so phones keep maximum globe view) */}
             <div
               {...drawerDragProps}
-              className={`flex items-center justify-between border-b border-white/10 bg-white/[0.03] px-3.5 py-1.5 select-none ${
+              className={`hidden items-center justify-between border-b border-white/10 bg-white/[0.03] px-3.5 py-1.5 select-none md:flex ${
                 isDrawerDragging ? 'cursor-grabbing' : 'cursor-grab'
               }`}
             >
@@ -353,7 +353,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
 
             {/* Tab Body */}
             <div
-              className={`min-h-0 flex-1 overflow-y-auto p-4 text-sm leading-relaxed max-h-[30vh] md:max-h-[calc(100vh-24.25rem)] md:p-4 ${
+              className={`min-h-0 flex-1 overflow-y-auto p-3.5 text-sm leading-relaxed max-h-[42dvh] md:max-h-[calc(100vh-24.25rem)] md:p-4 ${
                 isCollapsed ? 'hidden md:block' : 'block'
               }`}
             >

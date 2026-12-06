@@ -79,7 +79,9 @@ export default function App() {
   const [showMoonViewer, setShowMoonViewer] = useState(false);
   const [terrainEnabled, setTerrainEnabled] = useState(true);
   const [activeShipCount, setActiveShipCount] = useState(0);
-  const [isDrawerCollapsed, setIsDrawerCollapsed] = useState(false);
+  const [isDrawerCollapsed, setIsDrawerCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 768
+  );
   const [isAutoTour, setIsAutoTour] = useState(false);
   const [recenterTick, setRecenterTick] = useState(0);
 

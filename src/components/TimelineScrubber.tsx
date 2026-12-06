@@ -346,7 +346,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
     return (
       <div
         ref={notesMenuRef}
-        className="pointer-events-auto fixed bottom-2.5 left-1/2 z-30 w-[95vw] max-w-5xl -translate-x-1/2 md:bottom-3.5 md:w-[94vw]"
+        className="pointer-events-auto fixed bottom-2 left-1/2 z-30 w-[96vw] max-w-5xl -translate-x-1/2 pb-[env(safe-area-inset-bottom)] md:bottom-3.5 md:w-[94vw]"
       >
         {/* Floating Timeline-Only Context Milestone Card (from Research/Spain/Timeline.canvas) */}
         {activeMilestone && (
@@ -697,7 +697,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                   −
                 </button>
                 <span
-                  className="min-w-[74px] text-center font-serif text-base font-bold tracking-wider transition-colors duration-300 sm:text-lg md:text-xl"
+                  className="min-w-[50px] text-center font-serif text-sm font-bold tracking-wider transition-colors duration-300 sm:min-w-[74px] sm:text-lg md:text-xl"
                   style={{ color: accent }}
                 >
                   {formatYearShort(selectedYear)}
@@ -775,9 +775,12 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                     ? 'border-[#F4C430] bg-[#F4C430]/20 text-[#F4C430]'
                     : 'border-white/15 bg-white/5 text-[#E8DFCA] hover:bg-white/15'
                 }`}
-                title="Browse all 105 geo-plotted Spanish Americas Wikipedia entries (1492–1821)"
+                title="Browse all geo-plotted Wikipedia entries (300k BC–1821)"
               >
-                📚 Wiki ({SPANISH_AMERICAS_WIKI_ARCHIVE.length})
+                <span>📚</span>
+                <span className="ml-1 hidden sm:inline">
+                  Wiki ({SPANISH_AMERICAS_WIKI_ARCHIVE.length})
+                </span>
               </button>
 
               <button
@@ -786,7 +789,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                   setActiveMilestone(null);
                   setIsNotesDrawerOpen((v) => !v);
                 }}
-                className="rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#E8DFCA] transition hover:bg-white/15 xl:hidden"
+                className="hidden rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#E8DFCA] transition hover:bg-white/15 sm:inline-flex xl:hidden"
                 title="Comparative first colonies & legal timeline milestones"
               >
                 Notes ({TIMELINE_CANVAS_MILESTONES.length})
@@ -933,7 +936,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                 boxShadow:
                   'inset 0 10px 16px rgba(0,0,0,0.82), inset 0 -10px 16px rgba(0,0,0,0.88), inset 18px 0 26px rgba(0,0,0,0.72), inset -18px 0 26px rgba(0,0,0,0.72), 0 4px 18px rgba(0,0,0,0.6)',
               }}
-              className="relative flex h-14 w-full cursor-ew-resize items-end gap-[2px] overflow-hidden rounded-full border border-[#D4AF37]/45 bg-[#060A14] px-4 pt-2.5 pb-2 select-none"
+              className="relative flex h-12 w-full touch-none cursor-ew-resize items-end gap-[2px] overflow-hidden rounded-full border border-[#D4AF37]/45 bg-[#060A14] px-3 pt-2 pb-1.5 select-none sm:h-14 sm:px-4 sm:pt-2.5 sm:pb-2"
               title="Drag, click, or scroll wheel to spin the 3D chronometer timeline year-by-year"
             >
               {/* Hover Year & Density Tooltip */}
@@ -1023,21 +1026,23 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
             {/* Clean Era Scale Benchmarks Below Heatmap */}
             <div className="mt-1 flex items-center justify-between px-1 font-mono text-[9.5px] text-white/50">
               {[
-                { yr: -300000, label: '300k BC' },
-                { yr: -65000, label: '65k BC' },
-                { yr: -23000, label: '23k BC' },
-                { yr: -3500, label: '3500 BC' },
-                { yr: 1492, label: '1492' },
-                { yr: 1610, label: '1610' },
-                { yr: 1750, label: '1750' },
-                { yr: 1821, label: '1821 (MX Indep.)' },
-                { yr: 1969, label: '1969' },
+                { yr: -300000, label: '300k BC', mobile: true },
+                { yr: -65000, label: '65k BC', mobile: false },
+                { yr: -23000, label: '23k BC', mobile: false },
+                { yr: -3500, label: '3500 BC', mobile: true },
+                { yr: 1492, label: '1492', mobile: true },
+                { yr: 1610, label: '1610', mobile: false },
+                { yr: 1750, label: '1750', mobile: false },
+                { yr: 1821, label: '1821', mobile: true },
+                { yr: 1969, label: '1969', mobile: true },
               ].map((tick) => (
                 <button
                   key={tick.yr}
                   type="button"
                   onClick={() => onSelectYear(tick.yr)}
-                  className="cursor-pointer transition hover:text-[#F4C430]"
+                  className={`cursor-pointer transition hover:text-[#F4C430] ${
+                    tick.mobile ? 'inline' : 'hidden sm:inline'
+                  }`}
                 >
                   {tick.label}
                 </button>

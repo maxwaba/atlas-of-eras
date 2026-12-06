@@ -150,7 +150,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
   return (
     <>
       {/* Top-Left Brand & Interactive Google-Earth Reset-North Gimbal Compass */}
-      <div className="pointer-events-auto fixed top-3 left-3 z-30 flex max-w-[54vw] items-center gap-2 rounded-2xl border border-white/15 bg-[#090F1C]/82 px-2.5 py-1.5 shadow-xl backdrop-blur-xl sm:max-w-none sm:gap-2.5 sm:px-3 sm:py-2 md:top-4 md:left-4 md:gap-3.5 md:px-4 md:py-2.5">
+      <div className="pointer-events-auto fixed top-2.5 left-2.5 z-30 flex max-w-[44vw] items-center gap-1.5 rounded-2xl border border-white/15 bg-[#090F1C]/85 px-2 py-1.5 shadow-xl backdrop-blur-xl sm:top-3 sm:left-3 sm:max-w-none sm:gap-2.5 sm:px-3 sm:py-2 md:top-4 md:left-4 md:gap-3.5 md:px-4 md:py-2.5">
         <button
           type="button"
           onClick={onResetNorth}
@@ -188,16 +188,16 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
           </span>
         </button>
 
-        <div className="min-w-0 text-xs leading-tight">
+        <div className="hidden min-w-0 text-xs leading-tight sm:block">
           <div className="flex items-center gap-1.5 md:gap-2">
-            <span className="truncate font-serif text-[11px] font-bold tracking-wider text-white sm:text-xs md:text-sm">
+            <span className="truncate font-serif text-xs font-bold tracking-wider text-white md:text-sm">
               ATLAS OF ERAS
             </span>
             <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/80">
               {zoom.toFixed(1)}x
             </span>
           </div>
-          <p className="mt-0.5 hidden truncate text-[10px] text-[#E8DFCA]/75 sm:block md:text-[11px]">
+          <p className="mt-0.5 truncate text-[10px] text-[#E8DFCA]/75 md:text-[11px]">
             {event.viceroyalty}
           </p>
         </div>
@@ -206,9 +206,9 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
       {/* Top-Right Fleet Counter, Layers Popover & Google Earth 3D Camera Controls */}
       <div
         ref={popoverRef}
-        className="pointer-events-auto fixed top-3 right-3 z-30 flex flex-col items-end gap-2 md:top-4 md:right-4"
+        className="pointer-events-auto fixed top-2.5 right-2.5 z-30 flex flex-col items-end gap-2 sm:top-3 sm:right-3 md:top-4 md:right-4"
       >
-        <div className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#090F1C]/82 p-1 shadow-xl backdrop-blur-xl sm:p-1.5 md:gap-2">
+        <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-[#090F1C]/85 p-1 shadow-xl backdrop-blur-xl sm:gap-1.5 sm:p-1.5 md:gap-2">
           {showSeaLanes && activeShipCount > 0 && (
             <button
               type="button"
@@ -270,7 +270,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
             }`}
           >
             <span>Layers</span>
-            <span className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[9px] text-[#E8DFCA] sm:text-[10px]">
+            <span className="hidden rounded bg-white/15 px-1.5 py-0.5 font-mono text-[9px] text-[#E8DFCA] sm:inline sm:text-[10px]">
               {enabledRouteCount}/4
             </span>
             <span className="text-[9px] opacity-75">{isLayersOpen ? '▴' : '▾'}</span>
@@ -309,7 +309,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
 
         {/* Granular Map Style, Powers, Route Categories, Ships & 3D Terrain Popover */}
         {isLayersOpen ? (
-          <div className="max-h-[76vh] w-72 overflow-y-auto rounded-2xl border border-white/15 bg-[#080E1A]/95 p-3.5 text-xs text-[#E8DFCA] shadow-2xl backdrop-blur-xl sm:w-80">
+          <div className="max-h-[72dvh] w-[min(20rem,calc(100vw-1.25rem))] overflow-y-auto rounded-2xl border border-white/15 bg-[#080E1A]/95 p-3.5 text-xs text-[#E8DFCA] shadow-2xl backdrop-blur-xl sm:w-80">
             {/* Map Visual Style Selector */}
             <div className="mb-2.5">
               <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
