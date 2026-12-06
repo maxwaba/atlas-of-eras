@@ -101,6 +101,7 @@ interface AtlasGlobeProps {
   isDrawerCollapsed?: boolean;
   terrainEnabled?: boolean;
   recenterTick?: number;
+  cameraNavTick?: number;
   onCameraMove?: (telemetry: CameraTelemetry) => void;
   onActiveShipCountChange?: (count: number) => void;
 }
@@ -594,6 +595,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       isDrawerCollapsed = false,
       terrainEnabled = true,
       recenterTick = 0,
+      cameraNavTick = 0,
       onCameraMove,
       onActiveShipCountChange,
     },
@@ -1233,10 +1235,10 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           source: 'wiki-archive-source',
           layout: { visibility: 'none' },
           paint: {
-            'circle-radius': 11,
+            'circle-radius': 15,
             'circle-color': ['get', 'color'],
             'circle-opacity': 0.22,
-            'circle-blur': 0.7,
+            'circle-blur': 0.75,
           },
         });
 
@@ -1249,8 +1251,34 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             'circle-radius': 4.4,
             'circle-color': ['get', 'color'],
             'circle-opacity': 0.78,
-            'circle-stroke-width': 1.2,
+            'circle-stroke-width': 1.3,
             'circle-stroke-color': '#060B15',
+          },
+        });
+
+        // Geo-anchored labels for Wikipedia events highlighted by the scrubbed timeline year!
+        map.addLayer({
+          id: 'wiki-archive-active-labels',
+          type: 'symbol',
+          source: 'wiki-archive-source',
+          layout: {
+            visibility: 'none',
+            'text-field': [
+              'concat',
+              ['to-string', ['get', 'year']],
+              ' · ',
+              ['get', 'title'],
+            ],
+            'text-size': 10.5,
+            'text-offset': [0, 1.35],
+            'text-anchor': 'top',
+            'text-max-width': 15,
+            'text-optional': true,
+          },
+          paint: {
+            'text-color': '#FFFDF7',
+            'text-halo-color': '#050912',
+            'text-halo-width': 1.8,
           },
         });
 
@@ -2188,28 +2216,30 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       );
     }, [activeIndex, hasEntered, powerFilters]);
 
-    // Track whether the user explicitly clicked Recenter vs. switched times/chapters
+    // Track whether the user explicitly clicked Recenter / Next-Prev Chapter vs. scrubbed the timeline
     const lastRecenterTickRef = useRef(recenterTick);
+    const lastCameraNavTickRef = useRef(cameraNavTick);
     const hasInitialCameraEntryRef = useRef(false);
 
-    // 6. Camera Transition & Era-Reactive Sky (preserves user's chosen globe orientation!)
+    // 6. Camera Transition & Era-Reactive Sky (preserves user's chosen globe orientation & never yanks on year scrub!)
     useEffect(() => {
       const map = mapRef.current;
       if (!map || !activeEvent || !hasEntered) return;
 
       const isExplicitRecenter = recenterTick !== lastRecenterTickRef.current;
       lastRecenterTickRef.current = recenterTick;
+      const isExplicitChapterNav = cameraNavTick !== lastCameraNavTickRef.current;
+      lastCameraNavTickRef.current = cameraNavTick;
       const isInitialEntry = !hasInitialCameraEntryRef.current;
       hasInitialCameraEntryRef.current = true;
 
       const flyToChapter = () => {
-        milestonePopupRef.current?.remove();
-        if (orbitFrameRef.current) {
-          cancelAnimationFrame(orbitFrameRef.current);
-          orbitFrameRef.current = null;
-        }
-
         if (isExplicitRecenter || isInitialEntry) {
+          milestonePopupRef.current?.remove();
+          if (orbitFrameRef.current) {
+            cancelAnimationFrame(orbitFrameRef.current);
+            orbitFrameRef.current = null;
+          }
           // On first entry or explicit Recenter, glide smoothly to the chapter's showcase vantage
           map.easeTo({
             center: [activeEvent.camera.lng, activeEvent.camera.lat],
@@ -2219,9 +2249,13 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             duration: 1200,
             essential: true,
           });
-        } else {
-          // When selecting a different time/chapter, KEEP the user's chosen globe orientation
-          // (exact bearing & pitch) and use smooth easeTo without flyTo's zoom-out tile chopping!
+        } else if (isExplicitChapterNav) {
+          milestonePopupRef.current?.remove();
+          if (orbitFrameRef.current) {
+            cancelAnimationFrame(orbitFrameRef.current);
+            orbitFrameRef.current = null;
+          }
+          // When explicitly stepping chapters, KEEP the user's chosen globe orientation (bearing & pitch)
           map.easeTo({
             center: [activeEvent.camera.lng, activeEvent.camera.lat],
             zoom: activeEvent.camera.zoom,
@@ -2231,6 +2265,8 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             essential: true,
           });
         }
+        // When scrubbing the timeline year (neither recenter nor explicit chapter nav),
+        // leave the camera right where the user positioned it while highlighting events live!
 
         // Silently pre-warm browser cache with satellite tiles for adjacent chapters
         // so clicking Next/Prev glides in with minimal loading blocks
@@ -2282,7 +2318,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       } else {
         map.once('load', flyToChapter);
       }
-    }, [hasEntered, activeEvent, recenterTick]);
+    }, [hasEntered, activeEvent, recenterTick, cameraNavTick]);
 
     // 7. Route Lines, Motion Gradient, Explorer Line Labels & Sailing Fleet Engine
     useEffect(() => {
@@ -3430,18 +3466,30 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           map.setPaintProperty('wiki-archive-dots', 'circle-radius', [
             'case',
             ['<=', ['abs', ['-', ['get', 'year'], curYr]], nearSpan],
-            7.2,
+            8.4,
             ['<=', ['abs', ['-', ['get', 'year'], curYr]], midSpan],
             4.8,
-            3.0,
+            2.8,
           ]);
           map.setPaintProperty('wiki-archive-dots', 'circle-opacity', [
             'case',
             ['<=', ['abs', ['-', ['get', 'year'], curYr]], nearSpan],
-            0.98,
+            1.0,
             ['<=', ['abs', ['-', ['get', 'year'], curYr]], midSpan],
-            0.62,
-            0.24,
+            0.55,
+            0.22,
+          ]);
+          map.setPaintProperty('wiki-archive-dots', 'circle-stroke-color', [
+            'case',
+            ['<=', ['abs', ['-', ['get', 'year'], curYr]], nearSpan],
+            '#FFFDF7',
+            '#060B15',
+          ]);
+          map.setPaintProperty('wiki-archive-dots', 'circle-stroke-width', [
+            'case',
+            ['<=', ['abs', ['-', ['get', 'year'], curYr]], nearSpan],
+            2.0,
+            1.0,
           ]);
         }
         if (map.getLayer('wiki-archive-glow')) {
@@ -3449,8 +3497,20 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           map.setPaintProperty('wiki-archive-glow', 'circle-opacity', [
             'case',
             ['<=', ['abs', ['-', ['get', 'year'], curYr]], nearSpan],
-            0.42,
+            0.62,
             0.0,
+          ]);
+        }
+        if (map.getLayer('wiki-archive-active-labels')) {
+          map.setLayoutProperty(
+            'wiki-archive-active-labels',
+            'visibility',
+            wikiVis
+          );
+          map.setFilter('wiki-archive-active-labels', [
+            '<=',
+            ['abs', ['-', ['get', 'year'], curYr]],
+            nearSpan,
           ]);
         }
 

@@ -958,13 +958,26 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                   (bin.idx + 0.5) / heatmapBins.length - 0.5
                 ) * 2; // 0 at center, 1 at left/right edges
                 const zCurve = Math.cos(centerDist * Math.PI * 0.44); // 1 at center -> ~0.18 at edges
+                const activeNorm = yearToNorm(selectedYear);
+                const binNorm = (bin.idx + 0.5) / heatmapBins.length;
+                const isNearPlayhead = Math.abs(binNorm - activeNorm) <= 0.025;
                 const hPct =
                   bin.intensity > 0
-                    ? Math.max(18, Math.round(bin.intensity * 100 * (0.65 + 0.35 * zCurve)))
+                    ? Math.max(
+                        18,
+                        Math.round(
+                          bin.intensity *
+                            100 *
+                            (0.65 + 0.35 * zCurve) *
+                            (isNearPlayhead ? 1.18 : 1)
+                        )
+                      )
                     : 8;
                 const bg =
                   bin.intensity === 0
                     ? 'rgba(255,255,255,0.08)'
+                    : isNearPlayhead
+                    ? '#FFF2B2'
                     : bin.intensity > 0.72
                     ? '#FF3B30'
                     : bin.intensity > 0.42
@@ -977,13 +990,18 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                     key={bin.idx}
                     className="flex-1 rounded-t-sm transition-all duration-150"
                     style={{
-                      height: `${hPct}%`,
+                      height: `${Math.min(100, hPct)}%`,
                       backgroundColor: bg,
-                      opacity:
-                        (bin.intensity === 0
-                          ? 0.22
-                          : 0.4 + bin.intensity * 0.6) *
-                        (0.45 + 0.55 * zCurve),
+                      opacity: isNearPlayhead
+                        ? 1
+                        : (bin.intensity === 0
+                            ? 0.22
+                            : 0.4 + bin.intensity * 0.6) *
+                          (0.45 + 0.55 * zCurve),
+                      boxShadow:
+                        isNearPlayhead && bin.intensity > 0
+                          ? '0 0 10px rgba(244,196,48,0.9)'
+                          : 'none',
                       transform: `scaleX(${(0.72 + 0.28 * zCurve).toFixed(2)})`,
                     }}
                   />

@@ -38,18 +38,22 @@ export default function App() {
       ? new URLSearchParams(window.location.search)
       : null
   );
+  const defaultCaravelIdx = Math.max(
+    0,
+    TIMELINE_EVENTS.findIndex((e) => e.id === 'caravel-and-sails-1400')
+  );
   const initialChapterIdx = (() => {
     const ch = initialParams.current?.get('chapter');
-    if (!ch) return 0;
+    if (!ch) return defaultCaravelIdx;
     const found = TIMELINE_EVENTS.findIndex((e) => e.id === ch);
-    return found !== -1 ? found : 0;
+    return found !== -1 ? found : defaultCaravelIdx;
   })();
   const initialYearVal = (() => {
     const yr = initialParams.current?.get('year');
     if (yr !== null && yr !== undefined && !Number.isNaN(Number(yr))) {
       return Number(yr);
     }
-    return TIMELINE_EVENTS[initialChapterIdx]?.year ?? -300000;
+    return TIMELINE_EVENTS[initialChapterIdx]?.year ?? 1400;
   })();
 
   const [hasEntered, setHasEntered] = useState(
@@ -84,6 +88,7 @@ export default function App() {
   );
   const [isAutoTour, setIsAutoTour] = useState(false);
   const [recenterTick, setRecenterTick] = useState(0);
+  const [cameraNavTick, setCameraNavTick] = useState(0);
 
   const activeEvent = TIMELINE_EVENTS[activeIndex];
 
@@ -141,6 +146,7 @@ export default function App() {
       }
       return idx;
     });
+    setCameraNavTick((t) => t + 1);
     const nextEv = TIMELINE_EVENTS[idx];
     if (nextEv) {
       setSelectedYear(nextEv.year);
@@ -276,8 +282,24 @@ export default function App() {
   }, []);
 
   const handleSelectYear = useCallback((year: number) => {
-    // Keep the user's exact globe position & orientation while scrubbing years on the 3D clock!
+    // Update selectedYear AND highlight the closest chapter on the globe & story drawer
+    // WITHOUT yanking the user's chosen globe camera position or orientation!
     setSelectedYear(year);
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < TIMELINE_EVENTS.length; i++) {
+      const diff = Math.abs(TIMELINE_EVENTS[i].year - year);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = i;
+      }
+    }
+    const snapSpan =
+      year < -10000 ? 25000 : year < -500 ? 450 : year < 1450 ? 120 : 12;
+    if (bestDiff <= snapSpan) {
+      setActiveSubStageId(null);
+      setActiveIndex(bestIdx);
+    }
   }, []);
 
   const handleSelectWikiEntry = useCallback(
@@ -320,6 +342,7 @@ export default function App() {
         isDrawerCollapsed={isDrawerCollapsed || isAutoTour}
         terrainEnabled={terrainEnabled}
         recenterTick={recenterTick}
+        cameraNavTick={cameraNavTick}
         onCameraMove={handleCameraMove}
         onActiveShipCountChange={setActiveShipCount}
       />
