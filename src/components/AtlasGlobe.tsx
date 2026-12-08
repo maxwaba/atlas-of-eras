@@ -2456,7 +2456,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           eventYearDisplay: string;
         }[] = [];
 
-        if (showSeaLanes) {
+        if (showSeaLanes && visibleActiveRoutes.length > 0) {
           events.forEach((ev, evIdx) => {
             if (ev.id === activeEvent.id) return;
             ev.routes.forEach((r) => {
@@ -2780,20 +2780,6 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
               i
             );
           });
-
-          backgroundEraRoutes.forEach(
-            ({ route, ownerEvent, eventYearDisplay }, i) => {
-              const densified = densifyUnwrappedCoords(route.coordinates, 2.2);
-              createVesselMarker(
-                route,
-                ownerEvent,
-                densified,
-                false,
-                `Active Sea Lane (${eventYearDisplay})`,
-                i + 3
-              );
-            }
-          );
         }
 
         // Spawn directional glowing Comet Streak Markers along active routes (zero Worker/WebGL re-uploads!)

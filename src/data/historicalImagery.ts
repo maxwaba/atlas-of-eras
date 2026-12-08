@@ -156,6 +156,32 @@ export const CHAPTER_GALLERIES: Record<string, ArchivalImage[]> = {
       "caption": "Umayyad Iberia and the small northern Kingdom of Asturias where the centuries-long frontier struggle began"
     }
   ],
+  "invention-of-gunpowder-850": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/Chinese_Gunpowder_Formula.JPG/330px-Chinese_Gunpowder_Formula.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+      "highResUrl": "https://upload.wikimedia.org/wikipedia/commons/c/c2/Chinese_Gunpowder_Formula.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+      "title": "Wujing Zongyao (1044 CE) — First Written Gunpowder Formula",
+      "caption": "Northern Song Dynasty military treatise compiled in Kaifeng recording the earliest surviving formulas for black powder (huǒyào)"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/48/%E6%A2%A8%E8%8A%B1%E9%8E%97.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+      "highResUrl": "https://upload.wikimedia.org/wikipedia/commons/4/48/%E6%A2%A8%E8%8A%B1%E9%8E%97.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+      "title": "Chinese Fire Lance (Huǒqiāng · Song–Ming Illustration)",
+      "caption": "Gunpowder-filled tube lashed to a spear shaft—direct ancestor of all barrel firearms and cannons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Black_Powder-1.JPG/330px-Black_Powder-1.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+      "highResUrl": "https://upload.wikimedia.org/wikipedia/commons/e/ee/Black_Powder-1.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+      "title": "Black Powder (Huǒyào: Saltpeter, Charcoal & Sulfur)",
+      "caption": "Discovered by 9th-century Tang Daoist alchemists seeking an elixir of immortality, then refined into high-nitrate propellant"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Dictionnaire_raisonn%C3%A9_du_mobilier_fran%C3%A7ais_de_l%E2%80%99%C3%A9poque_carlovingienne_%C3%A0_la_Renaissance%2C_tome_6_-_357.png/330px-Dictionnaire_raisonn%C3%A9_du_mobilier_fran%C3%A7ais_de_l%E2%80%99%C3%A9poque_carlovingienne_%C3%A0_la_Renaissance%2C_tome_6_-_357.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+      "highResUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Dictionnaire_raisonn%C3%A9_du_mobilier_fran%C3%A7ais_de_l%E2%80%99%C3%A9poque_carlovingienne_%C3%A0_la_Renaissance%2C_tome_6_-_357.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+      "title": "Early Metal Hand Cannon Evolution",
+      "caption": "From 13th-century Chinese cast-bronze hand-guns (huǒchòng) to late medieval European siege and naval artillery"
+    }
+  ],
   "creation-of-spain-1469": [
     {
       "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/La_Rendici%C3%B3n_de_Granada_-_Pradilla.jpg/330px-La_Rendici%C3%B3n_de_Granada_-_Pradilla.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",

@@ -571,12 +571,18 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                     </div>
                     <div>
                       <span className="block text-[10px] uppercase tracking-wider text-white/45">
-                        Route Distance
+                        {event.routes.length > 0
+                          ? 'Route Distance'
+                          : event.distanceNauticalMiles
+                            ? 'Distance'
+                            : 'Geographic Scope'}
                       </span>
                       <span className="font-mono font-medium text-white">
                         {event.distanceNauticalMiles
                           ? `${event.distanceNauticalMiles.toLocaleString()} nm`
-                          : 'Continental'}
+                          : event.routes.length > 0
+                            ? 'Continental'
+                            : 'Site / Regional'}
                       </span>
                     </div>
                   </div>

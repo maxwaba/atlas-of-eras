@@ -19,8 +19,8 @@ export interface ThematicPathway {
 export const THEMATIC_PATHWAYS: ThematicPathway[] = [
   {
     id: 'all',
-    label: 'All 49 Chapters',
-    shortLabel: 'All (49)',
+    label: 'All 50 Chapters',
+    shortLabel: 'All (50)',
     color: '#E8DFCA',
     description: 'Complete chronological atlas from 300,000 BCE to 1969 CE.',
     eventIds: [],
@@ -125,8 +125,9 @@ export const THEMATIC_PATHWAYS: ThematicPathway[] = [
     shortLabel: '⛵ Tech & Ships',
     color: '#F4C430',
     description:
-      'Explore how triangular lateen sails, chinampas, quipu computers, race-built galleons, and Humboldt’s ocean science changed history.',
+      'Explore how Chinese gunpowder, triangular lateen sails, chinampas, quipu computers, galleons, Humboldt’s ocean science, and Saturn V changed history.',
     eventIds: [
+      'invention-of-gunpowder-850',
       'caravel-and-sails-1400',
       'columbus-1492',
       'balboa-ponce-1513',
@@ -207,6 +208,11 @@ export const CHAPTER_SCALE_ANCHORS: Record<string, ScaleAnchorPlaque> = {
     headline: 'Córdoba ~400,000 vs. Paris ~25,000 (c. 950 CE)',
     comparison: 'At its height, Umayyad Córdoba was roughly 15× larger than Paris or London and housed 70+ libraries.',
     accent: '#10B981',
+  },
+  'invention-of-gunpowder-850': {
+    headline: '75% Saltpeter · 15% Charcoal · 10% Sulfur',
+    comparison: 'Born from 9th-century Daoist immortality alchemy, huǒyào ("fire-drug") reshaped siege and naval warfare worldwide.',
+    accent: '#FF7B39',
   },
   'creation-of-spain-1469': {
     headline: '1492: 3 World-Changing Events in 8 Months',
@@ -410,6 +416,16 @@ export const HISTORICAL_GLOSSARY: GlossaryEntry[] = [
     term: 'convivencia',
     definition:
       'Historical term for periods of cultural, linguistic, and scholarly coexistence and exchange among Muslims, Christians, and Jews in medieval Iberia.',
+  },
+  {
+    term: 'huǒyào',
+    definition:
+      'Literally "fire-drug" or "fire-medicine": the Chinese name for gunpowder, discovered by 9th-century Tang Daoist alchemists blending saltpeter, sulfur, and charcoal.',
+  },
+  {
+    term: 'fire lances',
+    definition:
+      'Song Dynasty gunpowder tubes (huǒqiāng) mounted on spear shafts that shot flames and shrapnel—the direct technological ancestor of all barrel firearms.',
   },
 ];
 
