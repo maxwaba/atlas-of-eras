@@ -546,17 +546,20 @@ const MorphLab: React.FC<
           <label htmlFor={sliderId} className="sr-only">
             Time, from the Egyptian model to the Roman letter
           </label>
-          <input
-            id={sliderId}
-            type="range"
-            min={0}
-            max={STAGE_COUNT - 1}
-            step={0.01}
-            value={position}
-            aria-valuetext={`${STAGES[stage].place}, ${STAGES[stage].date}`}
-            onChange={(e) => go(Number(e.target.value))}
-            className={`${RANGE} px-[8%]`}
-          />
+          {/* The padding lines the slider up with the middle of the first and last button. */}
+          <div className="px-[calc(10%-8px)]">
+            <input
+              id={sliderId}
+              type="range"
+              min={0}
+              max={STAGE_COUNT - 1}
+              step={0.01}
+              value={position}
+              aria-valuetext={`${STAGES[stage].place}, ${STAGES[stage].date}`}
+              onChange={(e) => go(Number(e.target.value))}
+              className={RANGE}
+            />
+          </div>
           <div className="grid grid-cols-5 gap-1.5">
             {STAGES.map((s, i) => (
               <button
@@ -609,7 +612,7 @@ const MorphLab: React.FC<
                 Each letter goes back to its own ancestor. Watch the order flip between Phoenicia and Greece, where lines
                 changed from right to left to left to right.
               </Prose>
-              <Note>J, U, and W are newer than Rome. The lab draws them as I, V, and two V shapes.</Note>
+              <Note>J, U, and W are newer than Rome. The lab draws them as I, V, and two V shapes. X has no older ancestor here, so it appears with the Greeks.</Note>
             </>
           ) : (
             <>
@@ -620,7 +623,7 @@ const MorphLab: React.FC<
                 <div className="min-w-0 font-sans">
                   <h4 className="text-[19px] font-bold leading-tight text-[#FBF6E9]">{copy.name}</h4>
                   <p className="text-[14.5px] leading-snug text-[#E8DFCA]">{copy.meaning}</p>
-                  <p className="mt-0.5 text-[13px] leading-snug text-[#E8DFCA]/70">Letter {copy.id} at {STAGES[stage].place}, {STAGES[stage].date}</p>
+                  <p className="mt-0.5 text-[13px] leading-snug text-[#E8DFCA]/70">Ancestor of {copy.id}</p>
                 </div>
               </div>
               <dl className="grid grid-cols-3 gap-1.5 font-sans">
@@ -662,7 +665,7 @@ const MorphLab: React.FC<
                 rel="noopener noreferrer"
                 onClick={wikiClick(script.slug, script.name, onOpenWikiSlug)}
                 className={`flex min-h-[64px] items-center gap-3 rounded-xl border px-3 py-2 font-sans transition duration-500 ${FOCUS_RING} ${
-                  lit ? 'border-[#34D399]/50 bg-[#34D399]/10' : 'border-white/10 bg-white/[0.02] opacity-55'
+                  lit ? 'border-[#34D399]/50 bg-[#34D399]/10' : 'border-white/10 bg-white/[0.02] opacity-65'
                 }`}
               >
                 <span aria-hidden="true" className={`min-w-[34px] text-center text-[30px] leading-none ${lit ? 'text-[#A7F3D0]' : 'text-[#E8DFCA]/70'}`} style={{ fontFamily: script.font }}>
@@ -777,6 +780,7 @@ const NameWriter: React.FC<{ word: string; onWord: (word: string) => void; onPic
   onOpenWikiSlug,
 }) => {
   const inputId = useId();
+  const isDesktop = useIsDesktop();
   const [matres, setMatres] = useState(false);
   const [cuneiform, setCuneiform] = useState<'akkadian' | 'persian'>('akkadian');
   const [rejected, setRejected] = useState(false);
@@ -794,7 +798,13 @@ const NameWriter: React.FC<{ word: string; onWord: (word: string) => void; onPic
   const wedgeFont = cuneiform === 'akkadian' ? SCRIPT_FONT.cuneiform : SCRIPT_FONT.persian;
   const greekSigns = greek.flatMap((tiles, i) => [...(i ? [''] : []), ...tiles.map((t) => t.sign)]);
   const usedVowels = new Set(greekSigns);
-  const greekSize = fitSize(greekSigns.length, 44, 15, 285);
+  // A long name fills several lines. A short one repeats, so that the second line shows the turn.
+  const perLine = isDesktop ? 18 : 12;
+  const greekLines =
+    greekSigns.length > perLine
+      ? Array.from({ length: Math.ceil(greekSigns.length / perLine) }, (_, i) => greekSigns.slice(i * perLine, (i + 1) * perLine))
+      : [greekSigns, greekSigns];
+  const greekSize = fitSize(greekLines[0].length, 44, 15, isDesktop ? 380 : 270);
 
   return (
     <section className="space-y-3" aria-label="Write a name in ancient scripts">
@@ -855,7 +865,7 @@ const NameWriter: React.FC<{ word: string; onWord: (word: string) => void; onPic
               </bdi>
             </div>
             <p className="font-sans text-[14px] leading-snug text-[#E8DFCA]" role="status">
-              <strong className="text-white">{letters} letters become {phoenicianCount} signs.</strong>{' '}
+              <strong className="text-white">{letters} {letters === 1 ? 'letter becomes' : 'letters become'} {phoenicianCount} {phoenicianCount === 1 ? 'sign' : 'signs'}.</strong>{' '}
               {matres ? 'Three consonants now double as long vowels.' : 'Readers supplied the vowels from the context.'}
             </p>
             {phoenician.map((tiles, i) => (
@@ -868,7 +878,7 @@ const NameWriter: React.FC<{ word: string; onWord: (word: string) => void; onPic
             <div className="flex min-h-[92px] flex-wrap items-center justify-center gap-3 rounded-xl border border-white/10 bg-gradient-to-b from-[#2A2313] to-[#17130B] px-2 py-3">
               {egyptian.map((tiles, i) => {
                 const blocks = egyptianBlocks(tiles);
-                const size = fitSize(blocks.length, 40, 27, 300);
+                const size = fitSize(blocks.length, 40, 21, isDesktop ? 380 : 222);
                 return (
                   <div key={i} className="flex max-w-full items-stretch" data-cartouche>
                     <div className="flex min-w-0 flex-wrap items-center justify-center rounded-[34px] border-[3px] border-[#F4C430] bg-[#F4C430]/[0.08] px-4 py-2 text-[#FFE9A8] shadow-[inset_0_0_0_2px_rgba(8,14,26,0.8),inset_0_0_0_3.5px_rgba(244,196,48,0.55)]">
@@ -898,7 +908,7 @@ const NameWriter: React.FC<{ word: string; onWord: (word: string) => void; onPic
             {egyptian.map((tiles, i) => (
               <TileRow key={i} tiles={tiles} font={SCRIPT_FONT.egyptian} />
             ))}
-            <Note>Egyptian had no l, e, or o of its own. Scribes used the lion, reed, and lasso signs for them in foreign names.</Note>
+            <Note>Egyptian had no signs of its own for l, e, or o. In foreign names, scribes used the lion, reed, and lasso signs for them.</Note>
           </ScriptCard>
 
           <ScriptCard
@@ -933,19 +943,22 @@ const NameWriter: React.FC<{ word: string; onWord: (word: string) => void; onPic
           </ScriptCard>
 
           <ScriptCard title="Archaic Greek" subtitle="Letters of Athens, about 750 to 500 BCE" copyText={greekSigns.map((s) => s || ' ').join('')}>
-            <div className="space-y-1 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b from-[#5A2A18] to-[#34170D] px-3 py-3 text-[#FFD9A0]">
-              {[false, true].map((mirrored) => (
-                <div key={String(mirrored)} className="flex items-center gap-2">
-                  <span aria-hidden="true" className="w-5 shrink-0 font-sans text-[15px] text-[#FFD9A0]/70">{mirrored ? '←' : '→'}</span>
-                  <div className={`flex min-w-0 flex-1 items-center ${mirrored ? 'flex-row-reverse' : ''}`} role={mirrored ? undefined : 'img'} aria-hidden={mirrored || undefined} aria-label={mirrored ? undefined : greekSigns.join('')}>
-                    {greekSigns.map((sign, i) => (
-                      <span key={i} style={{ width: greekSize, height: greekSize }} className={`shrink-0 ${'ΑΕΙΟΥ'.includes(sign) && sign ? 'text-[#7CF0B9]' : ''}`}>
-                        {sign && <ArchaicGreekSign sign={sign} mirrored={mirrored} className="h-full w-full" />}
-                      </span>
-                    ))}
+            <div role="img" aria-label={greekSigns.map((sign) => sign || ' ').join('')} className="space-y-1 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b from-[#5A2A18] to-[#34170D] px-3 py-3 text-[#FFD9A0]">
+              {greekLines.map((line, row) => {
+                const mirrored = row % 2 === 1;
+                return (
+                  <div key={row} className="flex items-center gap-2">
+                    <span className="w-5 shrink-0 font-sans text-[15px] text-[#FFD9A0]/70">{mirrored ? '←' : '→'}</span>
+                    <div className={`flex min-w-0 flex-1 items-center ${mirrored ? 'flex-row-reverse' : ''}`}>
+                      {line.map((sign, i) => (
+                        <span key={i} style={{ width: greekSize, height: greekSize }} className={`shrink-0 ${sign && 'ΑΕΙΟΥ'.includes(sign) ? 'text-[#7CF0B9]' : ''}`}>
+                          {sign && <ArchaicGreekSign sign={sign} mirrored={mirrored} className="h-full w-full" />}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
             <Prose>
               Greek needs its vowels. Greeks took Phoenician letters for sounds that they didn’t have and used them for vowels,
@@ -1611,7 +1624,7 @@ const SYSTEMS: ScriptSystem[] = [
     facts: [['Made of', 'Cotton and camelid fiber'], ['Known today', 'About 1,000 cord sets'], ['Records', 'Census, tax, stores'], ['Peak', 'Inca Empire, 1400 to 1532']],
     story: 'The Inca ran an empire of about 10 million people without writing on a surface. Trained keepers tied numbers into cords in base 10. Leland Locke worked out the number knots in 1912.',
     status: 'The numbers can be read. Some cord sets don’t follow the number pattern and may hold names or stories. Those can’t be read yet.',
-    links: [['Quipu', 'Quipu'], ['Inca_Empire', 'Inca Empire'], ['Leland_Locke', 'Leland Locke']],
+    links: [['Quipu', 'Quipu'], ['Inca_Empire', 'Inca Empire']],
     chapterId: 'pizarro-inca-1532', chapterLabel: 'The Inca on the globe',
     anatomyTitle: 'Tie your own numbers',
     anatomy: <QuipuLab />,
@@ -2024,7 +2037,7 @@ const StoneAgeLab: React.FC<LabProps> = ({ onOpenWikiSlug, onJump }) => {
                   <div className="flex items-baseline justify-between gap-3 text-[14px]">
                     <span className={active ? 'font-bold text-[#F4C430]' : 'text-[#F5EFE0]'}>{i.shortName}</span>
                     <span className="text-right text-[13.5px] font-semibold text-[#F5EFE0]">
-                      {i.edge ? `about ${i.edge.toLocaleString('en-US')} cm` : i.id === 'neolithic' ? 'one edge, resharpened for years' : 'recast, so no metal is lost'}
+                      {i.edge ? `about ${i.edge.toLocaleString('en-US')} cm` : i.id === 'neolithic' ? 'one edge, resharpened for years' : 'recast and used again'}
                     </span>
                   </div>
                   {i.edge && (

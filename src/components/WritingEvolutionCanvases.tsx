@@ -133,30 +133,6 @@ function text(
   ctx.fillText(value, x, y);
 }
 
-/** Breaks a caption into lines and returns the y position after the last one. */
-function wrapText(
-  ctx: CanvasRenderingContext2D,
-  value: string,
-  x: number,
-  y: number,
-  maxWidth: number,
-  options: { color?: string; size?: number; weight?: number; align?: CanvasTextAlign } = {}
-) {
-  const size = options.size ?? 13;
-  ctx.font = `${options.weight ?? 600} ${size}px ${SANS}`;
-  let line = '';
-  for (const word of value.split(' ')) {
-    const next = line ? `${line} ${word}` : word;
-    if (line && ctx.measureText(next).width > maxWidth) {
-      text(ctx, line, x, y, options);
-      y += size * 1.35;
-      line = word;
-    } else line = next;
-  }
-  if (line) text(ctx, line, x, y, options);
-  return y + size * 1.35;
-}
-
 /* ==========================================================================
  * TAB 1: GLYPH GEOMETRY
  * ======================================================================== */
@@ -2241,7 +2217,7 @@ export const LithicToolkitCanvas: React.FC<LithicToolkitCanvasProps> = ({ indust
           const mx = flake.reduce((sum, p) => sum + p[0], 0) / flake.length;
           const my = flake.reduce((sum, p) => sum + p[1], 0) / flake.length;
           const sx = wide ? w * 0.7 + (i % 2) * scale * 1.05 : w * 0.82;
-          const sy = wide ? h * 0.36 + Math.floor(i / 2) * scale * 0.95 : h * 0.24 + i * scale * 0.56;
+          const sy = wide ? h * 0.36 + Math.floor(i / 2) * scale * 0.95 : h * 0.23 + i * h * 0.17;
           const t = i === landed - 1 && part > 0.4 ? smooth(fly) : 1;
           const fx = lerp(x + mx * scale, sx, t);
           const fy = lerp(y + my * scale, sy, t) - Math.sin(t * Math.PI) * 30;
@@ -2289,7 +2265,7 @@ export const LithicToolkitCanvas: React.FC<LithicToolkitCanvasProps> = ({ indust
         ctx.beginPath();
         for (let i = 0; i <= 14; i++) ctx.lineTo(px + (i % 2 ? 2.4 : -2.4) * (knapped / plan.steps.length), y - ph + (i / 14) * ph * 2);
         ctx.stroke();
-        text(ctx, 'Edge-on', px, h - 52, { size: 13, align: 'center' });
+        text(ctx, 'Edge-on', px, y - scale * 1.08 - 12, { size: 13, align: 'center' });
         if (knapped >= plan.steps.length) {
           ctx.setLineDash([5, 5]);
           ctx.strokeStyle = CYAN;
