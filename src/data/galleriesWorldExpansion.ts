@@ -409,7 +409,7 @@ export const WORLD_EXPANSION_GALLERIES: Record<string, ArchivalImage[]> = {
       url: 'https://upload.wikimedia.org/wikipedia/commons/c/c3/Partenza_da_Quarto.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
       highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c3/Partenza_da_Quarto.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
       title: 'Departure From Quarto, May 1860',
-      caption: 'Garibaldi’s volunteers row out to their steamers',
+      caption: 'Garibaldi takes his leave on the shore while volunteers wait in a rowing boat',
     },
     {
       url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/A_v_Werner_-_Kaiserproklamation_am_18_Januar_1871_%283._Fassung_1885%29.jpg/960px-A_v_Werner_-_Kaiserproklamation_am_18_Januar_1871_%283._Fassung_1885%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
