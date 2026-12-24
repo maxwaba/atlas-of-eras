@@ -35,6 +35,10 @@ import { ArchivalImageFrame } from './ArchivalImageFrame';
  *     />
  *   )}
  *
+ * To turn on the Overlay Intensity slider, keep a number in state, pass it to both
+ * components as `overlayOpacity` with its setter as `onChangeOverlayOpacity`, and pass
+ * it to `buildCombinedHistoricalOverlaysGeoJSON` as `opacityScale`.
+ *
  * `visibleIds` keeps the same array identity until the overlays change, so an
  * effect that calls `setData` can depend on it while the timeline scrubs.
  * ========================================================================== */
@@ -78,6 +82,32 @@ const Toggle: React.FC<{
     />
   </button>
 );
+
+const MIN_INTENSITY = 30;
+
+/** Sets the opacity multiplier for every visible overlay, from 0.3 to 1. */
+const OverlayIntensitySlider: React.FC<{
+  value: number;
+  onChange: (value: number) => void;
+}> = ({ value, onChange }) => {
+  const percent = Math.max(MIN_INTENSITY, Math.min(100, Math.round(value * 100)));
+  return (
+    <label className="flex items-center gap-2.5 text-[11px] font-semibold text-white">
+      <span className="shrink-0">Overlay Intensity</span>
+      <input
+        type="range"
+        min={MIN_INTENSITY}
+        max={100}
+        step={5}
+        value={percent}
+        aria-valuetext={`${percent}%`}
+        onChange={(e) => onChange(Number(e.target.value) / 100)}
+        className="h-6 min-w-0 flex-1 cursor-pointer accent-[#F4C430]"
+      />
+      <span className="w-9 shrink-0 text-right font-mono text-[#F4C430]">{percent}%</span>
+    </label>
+  );
+};
 
 const LegendSwatch: React.FC<{ item: HistoricalOverlayLegendItem }> = ({ item }) => (
   <span className="flex items-center gap-1.5 whitespace-nowrap">
@@ -636,6 +666,10 @@ export interface MapsOverlayDrawerProps {
   overlays: HistoricalOverlaysState;
   activeYear: number;
   onFlyToCamera: (camera: MapOverlayCamera) => void;
+  /** Opacity multiplier for the visible overlays. Defaults to 1. */
+  overlayOpacity?: number;
+  /** The Overlay Intensity slider appears only when this handler is set. */
+  onChangeOverlayOpacity?: (val: number) => void;
   /** Opens a shared Wikipedia viewer. Without it, summaries expand in place. */
   onOpenWiki?: (slug: string, title: string) => void;
 
@@ -663,6 +697,8 @@ export const MapsOverlayDrawer: React.FC<MapsOverlayDrawerProps> = ({
   overlays,
   activeYear,
   onFlyToCamera,
+  overlayOpacity = 1,
+  onChangeOverlayOpacity,
   onOpenWiki,
   showTordesillasBorder,
   onToggleTordesillasBorder,
@@ -832,6 +868,11 @@ export const MapsOverlayDrawer: React.FC<MapsOverlayDrawerProps> = ({
                 {eraTitles || 'No overlay covers this year'}
               </p>
             </div>
+            {visibleIds.length > 0 && onChangeOverlayOpacity && (
+              <div className="mb-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5">
+                <OverlayIntensitySlider value={overlayOpacity} onChange={onChangeOverlayOpacity} />
+              </div>
+            )}
             <ul className="space-y-2">
               {HISTORICAL_OVERLAY_META.map((meta) => {
                 const isVisible = visibleIds.includes(meta.id);
@@ -928,6 +969,10 @@ export interface ActiveMapOverlayLegendProps {
   /** State from `useHistoricalOverlays`. */
   overlays: HistoricalOverlaysState;
   onOpenDrawer?: () => void;
+  /** Opacity multiplier for the visible overlays. Defaults to 1. */
+  overlayOpacity?: number;
+  /** The Overlay Intensity slider appears only when this handler is set. */
+  onChangeOverlayOpacity?: (val: number) => void;
   /** Replaces the default position classes. */
   positionClassName?: string;
 }
@@ -936,6 +981,8 @@ export interface ActiveMapOverlayLegendProps {
 export const ActiveMapOverlayLegend: React.FC<ActiveMapOverlayLegendProps> = ({
   overlays,
   onOpenDrawer,
+  overlayOpacity = 1,
+  onChangeOverlayOpacity,
   // Phone: centered under the top bar. Larger: under the camera controls, clear of
   // the story panel, the timeline, and the globe.
   positionClassName = 'fixed z-20 top-[3.75rem] left-1/2 -translate-x-1/2 md:top-[9.5rem] md:right-4 md:left-auto md:w-[19rem] md:translate-x-0',
@@ -1010,6 +1057,9 @@ export const ActiveMapOverlayLegend: React.FC<ActiveMapOverlayLegendProps> = ({
 
       {isExpanded && (
         <div className="max-h-[30dvh] space-y-1.5 overflow-y-auto border-t border-white/10 px-3 py-2">
+          {onChangeOverlayOpacity && (
+            <OverlayIntensitySlider value={overlayOpacity} onChange={onChangeOverlayOpacity} />
+          )}
           {active.map((meta) => (
             <div key={meta.id}>
               {active.length > 1 && (
