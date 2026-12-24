@@ -1,0 +1,733 @@
+import type { ArchivalImage } from './historicalImagery';
+
+/** Chapter ID to its archival images. All images are free-license files from Wikimedia Commons. */
+export const MODERN_CHAPTER_GALLERIES: Record<string, ArchivalImage[]> = {
+  "ussr-october-revolution-civil-war-1917": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b4/After_the_capture_of_the_Winter_Palace_26_October_1917.jpg/500px-After_the_capture_of_the_Winter_Palace_26_October_1917.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/b4/After_the_capture_of_the_Winter_Palace_26_October_1917.jpg',
+      title: 'The Winter Palace after Its Capture (November 1917)',
+      caption: 'The Provisional Government’s last seat in Petrograd, photographed after the Bolshevik takeover',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Lenin_in_1920_%28cropped%29.jpg/500px-Lenin_in_1920_%28cropped%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c0/Lenin_in_1920_%28cropped%29.jpg',
+      title: 'Vladimir Lenin (1920)',
+      caption: 'Chairman of the Council of People’s Commissars during the Civil War',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Leon_Trotsky_1918_%283x4_rotated_cropped_b%29.jpg/500px-Leon_Trotsky_1918_%283x4_rotated_cropped_b%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/cf/Leon_Trotsky_1918_%283x4_rotated_cropped_b%29.jpg',
+      title: 'Leon Trotsky (1918)',
+      caption: 'People’s Commissar for War, who built the Red Army and commanded it from an armored train',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Cover_of_the_1922_Declaration_and_Treaty_on_the_Formation_of_the_USSR.jpg/500px-Cover_of_the_1922_Declaration_and_Treaty_on_the_Formation_of_the_USSR.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d3/Cover_of_the_1922_Declaration_and_Treaty_on_the_Formation_of_the_USSR.jpg',
+      title: 'Declaration & Treaty Creating the USSR (December 30, 1922)',
+      caption: 'Cover of the published declaration and treaty that joined four Soviet republics',
+    },
+  ],
+  "ussr-stalin-five-year-plans-gulag-1928": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/HolodomorKharkiv_1933_Wienerberger.jpg/500px-HolodomorKharkiv_1933_Wienerberger.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/27/HolodomorKharkiv_1933_Wienerberger.jpg',
+      title: 'Famine in Kharkiv (1933)',
+      caption: 'Alexander Wienerberger, an Austrian engineer, photographed the famine in secret',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/%D0%94%D0%BD%D1%96%D0%BF%D1%80%D0%BE%D0%B3%D0%B5%D1%81_%D0%B7_%D0%B2%D0%B8%D1%81%D0%BE%D1%82%D0%B8.jpg/500px-%D0%94%D0%BD%D1%96%D0%BF%D1%80%D0%BE%D0%B3%D0%B5%D1%81_%D0%B7_%D0%B2%D0%B8%D1%81%D0%BE%D1%82%D0%B8.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/%D0%94%D0%BD%D1%96%D0%BF%D1%80%D0%BE%D0%B3%D0%B5%D1%81_%D0%B7_%D0%B2%D0%B8%D1%81%D0%BE%D1%82%D0%B8.jpg/1920px-%D0%94%D0%BD%D1%96%D0%BF%D1%80%D0%BE%D0%B3%D0%B5%D1%81_%D0%B7_%D0%B2%D0%B8%D1%81%D0%BE%D1%82%D0%B8.jpg',
+      title: 'Dnieper Hydroelectric Station',
+      caption: 'A showpiece of the First Five-Year Plan at Zaporizhzhia; the dam opened in 1932',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Canal_Mer_Blanche.jpg/500px-Canal_Mer_Blanche.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/0d/Canal_Mer_Blanche.jpg',
+      title: 'White Sea–Baltic Canal (1932)',
+      caption: 'Gulag prisoners haul wheelbarrows at the construction site',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/Cover_of_the_first_edition_of_the_Gulag_Archipelago_published_by_YMCA-Press.jpg/500px-Cover_of_the_first_edition_of_the_Gulag_Archipelago_published_by_YMCA-Press.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/0e/Cover_of_the_first_edition_of_the_Gulag_Archipelago_published_by_YMCA-Press.jpg',
+      title: 'The Gulag Archipelago (First Edition)',
+      caption: 'Aleksandr Solzhenitsyn’s history drew on the testimony of more than 200 former prisoners',
+    },
+  ],
+  "computing-turing-colossus-eniac-transistor-1936": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/Colossus.jpg/500px-Colossus.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/4b/Colossus.jpg',
+      title: 'Colossus at Bletchley Park (1943–1945)',
+      caption: 'Wrens operate a Colossus Mark 2, used against the Lorenz cipher',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Alan_turing_header.jpg/500px-Alan_turing_header.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/ce/Alan_turing_header.jpg',
+      title: 'Alan Turing',
+      caption: 'Mathematician who defined the universal computing machine',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/ENIAC_at_Moore_School_of_Electrical_Engineering_%282026-09-21%29.webp/500px-ENIAC_at_Moore_School_of_Electrical_Engineering_%282026-09-21%29.webp',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/ENIAC_at_Moore_School_of_Electrical_Engineering_%282026-09-21%29.webp/1920px-ENIAC_at_Moore_School_of_Electrical_Engineering_%282026-09-21%29.webp',
+      title: 'ENIAC (Philadelphia)',
+      caption: 'The computer at the Moore School of Electrical Engineering',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/b/bf/Replica-of-first-transistor.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/bf/Replica-of-first-transistor.jpg',
+      title: 'First Transistor (Replica)',
+      caption: 'Replica of the point-contact device built at Bell Labs in December 1947',
+    },
+  ],
+  "ww2-sino-japanese-war-asia-1937": [
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/b/b6/Shanghai1937KMT_machine_gun_nest.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/b6/Shanghai1937KMT_machine_gun_nest.jpg',
+      title: 'Chinese Machine Gun Nest (Shanghai, 1937)',
+      caption: 'Nationalist soldiers defend the city during the three-month battle',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Flying_Tigers_personnel.jpg/500px-Flying_Tigers_personnel.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/eb/Flying_Tigers_personnel.jpg',
+      title: 'Flying Tigers',
+      caption: 'Personnel of the American Volunteer Group that defended Kunming and Rangoon',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/The_Hump_and_Burma_Road.png/500px-The_Hump_and_Burma_Road.png',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/97/The_Hump_and_Burma_Road.png',
+      title: 'Burma Road & the Hump',
+      caption: 'Map of the land and air supply lines into wartime China',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/John_Rabe.jpeg/500px-John_Rabe.jpeg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/45/John_Rabe.jpeg',
+      title: 'John Rabe',
+      caption: 'German businessman who led the Nanjing Safety Zone committee',
+    },
+  ],
+  "ww2-blitzkrieg-poland-france-britain-1939": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Bundesarchiv_Bild_146-1978-062-24%2C_Floing%2C_Pontonbr%C3%BCcke_%C3%BCber_die_Maas.jpg/500px-Bundesarchiv_Bild_146-1978-062-24%2C_Floing%2C_Pontonbr%C3%BCcke_%C3%BCber_die_Maas.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/96/Bundesarchiv_Bild_146-1978-062-24%2C_Floing%2C_Pontonbr%C3%BCcke_%C3%BCber_die_Maas.jpg',
+      title: 'Pontoon Bridge over the Meuse (May 1940)',
+      caption: 'German engineers bridge the river at Floing, near Sedan',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Dunkirk_26-29_May_1940_NYP68075.jpg/500px-Dunkirk_26-29_May_1940_NYP68075.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Dunkirk_26-29_May_1940_NYP68075.jpg/1920px-Dunkirk_26-29_May_1940_NYP68075.jpg',
+      title: 'Dunkirk (May 1940)',
+      caption: 'British troops wait for evacuation in the last days of May',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Chain_Home_radar_installation_at_Poling%2C_Sussex%2C_1945._CH15173.jpg/500px-Chain_Home_radar_installation_at_Poling%2C_Sussex%2C_1945._CH15173.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/41/Chain_Home_radar_installation_at_Poling%2C_Sussex%2C_1945._CH15173.jpg',
+      title: 'Chain Home Radar at Poling, Sussex',
+      caption: 'Transmitter towers of the first operational early-warning radar network',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Heinkel_He_111_over_Wapping%2C_East_London.jpg/500px-Heinkel_He_111_over_Wapping%2C_East_London.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Heinkel_He_111_over_Wapping%2C_East_London.jpg/1920px-Heinkel_He_111_over_Wapping%2C_East_London.jpg',
+      title: 'Heinkel He 111 over London (September 7, 1940)',
+      caption: 'A German bomber above Wapping on the first day of the Blitz',
+    },
+  ],
+  "ww2-barbarossa-moscow-eastern-front-1941": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Operation_Barbarossa_collage.jpg/500px-Operation_Barbarossa_collage.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/cd/Operation_Barbarossa_collage.jpg',
+      title: 'Operation Barbarossa (1941)',
+      caption: 'Collage of the invasion, from the June border crossings to the winter front',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/87/Bundesarchiv_Bild_183-B12190%2C_Kiew%2C_Brand_in_der_Hauptstra%C3%9Fe.jpg/500px-Bundesarchiv_Bild_183-B12190%2C_Kiew%2C_Brand_in_der_Hauptstra%C3%9Fe.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/8/87/Bundesarchiv_Bild_183-B12190%2C_Kiew%2C_Brand_in_der_Hauptstra%C3%9Fe.jpg',
+      title: 'Kiev in Flames (September 1941)',
+      caption: 'Fires on Khreshchatyk, the main street, after Soviet mines exploded',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ad/RIAN_archive_887721_Defense_of_Moscow.jpg/500px-RIAN_archive_887721_Defense_of_Moscow.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/ad/RIAN_archive_887721_Defense_of_Moscow.jpg',
+      title: 'Defense of Moscow (1941)',
+      caption: 'Antiaircraft gunners guard the Soviet capital',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Zoya_Kosmodemyanskaya%2C_1941.png/500px-Zoya_Kosmodemyanskaya%2C_1941.png',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/cf/Zoya_Kosmodemyanskaya%2C_1941.png',
+      title: 'Zoya Kosmodemyanskaya',
+      caption: 'An 18-year-old partisan whom German troops hanged near Moscow in November 1941',
+    },
+  ],
+  "ww2-holocaust-shoah-nuremberg-1941": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/Selection_on_the_ramp_at_Auschwitz-Birkenau%2C_1944_%28Auschwitz_Album%29_1b.jpg/500px-Selection_on_the_ramp_at_Auschwitz-Birkenau%2C_1944_%28Auschwitz_Album%29_1b.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/Selection_on_the_ramp_at_Auschwitz-Birkenau%2C_1944_%28Auschwitz_Album%29_1b.jpg/1920px-Selection_on_the_ramp_at_Auschwitz-Birkenau%2C_1944_%28Auschwitz_Album%29_1b.jpg',
+      title: 'Auschwitz-Birkenau (1944)',
+      caption: 'Arrival of Jews from Hungary; most were murdered within hours. From the Auschwitz Album',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Stroop_Report_-_Warsaw_Ghetto_Uprising_BW.jpg/500px-Stroop_Report_-_Warsaw_Ghetto_Uprising_BW.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/17/Stroop_Report_-_Warsaw_Ghetto_Uprising_BW.jpg',
+      title: 'Warsaw Ghetto (1943)',
+      caption: 'Photograph from the Stroop Report, which became evidence at Nuremberg',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Anne_Frank_passport_photo%2C_May_1942_%28cropped%29.jpg/500px-Anne_Frank_passport_photo%2C_May_1942_%28cropped%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/6/6b/Anne_Frank_passport_photo%2C_May_1942_%28cropped%29.jpg',
+      title: 'Anne Frank (May 1942)',
+      caption: 'Diarist who hid in Amsterdam and died at Bergen-Belsen in 1945, aged 15',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Defendants_in_the_dock_at_nuremberg_trials.jpg/500px-Defendants_in_the_dock_at_nuremberg_trials.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/39/Defendants_in_the_dock_at_nuremberg_trials.jpg',
+      title: 'Defendants at Nuremberg (1945–1946)',
+      caption: 'Göring, Hess, Ribbentrop, and Keitel in the front row of the dock',
+    },
+  ],
+  "ww2-pearl-harbor-midway-guadalcanal-1941": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Attack_on_Pearl_Harbor_Japanese_planes_view.jpg/500px-Attack_on_Pearl_Harbor_Japanese_planes_view.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Attack_on_Pearl_Harbor_Japanese_planes_view.jpg/1920px-Attack_on_Pearl_Harbor_Japanese_planes_view.jpg',
+      title: 'Attack on Pearl Harbor (December 7, 1941)',
+      caption: 'View from a Japanese aircraft as torpedoes strike Battleship Row',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bb/USS_Yorktown_%28CV-5%29_is_hit_by_a_torpedo_on_4_June_1942.jpg/500px-USS_Yorktown_%28CV-5%29_is_hit_by_a_torpedo_on_4_June_1942.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bb/USS_Yorktown_%28CV-5%29_is_hit_by_a_torpedo_on_4_June_1942.jpg/1920px-USS_Yorktown_%28CV-5%29_is_hit_by_a_torpedo_on_4_June_1942.jpg',
+      title: 'USS Yorktown under Attack (June 4, 1942)',
+      caption: 'An aerial torpedo from a Hiryū aircraft strikes the carrier',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Marines_rest_in_the_field_on_Guadalcanal.jpg/500px-Marines_rest_in_the_field_on_Guadalcanal.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Marines_rest_in_the_field_on_Guadalcanal.jpg/1920px-Marines_rest_in_the_field_on_Guadalcanal.jpg',
+      title: 'U.S. Marines on Guadalcanal (1942)',
+      caption: 'Marines rest in the field during the six-month campaign',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Woodland%2C_California._Evacuees_of_Japanese_ancestry_are_boarding_a_special_train_for_Merced_Assembl_._._._-_NARA_-_537818_%28cropped2%29.jpg/500px-Woodland%2C_California._Evacuees_of_Japanese_ancestry_are_boarding_a_special_train_for_Merced_Assembl_._._._-_NARA_-_537818_%28cropped2%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/9c/Woodland%2C_California._Evacuees_of_Japanese_ancestry_are_boarding_a_special_train_for_Merced_Assembl_._._._-_NARA_-_537818_%28cropped2%29.jpg',
+      title: 'Forced Removal (Woodland, California, 1942)',
+      caption: 'Japanese Americans board a train for the Merced Assembly Center',
+    },
+  ],
+  "ussr-great-patriotic-war-stalingrad-berlin-1941": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/%D0%A0%D0%B0%D1%81%D1%87%D0%B5%D1%82_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B9_76%2C2-%D0%BC%D0%BC_%D0%BF%D1%83%D1%88%D0%BA%D0%B8_%D0%97%D0%B8%D0%A1-3_%D0%B2%D0%B5%D0%B4%D0%B5%D1%82_%D0%BE%D0%B3%D0%BE%D0%BD%D1%8C_%D0%B2_%D0%A1%D1%82%D0%B0%D0%BB%D0%B8%D0%BD%D0%B3%D1%80%D0%B0%D0%B4%D0%B5._%D0%9D%D0%BE%D1%8F%D0%B1%D1%80%D1%8C_1942_%D0%B3.jpg/500px-%D0%A0%D0%B0%D1%81%D1%87%D0%B5%D1%82_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B9_76%2C2-%D0%BC%D0%BC_%D0%BF%D1%83%D1%88%D0%BA%D0%B8_%D0%97%D0%B8%D0%A1-3_%D0%B2%D0%B5%D0%B4%D0%B5%D1%82_%D0%BE%D0%B3%D0%BE%D0%BD%D1%8C_%D0%B2_%D0%A1%D1%82%D0%B0%D0%BB%D0%B8%D0%BD%D0%B3%D1%80%D0%B0%D0%B4%D0%B5._%D0%9D%D0%BE%D1%8F%D0%B1%D1%80%D1%8C_1942_%D0%B3.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/5/5e/%D0%A0%D0%B0%D1%81%D1%87%D0%B5%D1%82_%D1%81%D0%BE%D0%B2%D0%B5%D1%82%D1%81%D0%BA%D0%BE%D0%B9_76%2C2-%D0%BC%D0%BC_%D0%BF%D1%83%D1%88%D0%BA%D0%B8_%D0%97%D0%B8%D0%A1-3_%D0%B2%D0%B5%D0%B4%D0%B5%D1%82_%D0%BE%D0%B3%D0%BE%D0%BD%D1%8C_%D0%B2_%D0%A1%D1%82%D0%B0%D0%BB%D0%B8%D0%BD%D0%B3%D1%80%D0%B0%D0%B4%D0%B5._%D0%9D%D0%BE%D1%8F%D0%B1%D1%80%D1%8C_1942_%D0%B3.jpg',
+      title: 'ZiS-3 Gun Crew in Stalingrad (November 1942)',
+      caption: 'Artillery supports the 62nd Army’s defense along the Volga',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Anti_aircraft_Leningrad_1941.JPG/500px-Anti_aircraft_Leningrad_1941.JPG',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/91/Anti_aircraft_Leningrad_1941.JPG',
+      title: 'Antiaircraft Guns, Leningrad (1941)',
+      caption: 'Gun crews near St. Isaac’s Cathedral in the first months of the siege',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Tanya_Savicheva_2.jpg/500px-Tanya_Savicheva_2.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Tanya_Savicheva_2.jpg',
+      title: 'Tanya Savicheva',
+      caption: 'Leningrad schoolgirl who recorded each death in her family, one page at a time',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Raising_a_flag_over_the_Reichstag_-_Restoration.jpg/500px-Raising_a_flag_over_the_Reichstag_-_Restoration.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Raising_a_flag_over_the_Reichstag_-_Restoration.jpg/1920px-Raising_a_flag_over_the_Reichstag_-_Restoration.jpg',
+      title: 'Raising a Flag over the Reichstag (May 2, 1945)',
+      caption: 'Yevgeny Khaldei’s photograph of Red Army soldiers above Berlin',
+    },
+  ],
+  "ww2-north-africa-el-alamein-italy-1942": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/El_Alamein_1942_-_British_infantry.jpg/500px-El_Alamein_1942_-_British_infantry.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/b9/El_Alamein_1942_-_British_infantry.jpg',
+      title: 'El Alamein (1942)',
+      caption: 'British infantry advance through dust and smoke',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Atlantic_convoy_underway_c1942.jpg/500px-Atlantic_convoy_underway_c1942.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Atlantic_convoy_underway_c1942.jpg/1920px-Atlantic_convoy_underway_c1942.jpg',
+      title: 'Atlantic Convoy (about 1942)',
+      caption: 'Merchant ships cross the North Atlantic in columns',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/Officers_on_the_bridge.jpg/500px-Officers_on_the_bridge.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/af/Officers_on_the_bridge.jpg',
+      title: 'On the Bridge of an Escort',
+      caption: 'Officers on a destroyer watch for U-boats',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Cassino008.jpg/500px-Cassino008.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/7d/Cassino008.jpg',
+      title: 'Monte Cassino',
+      caption: 'The ruins of the town and abbey after months of bombardment',
+    },
+  ],
+  "ww2-dday-normandy-manhattan-vjday-1944": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Into_the_Jaws_of_Death_23-0455M_edit.jpg/500px-Into_the_Jaws_of_Death_23-0455M_edit.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a5/Into_the_Jaws_of_Death_23-0455M_edit.jpg',
+      title: 'Into the Jaws of Death (June 6, 1944)',
+      caption: 'Robert F. Sargent’s photograph of the 1st Infantry Division at Omaha Beach',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/Trinity_shot_color.jpg/500px-Trinity_shot_color.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/8/8d/Trinity_shot_color.jpg',
+      title: 'Trinity Test (July 16, 1945)',
+      caption: 'Jack Aeby’s color photograph of the first nuclear explosion, in New Mexico',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Atomic_bombing_of_Japan.jpg/500px-Atomic_bombing_of_Japan.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Atomic_bombing_of_Japan.jpg/1920px-Atomic_bombing_of_Japan.jpg',
+      title: 'Hiroshima & Nagasaki (August 1945)',
+      caption: 'Mushroom clouds over the two cities on August 6 and August 9',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Mamoru_Shigemitsu_signs_the_Instrument_of_Surrender%2C_officially_ending_the_Second_World_War.jpg/500px-Mamoru_Shigemitsu_signs_the_Instrument_of_Surrender%2C_officially_ending_the_Second_World_War.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Mamoru_Shigemitsu_signs_the_Instrument_of_Surrender%2C_officially_ending_the_Second_World_War.jpg/1920px-Mamoru_Shigemitsu_signs_the_Instrument_of_Surrender%2C_officially_ending_the_Second_World_War.jpg',
+      title: 'Surrender aboard USS Missouri (September 2, 1945)',
+      caption: 'Foreign Minister Shigemitsu Mamoru signs for Japan in Tokyo Bay',
+    },
+  ],
+  "ussr-atomic-project-cold-war-cuban-missiles-1949": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/Cubacrisis_17_Oct_1962.jpg/500px-Cubacrisis_17_Oct_1962.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/70/Cubacrisis_17_Oct_1962.jpg',
+      title: 'MRBM Launch Site in Cuba (October 1962)',
+      caption: 'U.S. reconnaissance photograph used to prove that Soviet missiles were in Cuba',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/1956_Press_Photo_Communist_Party_Secretary_Nikita_S._Khrushchev_in_Moscow_%28cropped%29.jpg/500px-1956_Press_Photo_Communist_Party_Secretary_Nikita_S._Khrushchev_in_Moscow_%28cropped%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/4d/1956_Press_Photo_Communist_Party_Secretary_Nikita_S._Khrushchev_in_Moscow_%28cropped%29.jpg',
+      title: 'Nikita Khrushchev (1956)',
+      caption: 'First Secretary who ordered Operation Anadyr and then the withdrawal',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Vasili_Arkhipov_%28cropped%29.jpg/500px-Vasili_Arkhipov_%28cropped%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/5/53/Vasili_Arkhipov_%28cropped%29.jpg',
+      title: 'Vasily Arkhipov',
+      caption: 'Submarine flotilla chief of staff who refused consent to fire a nuclear torpedo',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/a/a3/Igor_Kurchatov_001.png',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a3/Igor_Kurchatov_001.png',
+      title: 'Igor Kurchatov',
+      caption: 'Physicist who directed the Soviet atomic bomb project',
+    },
+  ],
+  "ai-turing-test-dartmouth-perceptrons-1950": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Marvin_Minsky_at_OLPCb_%283x4_cropped%29.jpg/500px-Marvin_Minsky_at_OLPCb_%283x4_cropped%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/f9/Marvin_Minsky_at_OLPCb_%283x4_cropped%29.jpg',
+      title: 'Marvin Minsky',
+      caption: 'Coauthor of the Dartmouth proposal and cofounder of MIT’s AI laboratory',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/3/3b/Frank_Rosenblatt.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/3b/Frank_Rosenblatt.jpg',
+      title: 'Frank Rosenblatt',
+      caption: 'Cornell psychologist who invented the perceptron',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/ELIZA_conversation.png/500px-ELIZA_conversation.png',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/79/ELIZA_conversation.png',
+      title: 'A Conversation with ELIZA',
+      caption: 'Joseph Weizenbaum’s 1966 program answers in the style of a therapist',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/SRI_Shakey_robot%2C_1969%2C_Computer_History_Museum.jpg/500px-SRI_Shakey_robot%2C_1969%2C_Computer_History_Museum.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c3/SRI_Shakey_robot%2C_1969%2C_Computer_History_Museum.jpg',
+      title: 'Shakey the Robot (SRI, about 1969)',
+      caption: 'The first mobile robot that could reason about its own actions',
+    },
+  ],
+  "space-sputnik-gagarin-vostok-1957": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Yuri_Gagarin_with_awards_%28cropped%29_2.jpg/500px-Yuri_Gagarin_with_awards_%28cropped%29_2.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d8/Yuri_Gagarin_with_awards_%28cropped%29_2.jpg',
+      title: 'Yuri Gagarin',
+      caption: 'Cosmonaut who completed the first human orbit of Earth',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/%D0%9F%D0%B5%D1%80%D0%B2%D1%8B%D0%B9_%D0%B2_%D0%BC%D0%B8%D1%80%D0%B5_%D0%B8%D1%81%D0%BA%D1%83%D1%81%D1%81%D1%82%D0%B2%D0%B5%D0%BD%D0%BD%D1%8B%D0%B9_%D1%81%D0%BF%D1%83%D1%82%D0%BD%D0%B8%D0%BA_%D0%97%D0%B5%D0%BC%D0%BB%D0%B8.jpg/500px-%D0%9F%D0%B5%D1%80%D0%B2%D1%8B%D0%B9_%D0%B2_%D0%BC%D0%B8%D1%80%D0%B5_%D0%B8%D1%81%D0%BA%D1%83%D1%81%D1%81%D1%82%D0%B2%D0%B5%D0%BD%D0%BD%D1%8B%D0%B9_%D1%81%D0%BF%D1%83%D1%82%D0%BD%D0%B8%D0%BA_%D0%97%D0%B5%D0%BC%D0%BB%D0%B8.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/b7/%D0%9F%D0%B5%D1%80%D0%B2%D1%8B%D0%B9_%D0%B2_%D0%BC%D0%B8%D1%80%D0%B5_%D0%B8%D1%81%D0%BA%D1%83%D1%81%D1%81%D1%82%D0%B2%D0%B5%D0%BD%D0%BD%D1%8B%D0%B9_%D1%81%D0%BF%D1%83%D1%82%D0%BD%D0%B8%D0%BA_%D0%97%D0%B5%D0%BC%D0%BB%D0%B8.jpg',
+      title: 'Sputnik 1 (Replica)',
+      caption: 'The first artificial satellite: a 58 cm polished sphere with four antennas',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/Laika_in_1957.jpg/500px-Laika_in_1957.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/ea/Laika_in_1957.jpg',
+      title: 'Laika (1957)',
+      caption: 'The first animal to orbit Earth, aboard Sputnik 2',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/%D0%9B%D1%83%D0%BD%D0%B0-3_%2814562265547%29.jpg/500px-%D0%9B%D1%83%D0%BD%D0%B0-3_%2814562265547%29.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/%D0%9B%D1%83%D0%BD%D0%B0-3_%2814562265547%29.jpg/1920px-%D0%9B%D1%83%D0%BD%D0%B0-3_%2814562265547%29.jpg',
+      title: 'Luna 3 (Model)',
+      caption: 'The spacecraft that photographed the far side of the Moon in October 1959',
+    },
+  ],
+  "computing-silicon-valley-microprocessor-pc-1958": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Intel_C4004.jpg/500px-Intel_C4004.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Intel_C4004.jpg/1920px-Intel_C4004.jpg',
+      title: 'Intel 4004 (1971)',
+      caption: 'A complete 4-bit processor on one chip',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Altair_8800_Computer.jpg/500px-Altair_8800_Computer.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/01/Altair_8800_Computer.jpg',
+      title: 'Altair 8800 (1975)',
+      caption: 'The kit computer from MITS of Albuquerque that launched Microsoft',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/Xero_Alto_Computer.jpg/500px-Xero_Alto_Computer.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/Xero_Alto_Computer.jpg/1920px-Xero_Alto_Computer.jpg',
+      title: 'Xerox Alto (1973)',
+      caption: 'PARC’s workstation with a mouse, windows, and Ethernet',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/Apple_II_typical_configuration_1977.png/500px-Apple_II_typical_configuration_1977.png',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/98/Apple_II_typical_configuration_1977.png',
+      title: 'Apple II (1977)',
+      caption: 'A ready-to-use home computer with color graphics',
+    },
+  ],
+  "space-mercury-gemini-leonov-race-1961": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Ed_White_First_American_Spacewalker_-_GPN-2000-001180.jpg/500px-Ed_White_First_American_Spacewalker_-_GPN-2000-001180.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/08/Ed_White_First_American_Spacewalker_-_GPN-2000-001180.jpg',
+      title: 'Ed White Spacewalk (June 3, 1965)',
+      caption: 'First American to walk in space, photographed from Gemini 4 by James McDivitt',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/John_F._Kennedy_speaks_at_Rice_University.jpg/500px-John_F._Kennedy_speaks_at_Rice_University.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/5/56/John_F._Kennedy_speaks_at_Rice_University.jpg',
+      title: 'JFK at Rice University (September 12, 1962)',
+      caption: '“We choose to go to the Moon”',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Alexei_Leonov.jpg/500px-Alexei_Leonov.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/f8/Alexei_Leonov.jpg',
+      title: 'Alexei Leonov',
+      caption: 'First human to walk in space, on March 18, 1965',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6d/Katherine_Johnson_1983.jpg/500px-Katherine_Johnson_1983.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/6/6d/Katherine_Johnson_1983.jpg',
+      title: 'Katherine Johnson (1983)',
+      caption: 'NASA mathematician who verified the trajectory for Glenn’s flight',
+    },
+  ],
+  "ussr-superpower-stagnation-afghan-war-1964": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/Mortar_attack_on_Shigal_Tarna_garrison%2C_Kunar_Province%2C_87.jpg/500px-Mortar_attack_on_Shigal_Tarna_garrison%2C_Kunar_Province%2C_87.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/6/6c/Mortar_attack_on_Shigal_Tarna_garrison%2C_Kunar_Province%2C_87.jpg',
+      title: 'Mortar Attack in Kunar Province (1987)',
+      caption: 'Afghan fighters shell the Shigal Tarna garrison',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/10_Soviet_Invasion_of_Czechoslovakia_-_Flickr_-_The_Central_Intelligence_Agency.jpg/500px-10_Soviet_Invasion_of_Czechoslovakia_-_Flickr_-_The_Central_Intelligence_Agency.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/10_Soviet_Invasion_of_Czechoslovakia_-_Flickr_-_The_Central_Intelligence_Agency.jpg/1920px-10_Soviet_Invasion_of_Czechoslovakia_-_Flickr_-_The_Central_Intelligence_Agency.jpg',
+      title: 'Invasion of Czechoslovakia (August 1968)',
+      caption: 'Photograph from the CIA’s collection on the end of the Prague Spring',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Russian_samizdat_and_photo_negatives_of_unofficial_literature_in_the_USSR.jpg/500px-Russian_samizdat_and_photo_negatives_of_unofficial_literature_in_the_USSR.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/f9/Russian_samizdat_and_photo_negatives_of_unofficial_literature_in_the_USSR.jpg',
+      title: 'Samizdat & Photo Negatives',
+      caption: 'Unofficial literature that readers copied and passed from hand to hand',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Schlussakte_Helsinki_1975_%28KSZE%29.jpg/500px-Schlussakte_Helsinki_1975_%28KSZE%29.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Schlussakte_Helsinki_1975_%28KSZE%29.jpg/1920px-Schlussakte_Helsinki_1975_%28KSZE%29.jpg',
+      title: 'Helsinki Final Act (August 1, 1975)',
+      caption: 'Thirty-five states signed; dissidents cited its human rights clauses',
+    },
+  ],
+  "space-apollo-8-earthrise-lunar-science-1968": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/NASA-Apollo8-Dec24-Earthrise.jpg/500px-NASA-Apollo8-Dec24-Earthrise.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a8/NASA-Apollo8-Dec24-Earthrise.jpg',
+      title: 'Earthrise (December 24, 1968)',
+      caption: 'Bill Anders’s photograph from lunar orbit',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/The_Blue_Marble%2C_AS17-148-22727.jpg/500px-The_Blue_Marble%2C_AS17-148-22727.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/The_Blue_Marble%2C_AS17-148-22727.jpg/1920px-The_Blue_Marble%2C_AS17-148-22727.jpg',
+      title: 'The Blue Marble (December 7, 1972)',
+      caption: 'The fully lit Earth from Apollo 17, on its way to the Moon',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Eugene_Cernan_at_the_LM%2C_Apollo_17%2C_AS17-134-20378.jpg/500px-Eugene_Cernan_at_the_LM%2C_Apollo_17%2C_AS17-134-20378.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Eugene_Cernan_at_the_LM%2C_Apollo_17%2C_AS17-134-20378.jpg/1920px-Eugene_Cernan_at_the_LM%2C_Apollo_17%2C_AS17-134-20378.jpg',
+      title: 'Gene Cernan at Taurus–Littrow (December 1972)',
+      caption: 'Commander of the last crew to walk on the Moon',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/AS15-88-11866_-_Apollo_15_flag%2C_rover%2C_LM%2C_Irwin_-_restoration1.jpg/500px-AS15-88-11866_-_Apollo_15_flag%2C_rover%2C_LM%2C_Irwin_-_restoration1.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/AS15-88-11866_-_Apollo_15_flag%2C_rover%2C_LM%2C_Irwin_-_restoration1.jpg/1920px-AS15-88-11866_-_Apollo_15_flag%2C_rover%2C_LM%2C_Irwin_-_restoration1.jpg',
+      title: 'Apollo 15 at Hadley Rille (1971)',
+      caption: 'Jim Irwin with the flag, the lunar module, and the first lunar rover',
+    },
+  ],
+  "internet-arpanet-tcpip-1969": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/ARPANET_first_router_2.jpg/500px-ARPANET_first_router_2.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/18/ARPANET_first_router_2.jpg',
+      title: 'Interface Message Processor',
+      caption: 'The refrigerator-sized computer that served as ARPANET’s first router',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Arpanet_logical_map%2C_march_1977.png/500px-Arpanet_logical_map%2C_march_1977.png',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/bf/Arpanet_logical_map%2C_march_1977.png',
+      title: 'ARPANET Logical Map (March 1977)',
+      caption: 'Every host on the network, on one sheet of paper',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Dr_Vint_Cerf_ForMemRS_%28cropped%29.jpg/500px-Dr_Vint_Cerf_ForMemRS_%28cropped%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/ae/Dr_Vint_Cerf_ForMemRS_%28cropped%29.jpg',
+      title: 'Vint Cerf',
+      caption: 'Co-designer of TCP/IP',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Bob_Kahn.jpg/500px-Bob_Kahn.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/fe/Bob_Kahn.jpg',
+      title: 'Bob Kahn',
+      caption: 'Co-designer of TCP/IP',
+    },
+  ],
+  "space-stations-voyager-shuttle-iss-1971": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/The_station_pictured_from_the_SpaceX_Crew_Dragon_5.jpg/500px-The_station_pictured_from_the_SpaceX_Crew_Dragon_5.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/The_station_pictured_from_the_SpaceX_Crew_Dragon_5.jpg/1920px-The_station_pictured_from_the_SpaceX_Crew_Dragon_5.jpg',
+      title: 'International Space Station',
+      caption: 'Photographed from a SpaceX Crew Dragon spacecraft',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Mir_Space_Station_viewed_from_Endeavour_during_STS-89.jpg/500px-Mir_Space_Station_viewed_from_Endeavour_during_STS-89.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/09/Mir_Space_Station_viewed_from_Endeavour_during_STS-89.jpg',
+      title: 'Mir Space Station (January 1998)',
+      caption: 'Seen from Space Shuttle Endeavour during STS-89',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/7/73/Pale_Blue_Dot.png',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/73/Pale_Blue_Dot.png',
+      title: 'Pale Blue Dot (February 14, 1990)',
+      caption: 'Earth, a point of light 6 billion km away, photographed by Voyager 1',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Hubble_ultra_deep_field_high_rez_edit1.jpg/500px-Hubble_ultra_deep_field_high_rez_edit1.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Hubble_ultra_deep_field_high_rez_edit1.jpg/1920px-Hubble_ultra_deep_field_high_rez_edit1.jpg',
+      title: 'Hubble Ultra-Deep Field',
+      caption: 'Nearly 10,000 galaxies in a patch of sky one-tenth the width of the full Moon',
+    },
+  ],
+  "ussr-chernobyl-glasnost-collapse-1986": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/87/IAEA_02790015_%285613115146%29.jpg/500px-IAEA_02790015_%285613115146%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/8/87/IAEA_02790015_%285613115146%29.jpg',
+      title: 'Chernobyl Reactor 4 (1986)',
+      caption: 'The destroyed reactor building, from the International Atomic Energy Agency archive',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/West_and_East_Germans_at_the_Brandenburg_Gate_in_1989.jpg/500px-West_and_East_Germans_at_the_Brandenburg_Gate_in_1989.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/1c/West_and_East_Germans_at_the_Brandenburg_Gate_in_1989.jpg',
+      title: 'Brandenburg Gate (November 1989)',
+      caption: 'East and West Germans stand on the Berlin Wall',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Boris_Yeltsin_22_August_1991-1.jpg/500px-Boris_Yeltsin_22_August_1991-1.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/de/Boris_Yeltsin_22_August_1991-1.jpg',
+      title: 'Boris Yeltsin (August 22, 1991)',
+      caption: 'Celebration in Moscow after the coup attempt collapsed',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/RIAN_archive_848095_Signing_the_Agreement_to_eliminate_the_USSR_and_establish_the_Commonwealth_of_Independent_States.jpg/500px-RIAN_archive_848095_Signing_the_Agreement_to_eliminate_the_USSR_and_establish_the_Commonwealth_of_Independent_States.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/43/RIAN_archive_848095_Signing_the_Agreement_to_eliminate_the_USSR_and_establish_the_Commonwealth_of_Independent_States.jpg',
+      title: 'Belovezha Accords (December 8, 1991)',
+      caption: 'Leaders of Russia, Ukraine, and Belarus sign the agreement that ended the USSR',
+    },
+  ],
+  "ai-backprop-expert-systems-deep-blue-1986": [
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/b/be/Deep_Blue.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/be/Deep_Blue.jpg',
+      title: 'IBM Deep Blue',
+      caption: 'One rack of the machine that defeated Garry Kasparov in 1997',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Garri_Kasparow_%2818776605665%29_%28cropped%29_2.jpg/500px-Garri_Kasparow_%2818776605665%29_%28cropped%29_2.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/b9/Garri_Kasparow_%2818776605665%29_%28cropped%29_2.jpg',
+      title: 'Garry Kasparov',
+      caption: 'World chess champion from 1985 to 2000',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Geoffrey_Hinton_in_2026.jpg/500px-Geoffrey_Hinton_in_2026.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Geoffrey_Hinton_in_2026.jpg/1920px-Geoffrey_Hinton_in_2026.jpg',
+      title: 'Geoffrey Hinton (2026)',
+      caption: 'Coauthor of the 1986 backpropagation paper and 2024 Nobel laureate in Physics',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Stanley2.JPG/500px-Stanley2.JPG',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/3e/Stanley2.JPG',
+      title: 'Stanley (2005)',
+      caption: 'Stanford’s robot car, winner of the 2005 DARPA Grand Challenge',
+    },
+  ],
+  "internet-world-wide-web-cern-fiber-1989": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Tim_Berners-Lee_at_the_2025_Web_Summit_%28Cropped%29.jpg/500px-Tim_Berners-Lee_at_the_2025_Web_Summit_%28Cropped%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d1/Tim_Berners-Lee_at_the_2025_Web_Summit_%28Cropped%29.jpg',
+      title: 'Tim Berners-Lee (2025)',
+      caption: 'Inventor of HTTP, HTML, and the first web browser',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9a/The_world%E2%80%99s_first_web_server%2C_exhibited_at_CERN_in_Geneva._DSC03299.jpg/500px-The_world%E2%80%99s_first_web_server%2C_exhibited_at_CERN_in_Geneva._DSC03299.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9a/The_world%E2%80%99s_first_web_server%2C_exhibited_at_CERN_in_Geneva._DSC03299.jpg/1920px-The_world%E2%80%99s_first_web_server%2C_exhibited_at_CERN_in_Geneva._DSC03299.jpg',
+      title: 'The First Web Server',
+      caption: 'Berners-Lee’s NeXT computer at CERN',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/NCSA_Mosaic_Browser_Screenshot.png/500px-NCSA_Mosaic_Browser_Screenshot.png',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/ea/NCSA_Mosaic_Browser_Screenshot.png',
+      title: 'NCSA Mosaic',
+      caption: 'The 1993 browser that showed images and text on the same page',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/Charles_K._Kao_cropped_2.jpg/500px-Charles_K._Kao_cropped_2.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/f7/Charles_K._Kao_cropped_2.jpg',
+      title: 'Charles K. Kao',
+      caption: 'Physicist who showed in 1966 that pure glass fiber could carry signals over long distances',
+    },
+  ],
+  "internet-wikipedia-cloud-smartphone-era-2001": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/First_preserved_Main_Page_of_Wikipedia.jpeg/500px-First_preserved_Main_Page_of_Wikipedia.jpeg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/20/First_preserved_Main_Page_of_Wikipedia.jpeg',
+      title: 'Wikipedia’s Main Page (2001)',
+      caption: 'The oldest preserved version of the site’s front page',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Wikipedia_homepage_on_a_large_Android_phone%2C_2015-04-16.jpg/500px-Wikipedia_homepage_on_a_large_Android_phone%2C_2015-04-16.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Wikipedia_homepage_on_a_large_Android_phone%2C_2015-04-16.jpg/1920px-Wikipedia_homepage_on_a_large_Android_phone%2C_2015-04-16.jpg',
+      title: 'Wikipedia on an Android Phone (2015)',
+      caption: 'The mobile web put the encyclopedia in people’s pockets',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Utah_Data_Center_Panorama_%28cropped%29.jpg/500px-Utah_Data_Center_Panorama_%28cropped%29.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Utah_Data_Center_Panorama_%28cropped%29.jpg/1920px-Utah_Data_Center_Panorama_%28cropped%29.jpg',
+      title: 'Utah Data Center',
+      caption: 'The National Security Agency facility at Bluffdale, Utah',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Tunisian_Revolution_Protest.jpg/500px-Tunisian_Revolution_Protest.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/9e/Tunisian_Revolution_Protest.jpg',
+      title: 'Tunisian Revolution (January 2011)',
+      caption: 'Demonstrators in Tunisia, where the Arab Spring began',
+    },
+  ],
+  "ai-alexnet-gpus-alphago-2012": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Fei-Fei_Li_at_AI_for_Good_2017.jpg/500px-Fei-Fei_Li_at_AI_for_Good_2017.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c7/Fei-Fei_Li_at_AI_for_Good_2017.jpg',
+      title: 'Fei-Fei Li (2017)',
+      caption: 'Computer scientist who led the ImageNet project',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/2/25/Lee_Se-Dol_-_2016_%28cropped%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/25/Lee_Se-Dol_-_2016_%28cropped%29.jpg',
+      title: 'Lee Sedol (2016)',
+      caption: 'Winner of 18 international titles and of one game against AlphaGo',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Demis_Hassabis%2C_2024_Nobel_Prize_Laureate_in_Chemistry_7_%28cropped%29.jpg/500px-Demis_Hassabis%2C_2024_Nobel_Prize_Laureate_in_Chemistry_7_%28cropped%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/2b/Demis_Hassabis%2C_2024_Nobel_Prize_Laureate_in_Chemistry_7_%28cropped%29.jpg',
+      title: 'Demis Hassabis (2024)',
+      caption: 'Cofounder of DeepMind and Nobel laureate in Chemistry',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/FloorGoban.JPG/500px-FloorGoban.JPG',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/2a/FloorGoban.JPG',
+      title: 'Go Board',
+      caption: 'Go has more legal positions than there are atoms in the observable universe',
+    },
+  ],
+  "space-mars-spacex-jwst-artemis-2012": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Webb%27s_First_Deep_Field.jpg/500px-Webb%27s_First_Deep_Field.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Webb%27s_First_Deep_Field.jpg/1920px-Webb%27s_First_Deep_Field.jpg',
+      title: 'Webb’s First Deep Field (July 2022)',
+      caption: 'Thousands of galaxies in a patch of sky the size of a grain of sand held at arm’s length',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Curiosity_Self-Portrait_at_%27Big_Sky%27_Drilling_Site.jpg/500px-Curiosity_Self-Portrait_at_%27Big_Sky%27_Drilling_Site.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Curiosity_Self-Portrait_at_%27Big_Sky%27_Drilling_Site.jpg/1920px-Curiosity_Self-Portrait_at_%27Big_Sky%27_Drilling_Site.jpg',
+      title: 'Curiosity Self-Portrait (Mars, 2015)',
+      caption: 'The rover at the “Big Sky” drilling site on Mount Sharp',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Earthset_%28art002e009288%29.jpg/500px-Earthset_%28art002e009288%29.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Earthset_%28art002e009288%29.jpg/1920px-Earthset_%28art002e009288%29.jpg',
+      title: 'Earthset from Artemis II (April 2026)',
+      caption: 'Earth sinks behind the Moon, photographed by the crew aboard Orion',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/SpaceX_Starship_ignition_during_IFT-5.jpg/500px-SpaceX_Starship_ignition_during_IFT-5.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/4a/SpaceX_Starship_ignition_during_IFT-5.jpg',
+      title: 'Starship Liftoff (Flight 5, October 13, 2024)',
+      caption: 'The first flight in which the launch tower caught the returning booster',
+    },
+  ],
+  "ai-transformers-attention-alphafold-2017": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/The-Transformer-model-architecture_%282017%2C_color%29.png/500px-The-Transformer-model-architecture_%282017%2C_color%29.png',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d5/The-Transformer-model-architecture_%282017%2C_color%29.png',
+      title: 'The Transformer (2017)',
+      caption: 'Architecture diagram based on the original paper',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Tensor_Processing_Unit_3.0.jpg/500px-Tensor_Processing_Unit_3.0.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/be/Tensor_Processing_Unit_3.0.jpg',
+      title: 'Google TPU 3.0',
+      caption: 'Custom chips built for the matrix arithmetic of neural networks',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/John_Jumper_Nobel_Week_2026_%28cropped%29.jpg/500px-John_Jumper_Nobel_Week_2026_%28cropped%29.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a8/John_Jumper_Nobel_Week_2026_%28cropped%29.jpg',
+      title: 'John Jumper',
+      caption: 'AlphaFold lead and 2024 Nobel laureate in Chemistry',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6d/Timnit_Gebru_crop.jpg/500px-Timnit_Gebru_crop.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/6/6d/Timnit_Gebru_crop.jpg',
+      title: 'Timnit Gebru',
+      caption: 'Coauthor of “On the Dangers of Stochastic Parrots”',
+    },
+  ],
+  "ai-llms-chatgpt-multimodal-agents-2022": [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/Extreme_ultraviolet_lithography_tool.jpg/500px-Extreme_ultraviolet_lithography_tool.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/36/Extreme_ultraviolet_lithography_tool.jpg',
+      title: 'Extreme Ultraviolet Lithography Tool',
+      caption: 'EUV light with a 13.5 nm wavelength patterns the smallest chip features',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/TSMC_Global_R%EF%BC%86D_Center_at_night.jpg/500px-TSMC_Global_R%EF%BC%86D_Center_at_night.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/TSMC_Global_R%EF%BC%86D_Center_at_night.jpg/1920px-TSMC_Global_R%EF%BC%86D_Center_at_night.jpg',
+      title: 'TSMC Global R&D Center (Hsinchu)',
+      caption: 'Research center of the world’s largest contract chipmaker',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/2788-2888_San_Tomas_Expwy.jpg/500px-2788-2888_San_Tomas_Expwy.jpg',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/2788-2888_San_Tomas_Expwy.jpg/1920px-2788-2888_San_Tomas_Expwy.jpg',
+      title: 'NVIDIA Headquarters (Santa Clara)',
+      caption: 'Designer of the GPUs that train most large AI models',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Space_opera_1_%E2%80%93_Midjourney_%E2%80%93_Jason_M._Allen_%E2%80%93_Colorado_State_Fair_Fine_Arts_Competition_entrant.jpg/500px-Space_opera_1_%E2%80%93_Midjourney_%E2%80%93_Jason_M._Allen_%E2%80%93_Colorado_State_Fair_Fine_Arts_Competition_entrant.jpg',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/26/Space_opera_1_%E2%80%93_Midjourney_%E2%80%93_Jason_M._Allen_%E2%80%93_Colorado_State_Fair_Fine_Arts_Competition_entrant.jpg',
+      title: 'Théâtre D’opéra Spatial (2022)',
+      caption: 'Midjourney image by Jason Allen that won a Colorado State Fair prize and started a debate',
+    },
+  ],
+};
