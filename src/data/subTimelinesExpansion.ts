@@ -311,7 +311,7 @@ export const EXPANSION_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
       {
         id: 'pueblo-countdown-3-siege',
         stepNumber: 3,
-        dateLabel: 'AUG 13–20, 1680',
+        dateLabel: 'AUG 13–21, 1680',
         shortLabel: '3. Siege of Santa Fe',
         title: 'Nine Days inside the Palace of the Governors',
         location: 'Palace of the Governors & Analco, Santa Fe',
