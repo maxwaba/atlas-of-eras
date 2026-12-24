@@ -97,16 +97,22 @@ function getPrimaryPerspectiveLabel(power: ColonialPower): string {
   switch (power) {
     case 'spain':
       return 'Spanish / Crown';
+    case 'portugal':
+      return 'Portuguese / Crown';
     case 'britain':
       return 'British / Imperial';
     case 'france':
-      return 'French / Imperial';
+      return 'French / Primary';
     case 'netherlands':
-      return 'Dutch / WIC';
+      return 'Dutch / VOC-WIC';
     case 'germany':
       return 'German / Primary';
     case 'usa':
-      return 'U.S. / Federal';
+      return 'U.S. / Primary';
+    case 'ussr':
+      return 'Soviet / Primary';
+    case 'world':
+      return 'Historical / Primary';
   }
 }
 

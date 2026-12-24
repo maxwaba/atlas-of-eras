@@ -75,11 +75,14 @@ const ROUTE_CATEGORY_ITEMS: {
 
 const POWER_KEYS: ColonialPower[] = [
   'spain',
+  'portugal',
   'britain',
   'france',
   'netherlands',
   'germany',
   'usa',
+  'ussr',
+  'world',
 ];
 
 export const CompassHUD: React.FC<CompassHUDProps> = ({

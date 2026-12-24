@@ -14,11 +14,14 @@ export type RouteType =
 
 export type ColonialPower =
   | 'spain'
+  | 'portugal'
   | 'britain'
   | 'france'
   | 'netherlands'
   | 'germany'
-  | 'usa';
+  | 'usa'
+  | 'ussr'
+  | 'world';
 
 export type VesselKind =
   | 'galleon'
@@ -26,7 +29,25 @@ export type VesselKind =
   | 'frigate'
   | 'packet'
   | 'steamboat'
-  | 'caravan';
+  | 'caravan'
+  | 'galley'
+  | 'warship'
+  | 'armor'
+  | 'spacecraft';
+
+export type RouteDomain =
+  | 'maritime'
+  | 'river'
+  | 'overland'
+  | 'orbital'
+  | 'air'
+  | 'cable';
+
+export interface WikiLinkRef {
+  title: string;
+  slug: string;
+  category?: string;
+}
 
 export type RouteCategoryKey =
   | 'exploration'
@@ -46,11 +67,14 @@ export const DEFAULT_ROUTE_CATEGORIES: RouteCategoryState = {
 
 export const DEFAULT_POWER_FILTERS: PowerFilterState = {
   spain: true,
+  portugal: true,
   britain: true,
   france: true,
   netherlands: true,
   germany: true,
   usa: true,
+  ussr: true,
+  world: true,
 };
 
 export const POWER_META: Record<
@@ -58,34 +82,49 @@ export const POWER_META: Record<
   { label: string; shortLabel: string; color: string }
 > = {
   spain: {
-    label: 'Spanish Empire',
+    label: 'Spanish Empire & Hispanidad',
     shortLabel: 'Spain',
     color: '#D4AF37',
   },
+  portugal: {
+    label: 'Portuguese Empire & Brazil',
+    shortLabel: 'Portugal',
+    color: '#10B981',
+  },
   britain: {
-    label: 'British Empire',
+    label: 'British Empire & Commonwealth',
     shortLabel: 'Britain',
     color: '#FF7B39',
   },
   france: {
-    label: 'Kingdom / Empire of France',
+    label: 'Kingdom / Republic of France',
     shortLabel: 'France',
     color: '#4EA8DE',
   },
   netherlands: {
-    label: 'Dutch Republic / West India Co.',
+    label: 'Dutch Republic / VOC & WIC',
     shortLabel: 'Dutch',
     color: '#C084FC',
   },
   germany: {
-    label: 'German Welser / Prussia / Bund',
+    label: 'Germany / Prussia / Central Europe',
     shortLabel: 'Germany',
     color: '#8AC926',
   },
   usa: {
-    label: 'United States (Purchases & Removal)',
+    label: 'United States of America',
     shortLabel: 'U.S.',
     color: '#E07A5F',
+  },
+  ussr: {
+    label: 'Soviet Union (USSR) & Russia',
+    shortLabel: 'USSR',
+    color: '#EF4444',
+  },
+  world: {
+    label: 'World Civilizations, Migrations & Science',
+    shortLabel: 'World',
+    color: '#38BDF8',
   },
 };
 
@@ -411,6 +450,8 @@ export interface RouteLine {
   id: string;
   name: string;
   routeType: RouteType;
+  /** Optional physical medium domain for strict water/land/orbital fact verification */
+  domain?: RouteDomain;
   /** GeoJSON LineString coordinates: [longitude, latitude] (may use unwrapped westbound longitudes) */
   coordinates: [number, number][];
   /** If true, hides the route line/comets and floats a stationary 3D showcase vessel on the water */
@@ -453,10 +494,15 @@ export interface HistoricalEvent {
     videoChannel: string;
     spanishSource: PrimarySourceQuote;
     indigenousOrCounterSource: PrimarySourceQuote;
+    relatedWiki?: WikiLinkRef[];
   };
 }
 
-export type MapVisualStyle = 'johnny-harris' | 'dark-editorial';
+export type MapVisualStyle =
+  | 'johnny-harris'
+  | 'dark-editorial'
+  | 'physical-relief'
+  | 'vintage-parchment';
 
 export const ROUTE_COLORS: Record<RouteType, string> = {
   exploration: '#F4C430',  // Warm Johnny Harris Documentary Gold
