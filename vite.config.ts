@@ -18,11 +18,11 @@ export default defineConfig({
           if (/node_modules\/maplibre-gl\//.test(id)) return 'maplibre';
           if (/node_modules\/three\//.test(id)) return 'three';
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
-          if (/src\/data\/(historicalImagery|galleries)/.test(id)) return 'atlas-galleries';
+          if (/src\/data\/(historicalImagery|galleries|geoPhotoPins)/.test(id)) return 'atlas-galleries';
           if (/src\/data\/(spanishAmericasWikiArchive|worldWikiArchive)/.test(id)) return 'atlas-wiki';
-          if (/src\/data\/(timelineData|chapters|educationalData|campaignSubTimelines|subTimelines)/.test(id)) {
-            return 'atlas-chapters';
-          }
+          if (/src\/data\/(campaignSubTimelines|subTimelines)/.test(id)) return 'atlas-campaigns';
+          if (/src\/data\/chapters\w*Expansion/.test(id)) return 'atlas-chapters-expansion';
+          if (/src\/data\/(timelineData|chapters|educationalData)/.test(id)) return 'atlas-chapters';
           return undefined;
         },
       },

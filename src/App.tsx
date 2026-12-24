@@ -24,21 +24,27 @@ import { MiniGlobeInset } from './components/MiniGlobeInset';
 import { ArchivalImageFrame } from './components/ArchivalImageFrame';
 import { LazyPanel } from './components/LazyPanel';
 import type { ActiveEmpireExhibit } from './components/EmpireMuseumExhibit';
+import type { ActiveScienceLabTab } from './components/ModernSystemsLabModal';
 import { getChapterGallery } from './data/historicalImagery';
-import { ThematicPathwayId } from './data/educationalData';
+import { THEMATIC_PATHWAYS, ThematicPathwayId } from './data/educationalData';
 import {
   ALL_WIKI_ARCHIVE,
   SpanishAmericasWikiEntry,
 } from './data/spanishAmericasWikiArchive';
+import { useCommandSearchShortcut } from './hooks/useCommandSearchShortcut';
 import { useGlobeOverlay } from './hooks/useGlobeOverlay';
+import { useHeroImagePrefetch } from './hooks/useHeroImagePrefetch';
 import { useHistoricalOverlays } from './hooks/useHistoricalOverlays';
 import {
   PerformanceTier,
   usePerformanceProfile,
 } from './hooks/usePerformanceProfile';
+import { getChapterScienceLab } from './utils/chapterScienceLab';
 import { clampYear } from './utils/timelineScale';
 
 const GenealogyExplorerModal = lazy(() => import('./components/GenealogyExplorerModal'));
+const AtlasCommandSearch = lazy(() => import('./components/AtlasCommandSearch'));
+const ModernSystemsLabModal = lazy(() => import('./components/ModernSystemsLabModal'));
 const WikiPortalPopover = lazy(() => import('./components/WikiPortalPopover'));
 const EmpireMuseumExhibit = lazy(() =>
   import('./components/EmpireMuseumExhibit').then((m) => ({ default: m.EmpireMuseumExhibit }))
@@ -57,6 +63,18 @@ const TOUR_STEP_MS = 7500;
 /** Safari throws after 100 history updates in 30 seconds, so URL updates wait for a pause. */
 const URL_SYNC_DELAY_MS = 300;
 
+/**
+ * Headline numbers on the title screen. The overlay, map, and lab counts are typed in
+ * because the modules that hold them load on demand.
+ */
+const ATLAS_METRICS: { value: number; label: string }[] = [
+  { value: TIMELINE_EVENTS.length, label: 'chapters' },
+  { value: ALL_WIKI_ARCHIVE.length, label: 'mapped Wikipedia articles' },
+  { value: 12, label: 'historical map overlays' },
+  { value: 18, label: 'archival maps' },
+  { value: 3, label: 'interactive Science Labs' },
+];
+
 /** The article is null when the reader opens on its search page. */
 interface WikiReaderState {
   open: boolean;
@@ -72,6 +90,15 @@ function closestChapterIndex(year: number): number {
     if (Math.abs(e.year - year) < Math.abs(TIMELINE_EVENTS[best].year - year)) best = i;
   });
   return best;
+}
+
+/** The next chapter in a pathway, or the previous one. Null at the end of the pathway. */
+function pathwayStep(from: number, step: 1 | -1, pathway: ThematicPathwayId): number | null {
+  const ids = THEMATIC_PATHWAYS.find((p) => p.id === pathway)?.eventIds;
+  for (let i = from + step; TIMELINE_EVENTS[i]; i += step) {
+    if (pathway === 'all' || ids?.includes(TIMELINE_EVENTS[i].id)) return i;
+  }
+  return null;
 }
 
 /** Stays true after the first true value, so a lazy panel keeps its state while closed. */
@@ -129,6 +156,10 @@ export default function App() {
   const [isGenealogyOpen, setIsGenealogyOpen] = useState(false);
   const [activeMigrationRouteId, setActiveMigrationRouteId] = useState<string | null>(null);
   const [isMapsOpen, setIsMapsOpen] = useState(false);
+  const [overlayOpacity, setOverlayOpacity] = useState(1);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  /** The open lab, or null while the Science Labs are closed. */
+  const [scienceLab, setScienceLab] = useState<ActiveScienceLabTab | null>(null);
   const [showWikiPins, setShowWikiPins] = useState(true);
   const [wikiReader, setWikiReader] = useState<WikiReaderState>({ open: false, slug: null });
   const [performanceTier, setPerformanceTier] = useState<PerformanceTier>('auto');
@@ -147,7 +178,19 @@ export default function App() {
     activeEvent.id === 'tordesillas-1494' || pinTordesillasBorder;
 
   const overlays = useHistoricalOverlays(selectedYear, activeEvent);
-  const globeOverlay = useGlobeOverlay(overlays.visibleIds, activeMigrationRouteId);
+  const { enableOverlay } = overlays;
+  const globeOverlay = useGlobeOverlay(
+    overlays.visibleIds,
+    activeMigrationRouteId,
+    overlayOpacity
+  );
+
+  // The tour plays every chapter in order, whatever pathway is selected.
+  const nextIndex = pathwayStep(activeIndex, 1, isAutoTour ? 'all' : activePathway);
+  const prevIndex = pathwayStep(activeIndex, -1, activePathway);
+  useHeroImagePrefetch(
+    hasEntered && nextIndex !== null ? TIMELINE_EVENTS[nextIndex].id : null
+  );
 
   const hasOpenedGenealogy = useHasBeenTrue(isGenealogyOpen);
   const hasOpenedMaps = useHasBeenTrue(isMapsOpen);
@@ -222,6 +265,14 @@ export default function App() {
     [goToChapter]
   );
 
+  const handleStepNext = useCallback(() => {
+    if (nextIndex !== null) handleSelectIndex(nextIndex);
+  }, [nextIndex, handleSelectIndex]);
+
+  const handleStepPrev = useCallback(() => {
+    if (prevIndex !== null) handleSelectIndex(prevIndex);
+  }, [prevIndex, handleSelectIndex]);
+
   const handleToggleRouteCategory = useCallback((key: RouteCategoryKey) => {
     setRouteCategories((prev) => ({
       ...prev,
@@ -294,23 +345,54 @@ export default function App() {
   }, []);
 
   // The large panels share the screen, so opening one closes the others.
-  const handleOpenGenealogy = useCallback(() => {
+  const closeLargePanels = useCallback(() => {
     setActiveEmpireExhibit(null);
     setShowMoonViewer(false);
     setIsMapsOpen(false);
-    setIsGenealogyOpen(true);
+    setIsGenealogyOpen(false);
+    setScienceLab(null);
   }, []);
+
+  const handleOpenGenealogy = useCallback(() => {
+    closeLargePanels();
+    setIsGenealogyOpen(true);
+  }, [closeLargePanels]);
 
   const handleCloseGenealogy = useCallback(() => setIsGenealogyOpen(false), []);
 
   const handleOpenMaps = useCallback(() => {
-    setActiveEmpireExhibit(null);
-    setShowMoonViewer(false);
-    setIsGenealogyOpen(false);
+    closeLargePanels();
     setIsMapsOpen(true);
-  }, []);
+  }, [closeLargePanels]);
 
   const handleCloseMaps = useCallback(() => setIsMapsOpen(false), []);
+
+  const handleOpenScienceLab = useCallback(
+    (tab?: ActiveScienceLabTab) => {
+      closeLargePanels();
+      setScienceLab(
+        tab ?? getChapterScienceLab(TIMELINE_EVENTS[activeIndexRef.current].id) ?? 'space'
+      );
+    },
+    [closeLargePanels]
+  );
+
+  const handleOpenLabsFromToolbar = useCallback(
+    () => handleOpenScienceLab(),
+    [handleOpenScienceLab]
+  );
+
+  const handleCloseScienceLab = useCallback(() => setScienceLab(null), []);
+
+  // The keyboard shortcut also works on the title screen and during the tour.
+  const handleOpenSearch = useCallback(() => {
+    setHasEntered(true);
+    setIsAutoTour(false);
+    setIsSearchOpen(true);
+  }, []);
+  useCommandSearchShortcut(handleOpenSearch);
+
+  const handleCloseSearch = useCallback(() => setIsSearchOpen(false), []);
 
   const handleOpenEmpireExhibit = useCallback((empire: ActiveEmpireExhibit | null) => {
     setActiveEmpireExhibit(empire);
@@ -326,6 +408,41 @@ export default function App() {
       if (flyTarget) globeRef.current?.flyToCamera(flyTarget);
     },
     []
+  );
+
+  // A search result that shows something on the globe also clears the panels that cover it.
+  const handleSearchChapter = useCallback(
+    (idx: number) => {
+      closeLargePanels();
+      handleSelectIndex(idx);
+    },
+    [closeLargePanels, handleSelectIndex]
+  );
+
+  const handleSearchOverlay = useCallback(
+    async (overlayId: string) => {
+      closeLargePanels();
+      // The palette has already loaded this module.
+      const { HISTORICAL_OVERLAY_META } = await import('./data/historicalMapOverlays');
+      const overlay = HISTORICAL_OVERLAY_META.find((meta) => meta.id === overlayId);
+      if (!overlay) return;
+      enableOverlay(overlay.id);
+      globeRef.current?.flyToCamera(overlay.defaultCamera);
+    },
+    [closeLargePanels, enableOverlay]
+  );
+
+  const handleSearchMigration = useCallback(
+    (routeId: string, flyTarget?: FlyToCameraTarget) => {
+      closeLargePanels();
+      handleSelectMigrationRoute(routeId, flyTarget);
+    },
+    [closeLargePanels, handleSelectMigrationRoute]
+  );
+
+  const handleLabChapter = useCallback(
+    (chapterId: string) => goToChapter(chapterIndexById(chapterId), true),
+    [goToChapter]
   );
 
   const handleRecenter = useCallback(() => {
@@ -419,6 +536,14 @@ export default function App() {
       globeRef.current?.flyToWikiEntry(entry);
     },
     []
+  );
+
+  const handleSearchWikiEntry = useCallback(
+    (entry: SpanishAmericasWikiEntry) => {
+      closeLargePanels();
+      handleSelectWikiEntry(entry);
+    },
+    [closeLargePanels, handleSelectWikiEntry]
   );
 
   const handleFlyToMilestone = useCallback(
@@ -545,6 +670,10 @@ export default function App() {
             onOpenMaps={handleOpenMaps}
             isWikiOpen={wikiReader.open}
             onOpenWikiReader={handleOpenWikiSearch}
+            isSearchOpen={isSearchOpen}
+            onOpenSearch={handleOpenSearch}
+            isScienceLabOpen={scienceLab !== null}
+            onOpenScienceLab={handleOpenLabsFromToolbar}
             showWikiPins={showWikiPins}
             onToggleWikiPins={handleToggleWikiPins}
             performanceTier={performanceTier}
@@ -562,11 +691,18 @@ export default function App() {
 
           <StoryDrawer
             event={activeEvent}
+            events={TIMELINE_EVENTS}
+            wikiArchive={ALL_WIKI_ARCHIVE}
             isCollapsed={isDrawerCollapsed}
             onToggleCollapse={handleToggleCollapse}
             onRecenter={handleRecenter}
             onFocusRoute={handleFocusRoute}
             onOpenWikiSlug={handleOpenWikiSlug}
+            onSelectChapterIndex={handleSelectIndex}
+            onSelectWikiEntry={handleSelectWikiEntry}
+            onStepPrev={handleStepPrev}
+            onStepNext={handleStepNext}
+            onOpenScienceLab={handleOpenScienceLab}
           />
 
           <MiniGlobeInset
@@ -606,6 +742,8 @@ export default function App() {
                 <ActiveMapOverlayLegend
                   overlays={overlays}
                   onOpenDrawer={handleOpenMaps}
+                  overlayOpacity={overlayOpacity}
+                  onChangeOverlayOpacity={setOverlayOpacity}
                   positionClassName=""
                 />
               </LazyPanel>
@@ -644,6 +782,8 @@ export default function App() {
                 overlays={overlays}
                 activeYear={selectedYear}
                 onFlyToCamera={handleFlyToCamera}
+                overlayOpacity={overlayOpacity}
+                onChangeOverlayOpacity={setOverlayOpacity}
                 onOpenWiki={handleOpenWikiSlug}
                 showTordesillasBorder={showTordesillasBorder}
                 onToggleTordesillasBorder={handleToggleTordesillasBorder}
@@ -667,6 +807,35 @@ export default function App() {
                 activeMigrationRouteId={activeMigrationRouteId}
                 onSelectMigrationRouteOnGlobe={handleSelectMigrationRoute}
                 onOpenWikiSlug={handleOpenWikiSlug}
+              />
+            </LazyPanel>
+          )}
+
+          {scienceLab && (
+            <LazyPanel>
+              <ModernSystemsLabModal
+                isOpen
+                initialTab={scienceLab}
+                onClose={handleCloseScienceLab}
+                onSelectChapterId={handleLabChapter}
+                onOpenWikiSlug={handleOpenWikiSlug}
+              />
+            </LazyPanel>
+          )}
+
+          {isSearchOpen && (
+            <LazyPanel>
+              <AtlasCommandSearch
+                isOpen
+                onClose={handleCloseSearch}
+                events={TIMELINE_EVENTS}
+                activeIndex={activeIndex}
+                wikiArchive={ALL_WIKI_ARCHIVE}
+                onSelectChapterIndex={handleSearchChapter}
+                onSelectWikiEntry={handleSearchWikiEntry}
+                onOpenWikiSlug={handleOpenWikiSlug}
+                onActivateOverlayId={handleSearchOverlay}
+                onSelectMigrationRoute={handleSearchMigration}
               />
             </LazyPanel>
           )}
@@ -711,12 +880,22 @@ export default function App() {
             ATLAS OF ERAS
           </h1>
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#FAF3E0]/90 drop-shadow sm:text-base">
-            {TIMELINE_EVENTS.length} chapters on a 3D satellite globe, from
-            Neanderthals and the first ocean crossings to Rome, the Iberian empires,
-            both World Wars, the Space Race, the internet, and AI. Follow ships and
-            migrations as they move, read primary sources, and open{' '}
-            {ALL_WIKI_ARCHIVE.length} Wikipedia articles where they happened.
+            Explore human history on a 3D satellite globe, from Neanderthals and the
+            first ocean crossings to Rome, the Iberian empires, both World Wars, the
+            Space Race, the internet, and AI. Follow ships and migrations as they move,
+            trace human ancestry, and see what else was happening across Earth at the
+            same moment.
           </p>
+          <ul className="mt-5 flex max-w-2xl flex-wrap justify-center gap-2 text-[11px] text-[#E8DFCA]">
+            {ATLAS_METRICS.map(({ value, label }) => (
+              <li
+                key={label}
+                className="rounded-full border border-white/15 bg-[#070D19]/70 px-3 py-1"
+              >
+                <strong className="font-mono text-[#F4C430]">{value}</strong> {label}
+              </li>
+            ))}
+          </ul>
           <button
             type="button"
             onClick={() => setHasEntered(true)}

@@ -1,3 +1,4 @@
+import { FOCUS_EXPANSION_EVENTS, FOCUS_EXPANSION_ROUTE_CORRIDORS } from './chaptersFocusExpansion';
 import {
   FIXED_LEGACY_EVENT_ROUTES,
   FIXED_LEGACY_ROUTE_CORRIDORS,
@@ -8,6 +9,7 @@ import {
   MODERN_DEEP_DIVE_EVENTS,
   MODERN_ROUTE_CORRIDORS,
 } from './chaptersModernDeepDives';
+import { WORLD_EXPANSION_EVENTS, WORLD_EXPANSION_ROUTE_CORRIDORS } from './chaptersWorldExpansion';
 import { WORLD_HISTORY_EVENTS, WORLD_ROUTE_CORRIDORS } from './chaptersWorldHistory';
 
 export type EventSeverity =
@@ -670,6 +672,8 @@ export const ROUTE_CORRIDORS: Record<string, string> = {
   ...WORLD_ROUTE_CORRIDORS,
   ...IBERIAN_ROUTE_CORRIDORS,
   ...MODERN_ROUTE_CORRIDORS,
+  ...WORLD_EXPANSION_ROUTE_CORRIDORS,
+  ...FOCUS_EXPANSION_ROUTE_CORRIDORS,
 };
 
 /** The original 50 chapters. `chapterNumber` is reassigned when `TIMELINE_EVENTS` is assembled. */
@@ -6071,6 +6075,8 @@ export const TIMELINE_EVENTS: HistoricalEvent[] = [
   ...WORLD_HISTORY_EVENTS,
   ...IBERIAN_AMERICAS_EVENTS,
   ...MODERN_DEEP_DIVE_EVENTS,
+  ...WORLD_EXPANSION_EVENTS,
+  ...FOCUS_EXPANSION_EVENTS,
 ]
   .sort((a, b) => a.year - b.year)
   .map((ev, idx) => ({ ...ev, chapterNumber: idx + 1 }));

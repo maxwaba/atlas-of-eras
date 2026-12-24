@@ -1,3 +1,4 @@
+import { EXPANSION_SUB_TIMELINES } from './subTimelinesExpansion';
 import { IBERIAN_SUB_TIMELINES } from './subTimelinesIberian';
 import { MODERN_SUB_TIMELINES } from './subTimelinesModern';
 
@@ -1078,129 +1079,6 @@ const LEGACY_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
     ],
   },
 
-  'pueblo-revolt-1680': {
-    eventId: 'pueblo-revolt-1680',
-    campaignName: 'Deep New Mexico: Popé’s Pueblo Revolt & Reconquest (1675–1696)',
-    accentColor: '#FF4D4D',
-    stages: [
-      {
-        id: 'nm-revolt-1-1675-flogging',
-        stepNumber: 1,
-        dateLabel: '1675',
-        shortLabel: '1. 1675 Kiva Arrests',
-        title: 'Gov. Treviño’s 1675 Kiva Crackdown & Flogging of Popé',
-        location: 'Santa Fe Plaza & Ohkay Owingeh',
-        statBadge: '47 Spiritual Leaders Arrested',
-        color: '#FF7B39',
-        summary:
-          'During severe drought and Apache raids, Governor Juan Francisco Treviño arrests 47 Pueblo spiritual leaders on charges of witchcraft—hanging three and publicly flogging the rest in Santa Fe Plaza, including Popé (Po’pay) of Ohkay Owingeh. Armed Tewa warriors march into Santa Fe demanding their release; freed, Popé moves to Taos Pueblo to organize a unified pan-Pueblo uprising.',
-        tacticalNote:
-          'Decades of forced tribute, slave obraje sweatshops, and banning of kiva ceremonies united historically independent pueblos.',
-        camera: { lat: 36.438, lng: -105.546, zoom: 10.6, pitch: 52, bearing: 18 },
-        pathCoordinates: [
-          [-105.938, 35.687],
-          [-106.071, 36.054],
-          [-105.546, 36.438],
-        ],
-        landmarks: [
-          { name: 'Taos Pueblo (Popé’s Planning Base)', lng: -105.546, lat: 36.438 },
-          { name: 'Ohkay Owingeh (Popé’s Home Pueblo)', lng: -106.071, lat: 36.054 },
-        ],
-        images: [
-          {
-            url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/U.S._Capitol_Po%E2%80%99pay_Statue.jpg/330px-U.S._Capitol_Po%E2%80%99pay_Statue.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
-            highResUrl:
-              'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/U.S._Capitol_Po%E2%80%99pay_Statue.jpg/3840px-U.S._Capitol_Po%E2%80%99pay_Statue.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
-            title: 'Po’pay (Popé) of Ohkay Owingeh',
-            caption: 'Sculpture by Jemez artist Cliff Fragua holding the knotted yucca countdown cord',
-          },
-          {
-            url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4f/Taos_Pueblo_2017-05-05.jpg/330px-Taos_Pueblo_2017-05-05.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
-            highResUrl:
-              'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4f/Taos_Pueblo_2017-05-05.jpg/3840px-Taos_Pueblo_2017-05-05.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
-            title: 'Taos Pueblo (Northern Planning Hub)',
-            caption: 'From Taos, Popé coordinated messengers across 24+ pueblos speaking six distinct languages',
-          },
-        ],
-      },
-      {
-        id: 'nm-revolt-2-siege-santa-fe',
-        stepNumber: 2,
-        dateLabel: 'AUG 10–21, 1680',
-        shortLabel: '2. Siege of Santa Fe',
-        title: 'Knotted Yucca Cords, Siege of Santa Fe & Spanish Expulsion',
-        location: 'Palace of the Governors & Barrio de Analco, Santa Fe',
-        statBadge: '2,500 Warriors · 12 Yrs Free',
-        color: '#FF2A3B',
-        summary:
-          'When Spanish patrols capture two Tesuque runners carrying knotted yucca countdown cords on August 9, Pueblo leaders launch the revolt a day early. Over 2,500 warriors converge on Santa Fe, burn San Miguel Chapel in Analco, divert the Palace of the Governors’ water ditch, and force Governor Antonio de Otermín and ~1,000 survivors to abandon New Mexico and retreat 300 miles south to El Paso.',
-        tacticalNote:
-          'The 1680 Pueblo Revolt remains the single most successful Indigenous anticolonial uprising in North American history—and released thousands of Spanish horses onto the Great Plains.',
-        camera: { lat: 35.687, lng: -105.938, zoom: 12.2, pitch: 54, bearing: 20 },
-        pathCoordinates: [
-          [-105.546, 36.438],
-          [-105.938, 35.687],
-          [-106.56, 35.31],
-          [-106.48, 31.76],
-        ],
-        landmarks: [
-          { name: 'Palace of the Governors (Besieged Aug 1680)', lng: -105.938, lat: 35.687 },
-          { name: 'San Miguel Chapel (Barrio de Analco)', lng: -105.937, lat: 35.683 },
-        ],
-        images: [
-          {
-            url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/Palace_of_the_Governors.jpg/960px-Palace_of_the_Governors.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
-            highResUrl:
-              'https://upload.wikimedia.org/wikipedia/commons/8/8d/Palace_of_the_Governors.jpg',
-            title: 'Palace of the Governors (Santa Fe Plaza)',
-            caption: 'Adobe complex where ~1,000 Spanish settlers were besieged without water in August 1680',
-          },
-          {
-            url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/San_Miguel_Chapel.jpg/330px-San_Miguel_Chapel.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
-            highResUrl:
-              'https://upload.wikimedia.org/wikipedia/commons/a/ab/San_Miguel_Chapel.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
-            title: 'San Miguel Chapel (Barrio de Analco, Santa Fe)',
-            caption: 'Oldest church structure in the U.S. (c. 1610), burned during the August 1680 siege and rebuilt in 1710',
-          },
-        ],
-      },
-      {
-        id: 'nm-revolt-3-vargas-1692-96',
-        stepNumber: 3,
-        dateLabel: '1692–1696',
-        shortLabel: '3. Vargas & New Compromise',
-        title: 'Diego de Vargas’s Return, Black Mesa Siege & 1696 Settlement',
-        location: 'Santa Fe, Black Mesa (San Ildefonso) & Pecos',
-        statBadge: 'Encomienda Abolished in NM',
-        color: '#34D399',
-        summary:
-          'After 12 years of Pueblo independence, Diego de Vargas negotiates a peaceful 1692 entry—but when colonists return in December 1693, fierce fighting breaks out at Santa Fe (70 Pueblo defenders executed), followed by San Ildefonso’s 9-month stand atop Black Mesa and a second revolt in 1696. Crucially, Spain never restored encomienda forced labor in New Mexico and began tolerating Pueblo kiva religion alongside Catholic missions.',
-        tacticalNote:
-          'The 1680–1696 resistance permanently transformed colonial New Mexico—preserving Pueblo land grants, sovereign governments, and living ceremonies to this day.',
-        camera: { lat: 35.89, lng: -106.11, zoom: 10.6, pitch: 52, bearing: 12 },
-        pathCoordinates: [
-          [-106.48, 31.76],
-          [-105.938, 35.687],
-          [-106.118, 35.895],
-          [-105.69, 35.55],
-        ],
-        landmarks: [
-          { name: 'Black Mesa (Tunyo — 9-Month Siege, 1694)', lng: -106.118, lat: 35.895 },
-          { name: 'Pecos Pueblo (Allied & Frontier Hub)', lng: -105.69, lat: 35.55 },
-        ],
-        images: [
-          {
-            url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/Pecos-pueblo-mission-church.jpg/330px-Pecos-pueblo-mission-church.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
-            highResUrl:
-              'https://upload.wikimedia.org/wikipedia/commons/0/0e/Pecos-pueblo-mission-church.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
-            title: 'Pecos Pueblo & Rebuilt Mission',
-            caption: 'Post-1696 New Mexico saw the end of forced encomienda and a lasting Pueblo–Spanish coexistence',
-          },
-        ],
-      },
-    ],
-  },
-
   'trail-of-tears-1830': {
     eventId: 'trail-of-tears-1830',
     campaignName: 'Trail of Tears — Where the Captives Came From (1831–1842)',
@@ -1437,4 +1315,5 @@ export const CAMPAIGN_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
   ...LEGACY_SUB_TIMELINES,
   ...IBERIAN_SUB_TIMELINES,
   ...MODERN_SUB_TIMELINES,
+  ...EXPANSION_SUB_TIMELINES,
 };

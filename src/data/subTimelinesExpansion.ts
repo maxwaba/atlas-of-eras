@@ -1,6 +1,6 @@
 import type { CampaignSubTimeline } from './campaignSubTimelines';
 
-/** Chapter ID to its five-stage sub-timeline. */
+/** Chapter ID to its staged sub-timeline. */
 export const EXPANSION_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
   'balmis-global-smallpox-vaccine-expedition-1803': {
     eventId: 'balmis-global-smallpox-vaccine-expedition-1803',
@@ -412,6 +412,40 @@ export const EXPANSION_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
             highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/8/81/Kachina_dolls.jpg',
             title: 'Hopi katsina figures',
             caption: 'Friars had burned kachina masks by the hundreds',
+          },
+        ],
+      },
+      {
+        id: 'nm-revolt-3-vargas-1692-96',
+        stepNumber: 6,
+        dateLabel: '1692–1696',
+        shortLabel: '6. Vargas & New Compromise',
+        title: 'Diego de Vargas’s Return, Black Mesa Siege & 1696 Settlement',
+        location: 'Santa Fe, Black Mesa (San Ildefonso) & Pecos',
+        statBadge: 'Encomienda Abolished in NM',
+        color: '#34D399',
+        summary:
+          'After 12 years of Pueblo independence, Diego de Vargas negotiates a peaceful 1692 entry—but when colonists return in December 1693, fierce fighting breaks out at Santa Fe (70 Pueblo defenders executed), followed by San Ildefonso’s 9-month stand atop Black Mesa and a second revolt in 1696. Crucially, Spain never restored encomienda forced labor in New Mexico and began tolerating Pueblo kiva religion alongside Catholic missions.',
+        tacticalNote:
+          'The 1680–1696 resistance permanently transformed colonial New Mexico—preserving Pueblo land grants, sovereign governments, and living ceremonies to this day.',
+        camera: { lat: 35.89, lng: -106.11, zoom: 10.6, pitch: 52, bearing: 12 },
+        pathCoordinates: [
+          [-106.48, 31.76],
+          [-105.938, 35.687],
+          [-106.118, 35.895],
+          [-105.69, 35.55],
+        ],
+        landmarks: [
+          { name: 'Black Mesa (Tunyo — 9-Month Siege, 1694)', lng: -106.118, lat: 35.895 },
+          { name: 'Pecos Pueblo (Allied & Frontier Hub)', lng: -105.69, lat: 35.55 },
+        ],
+        images: [
+          {
+            url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/Pecos-pueblo-mission-church.jpg/330px-Pecos-pueblo-mission-church.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+            highResUrl:
+              'https://upload.wikimedia.org/wikipedia/commons/0/0e/Pecos-pueblo-mission-church.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+            title: 'Pecos Pueblo & Rebuilt Mission',
+            caption: 'Post-1696 New Mexico saw the end of forced encomienda and a lasting Pueblo–Spanish coexistence',
           },
         ],
       },

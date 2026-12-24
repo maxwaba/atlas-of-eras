@@ -15,13 +15,19 @@ To check types and create a production build in `dist/`, run `npm run build`.
 
 ## What's included
 
-- **144 chapters** with primary-source quotes from two perspectives, image galleries, scale comparisons, and videos. They run from the first *Homo sapiens* through Rome, the Iberian empires, New Mexico, the World Wars, the USSR, the Space Race, the internet, and AI.
+- **192 chapters**, from 300,000 BCE to 2026 CE, with primary-source quotes from two perspectives, image galleries, scale comparisons, and videos. They run from the first *Homo sapiens* through Rome, the Iberian empires, New Mexico, the World Wars, the USSR, the Space Race, the internet, and AI.
+- **Search** across chapters, map pins, overlays, and migration routes. To open it, press `⌘K`, `Ctrl+K`, or `/`.
+- **Meanwhile Across Earth**, a panel in each chapter that lists what else was happening at the same time.
+- **Science Labs** that simulate orbital mechanics, internet packet switching, and Transformer attention.
 - **Animated routes** for ships, caravans, aircraft, spacecraft, and undersea cables.
-- **Timeline** with 10 thematic pathways, campaign sub-timelines, and a documentary tour.
-- **Genealogy explorer** with ancient humans, migration routes, and the ancestry of Spanish-speaking and world populations. You can plot any route on the globe.
-- **Maps and overlays** with 4 basemap styles, historical borders that can follow the timeline, and a vault of archival maps.
+- **Timeline** with 9 thematic pathways, 15 campaign sub-timelines, and a documentary tour.
+- **Photo pins** that place 241 historical images on the 3D terrain in 76 chapters.
+- **Genealogy explorer** with ancient humans, archaic genes, migration routes, regional ancestry profiles, and a side-by-side region comparator. You can plot any route on the globe.
+- **Maps and overlays** with 4 basemap styles, 12 historical overlays that can follow the timeline, an opacity slider, and 18 archival maps.
+- **Read-aloud narration** for each chapter, in browsers that support speech synthesis.
 - **Wikipedia reader** that opens articles inside the atlas from linked text, map dots, and an archive of 630 geo-plotted entries.
 - **Performance modes** (Auto, High, and Saver) that adjust map resolution, terrain, and animation to the device.
+- **Phone gestures**: to change chapters, collapse the story drawer and swipe its title bar left or right.
 
 ## Where things are
 
@@ -31,6 +37,7 @@ To check types and create a production build in `dist/`, run `npm run build`.
 | `src/components/AtlasGlobe.tsx` | Globe, routes, fleets, map dots, and overlays |
 | `src/components/` | Story drawer, timeline, top bar, and the lazy-loaded panels |
 | `src/data/timelineData.ts` | Legacy chapters, plus the merged and numbered chapter list |
-| `src/data/chapters*.ts`, `galleries*.ts`, `subTimelines*.ts` | Chapter modules by topic |
+| `src/data/chapters*.ts`, `galleries*.ts`, `subTimelines*.ts`, `geoPhotoPins*.ts` | Chapter modules by topic |
 | `src/data/historicalMapOverlays.ts`, `humanGenealogyData.ts` | Overlay and migration geometry, loaded on demand |
+| `src/hooks/` | Overlays, search shortcut, narration, image prefetch, and performance budgets |
 | `src/utils/timelineScale.ts` | Mapping between years and timeline positions |

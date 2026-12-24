@@ -20,11 +20,13 @@ const dashSeaCrossing = (line: Feature): Feature => ({
 
 /**
  * Merges the visible map overlays and the selected migration route into one overlay for
- * the globe. The two geometry modules load on first use.
+ * the globe. The two geometry modules load on first use. `overlayOpacity` scales the map
+ * overlays only, so a migration route stays easy to read.
  */
 export function useGlobeOverlay(
   overlayIds: HistoricalOverlayId[],
-  migrationRouteId: string | null
+  migrationRouteId: string | null,
+  overlayOpacity = 1
 ): GlobeOverlayState {
   const [state, setState] = useState<GlobeOverlayState>(EMPTY_OVERLAY);
 
@@ -38,7 +40,7 @@ export function useGlobeOverlay(
       const [historical, migration] = await Promise.all([
         overlayIds.length > 0
           ? import('../data/historicalMapOverlays').then((m) =>
-              m.buildCombinedHistoricalOverlaysGeoJSON(overlayIds)
+              m.buildCombinedHistoricalOverlaysGeoJSON(overlayIds, overlayOpacity)
             )
           : null,
         migrationRouteId
@@ -71,7 +73,7 @@ export function useGlobeOverlay(
     return () => {
       isStale = true;
     };
-  }, [overlayIds, migrationRouteId]);
+  }, [overlayIds, migrationRouteId, overlayOpacity]);
 
   return state;
 }

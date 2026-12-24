@@ -44,6 +44,10 @@ interface CompassHUDProps {
   onOpenMaps: () => void;
   isWikiOpen: boolean;
   onOpenWikiReader: () => void;
+  isSearchOpen: boolean;
+  onOpenSearch: () => void;
+  isScienceLabOpen: boolean;
+  onOpenScienceLab: () => void;
   showWikiPins: boolean;
   onToggleWikiPins: () => void;
   performanceTier: PerformanceTier;
@@ -111,17 +115,37 @@ const PERFORMANCE_TIERS: { id: PerformanceTier; label: string; hint: string }[] 
   { id: 'saver', label: 'Saver', hint: 'Lower resolution and no terrain; saves battery' },
 ];
 
-/** Icon button in the top bar. The label appears from 1440px up, where it fits beside the compass. */
+const SEARCH_CHORD =
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
+
+/** Widths where the labels fit beside the compass. Tailwind needs each class name in full. */
+const LABEL_CLASSES = {
+  primary: { label: 'min-[1440px]:inline', badge: 'min-[1440px]:static' },
+  secondary: { label: 'min-[1800px]:inline', badge: 'min-[1800px]:static' },
+};
+
+/** Icon button in the top bar. Primary buttons show their labels first as the window widens. */
 const ActionPill: React.FC<{
   icon: string;
   label: string;
   title: string;
   isActive?: boolean;
   badge?: string | number | null;
+  priority?: keyof typeof LABEL_CLASSES;
   isExpanded?: boolean;
   className?: string;
   onClick: () => void;
-}> = ({ icon, label, title, isActive = false, badge, isExpanded, className = '', onClick }) => (
+}> = ({
+  icon,
+  label,
+  title,
+  isActive = false,
+  badge,
+  priority = 'secondary',
+  isExpanded,
+  className = '',
+  onClick,
+}) => (
   <button
     type="button"
     onClick={onClick}
@@ -137,9 +161,11 @@ const ActionPill: React.FC<{
     <span aria-hidden="true" className="text-[15px] leading-none">
       {icon}
     </span>
-    <span className="hidden min-[1440px]:inline">{label}</span>
+    <span className={`hidden ${LABEL_CLASSES[priority].label}`}>{label}</span>
     {badge ? (
-      <span className="absolute top-0 right-0 min-w-4 rounded-full bg-[#F4C430] px-1 text-center font-mono text-[9px] font-bold text-[#0B101B] min-[1440px]:static">
+      <span
+        className={`absolute top-0 right-0 min-w-4 rounded-full bg-[#F4C430] px-1 text-center font-mono text-[9px] font-bold text-[#0B101B] ${LABEL_CLASSES[priority].badge}`}
+      >
         {badge}
       </span>
     ) : null}
@@ -210,6 +236,10 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
   onOpenMaps,
   isWikiOpen,
   onOpenWikiReader,
+  isSearchOpen,
+  onOpenSearch,
+  isScienceLabOpen,
+  onOpenScienceLab,
   showWikiPins,
   onToggleWikiPins,
   performanceTier,
@@ -265,10 +295,30 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
       .catch(() => {});
   };
 
+  const handleToggleEmpires = () =>
+    onOpenEmpireExhibit(
+      activeEmpireExhibit ? null : event.id === 'pizarro-inca-1532' ? 'inca' : 'aztec'
+    );
+
+  /** Opens a panel from the phone-only shortcuts in the Layers popover. */
+  const openFromLayers = (open: () => void) => () => {
+    setIsLayersOpen(false);
+    open();
+  };
+
   return (
-    <>
+    // One flex row holds both cards, so they can never overlap. On phones the toolbar
+    // scrolls sideways if it runs out of room; on wider screens the brand text truncates.
+    <div
+      className={`pointer-events-none fixed inset-x-2.5 top-2.5 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3 md:inset-x-4 md:top-4 ${
+        isLayersOpen ? 'z-40' : 'z-30'
+      }`}
+    >
       {/* Top-Left Brand & Interactive Google-Earth Reset-North Gimbal Compass */}
-      <div className="pointer-events-auto fixed top-2.5 left-2.5 z-30 flex max-w-[44vw] items-center gap-1.5 rounded-2xl border border-white/15 bg-[#090F1C]/85 px-2 py-1.5 shadow-xl backdrop-blur-md sm:top-3 sm:left-3 sm:max-w-[min(26rem,calc(100vw-25rem))] sm:gap-2.5 sm:px-3 sm:py-2 md:top-4 md:left-4 md:gap-3.5 md:px-4 md:py-2.5">
+      <div
+        data-topbar="brand"
+        className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-2xl border border-white/15 bg-[#090F1C]/85 px-2 py-1.5 shadow-xl backdrop-blur-md sm:max-w-[26rem] sm:min-w-0 sm:shrink sm:gap-2.5 sm:px-3 sm:py-2 md:gap-3.5 md:px-4 md:py-2.5"
+      >
         <button
           type="button"
           onClick={onResetNorth}
@@ -324,12 +374,20 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
       {/* Top-Right Fleet Counter, Layers Popover & Google Earth 3D Camera Controls */}
       <div
         ref={popoverRef}
-        className={`pointer-events-auto fixed top-2.5 right-2.5 flex flex-col items-end gap-2 sm:top-3 sm:right-3 md:top-4 md:right-4 ${
-          isLayersOpen ? 'z-40' : 'z-30'
-        }`}
+        className="flex min-w-0 flex-col items-end gap-2 sm:shrink-0"
       >
-        {/* Scrolls sideways on the narrowest phones instead of covering the compass badge */}
-        <div className="flex max-w-[calc(100vw-4.9rem)] items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-white/15 bg-[#090F1C]/85 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] sm:max-w-none sm:gap-1.5 sm:p-1.5 md:backdrop-blur-xl [&::-webkit-scrollbar]:hidden">
+        <div
+          data-topbar="toolbar"
+          className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-white/15 bg-[#090F1C]/85 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] sm:gap-1.5 sm:p-1.5 md:backdrop-blur-xl [&::-webkit-scrollbar]:hidden"
+        >
+          <ActionPill
+            icon="🔍"
+            label="Search"
+            title={`Search chapters, places, maps, and migrations (${SEARCH_CHORD} or /)`}
+            priority="primary"
+            isActive={isSearchOpen}
+            onClick={onOpenSearch}
+          />
           {showSeaLanes && activeShipCount > 0 && (
             <button
               type="button"
@@ -348,6 +406,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
             icon="🧬"
             label="Genealogy"
             title="Open the Genealogy Explorer: ancient humans, migrations & ancestry"
+            priority="primary"
             isActive={isGenealogyActive}
             onClick={onOpenGenealogy}
           />
@@ -355,6 +414,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
             icon="🗺️"
             label="Maps"
             title="Open Maps & Overlays: basemaps, historical borders & archival maps"
+            priority="primary"
             isActive={isMapsOpen || activeOverlayCount > 0}
             badge={activeOverlayCount}
             onClick={onOpenMaps}
@@ -363,29 +423,32 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
             icon="📚"
             label="Wiki"
             title="Search and read Wikipedia inside the atlas"
+            priority="primary"
             isActive={isWikiOpen}
             onClick={onOpenWikiReader}
+          />
+          <ActionPill
+            icon="🔬"
+            label="Labs"
+            title="Open the Science Labs: simulate orbits, internet packets, and AI attention"
+            priority="primary"
+            isActive={isScienceLabOpen}
+            onClick={onOpenScienceLab}
           />
           <ActionPill
             icon="🏛️"
             label="Empires"
             title="Open Aztec, Inca & Global Systems Museum Exhibits"
             isActive={Boolean(activeEmpireExhibit)}
-            onClick={() =>
-              onOpenEmpireExhibit(
-                activeEmpireExhibit
-                  ? null
-                  : event.id === 'pizarro-inca-1532'
-                  ? 'inca'
-                  : 'aztec'
-              )
-            }
+            className="max-sm:hidden"
+            onClick={handleToggleEmpires}
           />
           <ActionPill
             icon="🌕"
             label="Moon"
             title="Open Interactive 3D Moon & Apollo 11 Landing Sites"
             isActive={showMoonViewer}
+            className="max-sm:hidden"
             onClick={onToggleMoonViewer}
           />
           <ActionPill
@@ -414,7 +477,25 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
 
         {/* Granular Map Style, Powers, Route Categories, Ships & 3D Terrain Popover */}
         {isLayersOpen ? (
-          <div className="max-h-[72dvh] w-[min(20rem,calc(100vw-1.25rem))] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#080E1A]/95 p-3.5 text-xs text-[#E8DFCA] shadow-2xl backdrop-blur-xl sm:w-80">
+          <div className="pointer-events-auto max-h-[72dvh] w-[min(20rem,calc(100vw-1.25rem))] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#080E1A]/95 p-3.5 text-xs text-[#E8DFCA] shadow-2xl backdrop-blur-xl sm:w-80">
+            {/* On phones the top bar has no room for these three buttons */}
+            <div className="mb-3 grid grid-cols-3 gap-1.5 sm:hidden">
+              {[
+                { label: '🏛️ Empires', run: openFromLayers(handleToggleEmpires) },
+                { label: '🌕 Moon', run: openFromLayers(onToggleMoonViewer) },
+                { label: copiedLink ? '✓ Copied' : '🔗 Share', run: handleCopyLink },
+              ].map(({ label, run }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={run}
+                  className="min-h-11 cursor-pointer rounded-xl border border-white/15 bg-white/5 text-[11px] font-semibold text-white transition hover:bg-white/15"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             {/* Map Visual Style Selector */}
             <div className="mb-2.5">
               <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
@@ -606,19 +687,11 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
                 onToggle={onToggleTerrain}
               />
             </div>
-
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="mt-2.5 min-h-10 w-full cursor-pointer rounded-xl border border-white/15 bg-white/5 text-[11px] font-semibold text-white transition hover:bg-white/15 sm:hidden"
-            >
-              {copiedLink ? '✓ Link copied' : '🔗 Copy link to this chapter'}
-            </button>
           </div>
         ) : (
           <>
             {/* Powers Legend Strip */}
-            <div className="hidden items-center gap-2.5 rounded-xl border border-white/10 bg-[#090F1C]/78 px-3 py-1.5 text-[10px] text-[#E8DFCA]/85 backdrop-blur-md xl:flex">
+            <div className="pointer-events-auto hidden items-center gap-2.5 rounded-xl border border-white/10 bg-[#090F1C]/78 px-3 py-1.5 text-[10px] text-[#E8DFCA]/85 backdrop-blur-md xl:flex">
               {POWER_KEYS.map((pKey) => (
                 <span
                   key={pKey}
@@ -637,7 +710,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
 
             {/* Google Earth 3D Navigation Gizmo Pod */}
             <div
-              className="hidden items-center gap-1 rounded-xl border border-white/15 bg-[#090F1C]/82 p-1 text-[11px] text-[#E8DFCA] shadow-lg backdrop-blur-xl md:flex"
+              className="pointer-events-auto hidden items-center gap-1 rounded-xl border border-white/15 bg-[#090F1C]/82 p-1 text-[11px] text-[#E8DFCA] shadow-lg backdrop-blur-xl md:flex"
               title="Google Earth Controls — Left-drag: Pan · Right / Shift / Middle-drag: 3D Tilt & Orbit · Scroll: Zoom"
             >
               <button
@@ -693,7 +766,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
           </>
         )}
       </div>
-    </>
+    </div>
   );
 });
 

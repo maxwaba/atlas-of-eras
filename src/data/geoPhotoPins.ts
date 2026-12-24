@@ -1,3 +1,5 @@
+import { EXTRA_GEO_PHOTO_PINS } from './geoPhotoPinsExpansion';
+
 export interface GeoPhotoPin {
   id: string;
   lng: number;
@@ -16,7 +18,7 @@ export interface GeoPhotoPin {
  * Places verified historical paintings, codices, and site photographs directly
  * above their real-world 3D terrain coordinates with glowing anchor stems.
  */
-export const CHAPTER_GEO_PHOTO_PINS: Record<string, GeoPhotoPin[]> = {
+const CORE_GEO_PHOTO_PINS: Record<string, GeoPhotoPin[]> = {
   'caravel-and-sails-1400': [
     {
       id: 'pin-sagres-caravel',
@@ -212,3 +214,20 @@ export const CHAPTER_GEO_PHOTO_PINS: Record<string, GeoPhotoPin[]> = {
     },
   ],
 };
+
+/** Joins two pin lists chapter by chapter. If a pin ID repeats, the first list wins. */
+function mergePins(
+  base: Record<string, GeoPhotoPin[]>,
+  extra: Record<string, GeoPhotoPin[]>
+): Record<string, GeoPhotoPin[]> {
+  const merged = { ...base };
+  for (const [chapterId, pins] of Object.entries(extra)) {
+    const existing = base[chapterId] ?? [];
+    const seen = new Set(existing.map((pin) => pin.id));
+    merged[chapterId] = [...existing, ...pins.filter((pin) => !seen.has(pin.id))];
+  }
+  return merged;
+}
+
+/** Chapter ID to its geo-anchored photo pins. */
+export const CHAPTER_GEO_PHOTO_PINS = mergePins(CORE_GEO_PHOTO_PINS, EXTRA_GEO_PHOTO_PINS);

@@ -827,18 +827,6 @@ export const EXTRA_GEO_PHOTO_PINS: Record<string, GeoPhotoPin[]> = {
   ],
   'onate-acoma-1598': [
     {
-      id: 'pin-sky-city-acoma-pueblo',
-      lng: -107.5819,
-      lat: 34.8964,
-      title: 'Sky City, Acoma Pueblo',
-      year: 'January 1599',
-      caption: 'Vicente de Zaldívar’s troops killed about 800 people on this mesa',
-      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Acoma_Pueblo_Sky_City_2.jpg/500px-Acoma_Pueblo_Sky_City_2.jpg',
-      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Acoma_Pueblo_Sky_City_2.jpg/1920px-Acoma_Pueblo_Sky_City_2.jpg',
-      color: '#FF453A',
-      zoomTarget: { zoom: 12.5, pitch: 55, bearing: -14 },
-    },
-    {
       id: 'pin-san-estevan-del-rey',
       lng: -107.5825,
       lat: 34.895,

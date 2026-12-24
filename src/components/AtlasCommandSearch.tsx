@@ -16,6 +16,7 @@ import {
 // Types only: the overlay and genealogy modules hold map geometry, so their data
 // loads the first time the palette opens.
 import type { HomininSpecies, HumanMigrationRoute } from '../data/humanGenealogyData';
+import { registerOpenPalette } from '../hooks/useCommandSearchShortcut';
 import { normalizeWikiSlug } from '../utils/wikiAutoLinker';
 import { nearbyYearSpan } from '../utils/timelineScale';
 import { formatAtlasYear, parseYearSpan } from './SimultaneousWorldPanel';
@@ -26,7 +27,7 @@ import { formatAtlasYear, parseYearSpan } from './SimultaneousWorldPanel';
  * ```tsx
  * const [isSearchOpen, setIsSearchOpen] = useState(false);
  * const openSearch = useCallback(() => setIsSearchOpen(true), []);
- * useAtlasCommandSearchShortcut(openSearch); // ⌘K, Ctrl+K, and /
+ * useCommandSearchShortcut(openSearch); // ⌘K, Ctrl+K, and /
  *
  * <AtlasCommandSearch isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} … />
  * ```
@@ -621,55 +622,6 @@ function groupByEra(items: SearchItem[]): { era: Era; items: SearchItem[] }[] {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Shortcut                                                                   */
-/* -------------------------------------------------------------------------- */
-
-const isEditable = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-
-const isPaletteChord = (e: KeyboardEvent) =>
-  (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k';
-
-/** Closes the palette. Null while it isn't open. */
-let closeOpenPalette: (() => void) | null = null;
-
-/** Lets Escape close only the palette, and not the panel underneath as well. */
-function handleOpenPaletteKey(e: KeyboardEvent) {
-  if (!closeOpenPalette || e.isComposing) return;
-  if (e.key !== 'Escape' && !isPaletteChord(e)) return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  closeOpenPalette();
-}
-
-/**
- * Opens the palette on ⌘K, Ctrl+K, or `/`. Pass a stable callback.
- *
- * Call it once, from a component that is always mounted. It listens in the capture
- * phase because the Wikipedia reader keeps key presses from bubbling to window, and
- * mounting first puts it ahead of the Escape handlers in other panels.
- */
-export function useAtlasCommandSearchShortcut(onOpen: () => void): void {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (closeOpenPalette) {
-        handleOpenPaletteKey(e);
-        return;
-      }
-      const isSlash =
-        e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditable(e.target);
-      if (!isSlash && !isPaletteChord(e)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      onOpen();
-    };
-    window.addEventListener('keydown', onKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
-  }, [onOpen]);
-}
-
-/* -------------------------------------------------------------------------- */
 /* Palette                                                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -931,14 +883,7 @@ const Palette: React.FC<Omit<AtlasCommandSearchProps, 'isOpen'>> = ({
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useEffect(() => {
-    closeOpenPalette = () => onCloseRef.current();
-    window.addEventListener('keydown', handleOpenPaletteKey, { capture: true });
-    return () => {
-      closeOpenPalette = null;
-      window.removeEventListener('keydown', handleOpenPaletteKey, { capture: true });
-    };
-  }, []);
+  useEffect(() => registerOpenPalette(() => onCloseRef.current()), []);
 
   useLayoutEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;

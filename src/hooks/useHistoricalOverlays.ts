@@ -11,6 +11,8 @@ export interface HistoricalOverlaysState {
   eraIds: HistoricalOverlayId[];
   autoSync: boolean;
   toggleOverlay: (id: HistoricalOverlayId) => void;
+  /** Turns an overlay on. Does nothing if a manual pick already shows it. */
+  enableOverlay: (id: HistoricalOverlayId) => void;
   toggleAutoSync: () => void;
   clear: () => void;
 }
@@ -53,11 +55,22 @@ export function useHistoricalOverlays(
     },
     [autoSync, eraIds, visibleIds]
   );
+  const enableOverlay = useCallback((id: HistoricalOverlayId) => {
+    setManualIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  }, []);
   const toggleAutoSync = useCallback(() => setAutoSync((v) => !v), []);
   const clear = useCallback(() => {
     setAutoSync(false);
     setManualIds([]);
   }, []);
 
-  return { visibleIds, eraIds, autoSync, toggleOverlay, toggleAutoSync, clear };
+  return {
+    visibleIds,
+    eraIds,
+    autoSync,
+    toggleOverlay,
+    enableOverlay,
+    toggleAutoSync,
+    clear,
+  };
 }

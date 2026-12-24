@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ColonialPower,
@@ -16,7 +16,12 @@ import {
 import { resolveRouteShipClassInfo } from '../three/Fleet3DRenderer';
 import { ArchivalImageFrame } from './ArchivalImageFrame';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
+import { SimultaneousWorldPanel } from './SimultaneousWorldPanel';
+import type { ActiveScienceLabTab } from './ModernSystemsLabModal';
+import type { SpanishAmericasWikiEntry } from '../data/spanishAmericasWikiArchive';
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
+import { useNarration } from '../hooks/useNarration';
+import { getChapterScienceLab } from '../utils/chapterScienceLab';
 import {
   OpenWikiSlug,
   WikiRichText,
@@ -28,12 +33,21 @@ import {
 
 interface StoryDrawerProps {
   event: HistoricalEvent;
+  events: HistoricalEvent[];
+  wikiArchive: SpanishAmericasWikiEntry[];
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   onRecenter: () => void;
   onFocusRoute: (routeId: string) => void;
   /** Opens the in-app Wikipedia reader */
   onOpenWikiSlug: OpenWikiSlug;
+  /** Receives an index into `events`. */
+  onSelectChapterIndex: (index: number) => void;
+  onSelectWikiEntry: (entry: SpanishAmericasWikiEntry) => void;
+  /** A sideways swipe on the collapsed phone drawer calls these. */
+  onStepPrev?: () => void;
+  onStepNext?: () => void;
+  onOpenScienceLab?: (tab: ActiveScienceLabTab) => void;
 }
 
 interface WikiSummary {
@@ -45,6 +59,31 @@ interface WikiSummary {
 
 type DrawerTab = 'narrative' | 'gallery' | 'sources' | 'wiki' | 'video';
 type Perspective = 'spanish' | 'counter';
+
+const SWIPE_MIN_PX = 56;
+/** How much farther sideways than vertically a touch must travel to count as a swipe. */
+const SWIPE_RATIO = 1.8;
+
+const SCIENCE_LAB_CARDS: Record<
+  ActiveScienceLabTab,
+  { icon: string; title: string; detail: string }
+> = {
+  space: {
+    icon: '🚀',
+    title: 'Fly the orbits yourself',
+    detail: 'Set the burn for Sputnik 1, Vostok 1, Apollo 11, and Voyager.',
+  },
+  internet: {
+    icon: '🌐',
+    title: 'Cut a cable, watch packets reroute',
+    detail: 'Break links on ARPANET and the undersea fiber network.',
+  },
+  ai: {
+    icon: '🧠',
+    title: 'See what a Transformer attends to',
+    detail: 'Explore self-attention, next-word odds, and scaling laws.',
+  },
+};
 
 /** Most links to show when a chapter has no curated `relatedWiki` list */
 const MAX_DERIVED_WIKI_LINKS = 6;
@@ -146,11 +185,18 @@ function getCounterPerspectiveLabel(power: ColonialPower): string {
 export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
   ({
     event,
+    events,
+    wikiArchive,
     isCollapsed,
     onToggleCollapse,
     onRecenter,
     onFocusRoute,
     onOpenWikiSlug,
+    onSelectChapterIndex,
+    onSelectWikiEntry,
+    onStepPrev,
+    onStepNext,
+    onOpenScienceLab,
   }) => {
     const [activeTab, setActiveTab] = useState<DrawerTab>('narrative');
     const [perspective, setPerspective] = useState<Perspective>('spanish');
@@ -165,6 +211,13 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
       hasMoved: drawerHasMoved,
       resetPosition: resetDrawerPos,
     } = useDraggableWindow();
+    const narration = useNarration(
+      `${event.yearDisplay}. ${event.title}. ${event.summary}`,
+      `${event.id}|${isCollapsed}`
+    );
+    const scienceLab = getChapterScienceLab(event.id);
+    const tabBodyRef = useRef<HTMLDivElement | null>(null);
+    const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
     const [wikiData, setWikiData] = useState<WikiSummary | null>(null);
     const [wikiLoading, setWikiLoading] = useState(false);
@@ -189,10 +242,11 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
       event.assets.indigenousOrCounterSource.perspectiveLabel ??
       getCounterPerspectiveLabel(event.power);
 
-    // Reset selected hero slide when switching chapters
+    // Start each chapter at its first image and the top of its text.
     useEffect(() => {
       setHeroImgIdx(0);
       setLightboxIdx(null);
+      if (tabBodyRef.current) tabBodyRef.current.scrollTop = 0;
     }, [event.id]);
 
     // Lightbox keyboard navigation (Left / Right / Escape)
@@ -256,6 +310,26 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
       setFailedUrls((prev) => ({ ...prev, [url]: true }));
     };
 
+    const handleSwipeStart = (e: React.TouchEvent) => {
+      const canSwipe = isCollapsed && window.innerWidth < 768 && e.touches.length === 1;
+      swipeStartRef.current = canSwipe
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
+        : null;
+    };
+
+    const handleSwipeEnd = (e: React.TouchEvent) => {
+      const start = swipeStartRef.current;
+      swipeStartRef.current = null;
+      if (!start) return;
+      const dx = e.changedTouches[0].clientX - start.x;
+      const dy = e.changedTouches[0].clientY - start.y;
+      if (Math.abs(dx) <= SWIPE_MIN_PX || Math.abs(dx) <= Math.abs(dy) * SWIPE_RATIO) return;
+      // Without this, a swipe that ends on the title could also count as a tap on it.
+      if (e.cancelable) e.preventDefault();
+      if (dx < 0) onStepNext?.();
+      else onStepPrev?.();
+    };
+
     const activeQuote =
       perspective === 'spanish'
         ? event.assets.spanishSource
@@ -313,8 +387,18 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
               )}
             </div>
 
-            {/* Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-white/10 px-4 py-3 md:p-4">
+            {/* Header. On phones, a sideways swipe on the collapsed drawer changes the chapter. */}
+            <div
+              data-story-header
+              onTouchStart={handleSwipeStart}
+              onTouchEnd={handleSwipeEnd}
+              onTouchCancel={() => {
+                swipeStartRef.current = null;
+              }}
+              className={`flex items-start justify-between gap-3 border-b border-white/10 px-4 py-3 md:p-4 ${
+                isCollapsed ? 'max-md:touch-pan-y' : ''
+              }`}
+            >
               <button
                 type="button"
                 onClick={onRecenter}
@@ -355,22 +439,41 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                 </h2>
               </button>
 
-              <button
-                type="button"
-                onClick={onToggleCollapse}
-                aria-expanded={!isCollapsed}
-                className="min-h-9 shrink-0 cursor-pointer rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80 transition hover:bg-white/15 hover:text-white md:min-h-0 md:px-2.5"
-                aria-label={
-                  isCollapsed ? 'Expand story drawer' : 'Collapse story drawer'
-                }
-              >
-                <span className="md:hidden">
-                  {isCollapsed ? '▲ Story' : '▼ Hide'}
-                </span>
-                <span className="hidden md:inline">
-                  {isCollapsed ? '→' : '←'}
-                </span>
-              </button>
+              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={onToggleCollapse}
+                  aria-expanded={!isCollapsed}
+                  className="min-h-9 cursor-pointer rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80 transition hover:bg-white/15 hover:text-white md:min-h-0 md:px-2.5"
+                  aria-label={
+                    isCollapsed ? 'Expand story drawer' : 'Collapse story drawer'
+                  }
+                >
+                  <span className="md:hidden">
+                    {isCollapsed ? '▲ Story' : '▼ Hide'}
+                  </span>
+                  <span className="hidden md:inline">
+                    {isCollapsed ? '→' : '←'}
+                  </span>
+                </button>
+                {narration.isSupported && !isCollapsed && (
+                  <button
+                    type="button"
+                    onClick={narration.toggle}
+                    aria-pressed={narration.isSpeaking}
+                    title={
+                      narration.isSpeaking ? 'Stop reading aloud' : 'Read this chapter aloud'
+                    }
+                    className={`min-h-9 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition md:min-h-0 ${
+                      narration.isSpeaking
+                        ? 'border-[#F4C430]/70 bg-[#F4C430]/20 text-[#F4C430]'
+                        : 'border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    {narration.isSpeaking ? '⏹ Stop' : '🔊 Listen'}
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* 5-Tab Bar */}
@@ -401,6 +504,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
 
             {/* Tab Body */}
             <div
+              ref={tabBodyRef}
               data-tooltip-bounds
               className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-3.5 text-sm leading-relaxed max-h-[42dvh] md:max-h-none md:p-4 ${
                 isCollapsed ? 'hidden md:block' : 'block'
@@ -500,6 +604,36 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                         </div>
                       )}
                     </div>
+                  )}
+
+                  {scienceLab && onOpenScienceLab && (
+                    <button
+                      type="button"
+                      data-science-lab={scienceLab}
+                      onClick={() => onOpenScienceLab(scienceLab)}
+                      className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[#5CE1E6]/40 bg-gradient-to-r from-[#5CE1E6]/[0.16] to-[#F4C430]/[0.08] px-3 py-2.5 text-left transition hover:border-[#5CE1E6]/80"
+                    >
+                      <span aria-hidden="true" className="text-xl leading-none">
+                        {SCIENCE_LAB_CARDS[scienceLab].icon}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#5CE1E6]">
+                          🔬 Interactive Science Lab
+                        </span>
+                        <span className="block font-serif text-[13px] font-bold leading-snug text-white">
+                          {SCIENCE_LAB_CARDS[scienceLab].title}
+                        </span>
+                        <span className="block text-[11px] leading-snug text-[#E8DFCA]/75">
+                          {SCIENCE_LAB_CARDS[scienceLab].detail}
+                        </span>
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="shrink-0 text-[#5CE1E6] transition-transform group-hover:translate-x-0.5"
+                      >
+                        →
+                      </span>
+                    </button>
                   )}
 
                   {/* Museum Scale Anchor Plaque */}
@@ -637,6 +771,15 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                       </span>
                     </div>
                   </div>
+
+                  <SimultaneousWorldPanel
+                    activeEvent={event}
+                    events={events}
+                    wikiArchive={wikiArchive}
+                    onSelectChapterIndex={onSelectChapterIndex}
+                    onSelectWikiEntry={onSelectWikiEntry}
+                    onOpenWikiSlug={onOpenWikiSlug}
+                  />
                 </div>
               )}
 
