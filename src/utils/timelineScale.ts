@@ -1,18 +1,18 @@
 /**
- * Maps years to positions on the timeline chronometer, from 3.3 million BCE (0) to
+ * Maps years to positions on the timeline chronometer, from 3.7 million BCE (0) to
  * 2026 CE (1).
  *
  * The scale is linear between the anchors below. Later eras hold more chapters per year,
  * so they get more width per year.
  */
 
-export const MIN_YEAR = -3300000;
+export const MIN_YEAR = -3700000;
 export const MAX_YEAR = 2026;
 
 const SCALE_ANCHORS: readonly (readonly [year: number, position: number])[] = [
   [MIN_YEAR, 0],
-  [-300000, 0.055],
-  [-10000, 0.135],
+  [-300000, 0.09],
+  [-10000, 0.155],
   [-3500, 0.195],
   [1, 0.285],
   [1400, 0.38],

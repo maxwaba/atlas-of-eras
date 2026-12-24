@@ -120,24 +120,25 @@ interface ParsedQuery {
 
 const STOP_WORDS = new Set(['a', 'an', 'and', 'at', 'in', 'of', 'on', 'the', 'to']);
 const YEAR_TERM =
-  /(?:^|\s)(?:c\.\s*|ad\s+)?(\d{1,3}(?:,\d{3})+|\d{1,6})(k?)(s?)(?:\s*(bce|bc|ce|ad))?(?=\s|$)/g;
+  /(?:^|\s)(?:c\.\s*|ad\s+)?(\d{1,3}(?:,\d{3})+|\d{1,7}|\d+\.\d+(?=k|m|\s*million\s*bc))(k|m|\s*million(?=\s*bc))?(s?)(?:\s*(bce|bc|ce|ad))?(?=\s|$)/g;
 
-/** Reads years in any common form: `1492`, `300,000 BCE`, `65k bc`, `476 CE`, `1940s`. */
+/** Reads years in any common form: `1492`, `300,000 BCE`, `65k bc`, `3.3m bc`, `476 CE`, `1940s`. */
 export function parseQuery(query: string): ParsedQuery {
   const folded = fold(query.normalize('NFC'))
     .replace(/\b(wwii|ww ii|world war (?:ii|2|two)|second world war)\b/g, 'ww2')
     .replace(/\b(wwi|ww i|world war (?:i|1|one)|first world war)\b/g, 'ww1')
     .trim();
   const years: YearTerm[] = [];
-  const rest = folded.replace(YEAR_TERM, (match, digits, thousands, plural, era) => {
-    const value = Number(digits.replace(/,/g, '')) * (thousands ? 1000 : 1);
+  const rest = folded.replace(YEAR_TERM, (match, digits, unit, plural, era) => {
+    const scale = unit ? (unit === 'k' ? 1000 : 1_000_000) : 1;
+    const value = Math.round(Number(digits.replace(/,/g, '')) * scale);
     // `Apollo 11` and `Voyager 2` aren't years.
     if (value === 0 || (!era && value < 100)) return match;
     // A bare number later than today can only be a BCE date.
     const isBce = era ? era.startsWith('b') : value > 2026;
     const year = isBce ? -value : value;
     const decade = plural && !isBce && value % 10 === 0 ? (value % 100 === 0 ? 99 : 9) : 0;
-    years.push({ from: year, to: year + decade, digits: era || thousands ? null : digits });
+    years.push({ from: year, to: year + decade, digits: era || unit ? null : digits });
     return ' ';
   });
   const words = rest.split(/\s+/).filter(Boolean);
@@ -362,6 +363,12 @@ export function buildWikiItems(archive: SpanishAmericasWikiEntry[]): SearchItem[
     });
 }
 
+/** Names drawn on a map that its title, legend, and description leave out. */
+const OVERLAY_PLACE_NAMES: Record<string, string> = {
+  'cradles-of-writing-agriculture':
+    'Sumer cuneiform, Egyptian hieroglyphs, Shang oracle bones, Olmec, Zapotec & Maya scripts, Proto-Sinaitic, Göbekli Tepe, Stonehenge, Newgrange, Carnac',
+};
+
 export function buildOverlayItems(overlays: OverlaySearchMeta[]): SearchItem[] {
   return overlays.map((overlay) => {
     const span = parseYearSpan(overlay.eraLabel);
@@ -383,6 +390,7 @@ export function buildOverlayItems(overlays: OverlaySearchMeta[]): SearchItem[] {
         field(overlay.title, 10),
         field(overlay.eraLabel, 6),
         ...legend.map((label) => field(label, 6, { label: 'Legend' })),
+        field(OVERLAY_PLACE_NAMES[overlay.id] ?? '', 5, { label: 'On the map' }),
         field(`${overlay.id.replace(/-/g, ' ')} map overlay ${aliasesFor(fold(text))}`, 4),
         field(overlay.description, 3, { isProse: true }),
       ],
@@ -599,7 +607,8 @@ interface Era {
 }
 
 const ERAS: Era[] = [
-  { id: 'origins', icon: '🦴', name: 'Human Origins', range: '300,000–10,000 BCE', color: '#34D399', from: -Infinity },
+  { id: 'early-stone-age', icon: '🪨', name: 'Early Stone Age', range: '3.7M–300,000 BCE', color: '#E0A458', from: -Infinity },
+  { id: 'origins', icon: '🦴', name: 'Human Origins', range: '300,000–10,000 BCE', color: '#34D399', from: -300000 },
   { id: 'first-cities', icon: '🏺', name: 'First Civilizations', range: '10,000–500 BCE', color: '#F4C430', from: -9999 },
   { id: 'classical', icon: '🏛️', name: 'Classical World', range: '500 BCE – 500 CE', color: '#F87171', from: -500 },
   { id: 'medieval', icon: '🏰', name: 'Medieval World', range: '500–1400', color: '#A78BFA', from: 500 },

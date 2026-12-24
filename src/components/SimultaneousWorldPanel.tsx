@@ -40,15 +40,16 @@ export function formatAtlasYear(year: number): string {
 }
 
 const YEAR_SPAN =
-  /^(?:c\.\s*)?([\d,]+)\s*(BCE|CE)?\s*[–—-]\s*(?:c\.\s*)?(?:([\d,]+)\s*(BCE|CE)?|(today|present|now))/i;
+  /^(?:c\.\s*)?([\d,.]+M?)\s*(BCE|CE)?\s*[–—-]\s*(?:c\.\s*)?(?:([\d,.]+M?)\s*(BCE|CE)?|(today|present|now))/i;
 
-/** Reads labels such as `c. 250,000–40,000 BCE`. Returns null for a single date. */
+/** Reads labels such as `c. 1.9M–400,000 BCE`. Returns null for a single date. */
 export function parseYearSpan(label: string): [start: number, end: number] | null {
   const match = YEAR_SPAN.exec(label.trim());
   if (!match) return null;
   const [, from, fromEra, to, toEra, openEnd] = match;
   const signed = (digits: string, era: string | undefined) =>
-    Number(digits.replace(/,/g, '')) * (era?.toUpperCase() === 'BCE' ? -1 : 1);
+    Math.round(Number(digits.replace(/[,M]/gi, '')) * (/M$/i.test(digits) ? 1_000_000 : 1)) *
+    (era?.toUpperCase() === 'BCE' ? -1 : 1);
   // `3500–1750 BCE` names the era once, for both ends.
   const start = signed(from, fromEra ?? toEra);
   const end = openEnd ? CURRENT_YEAR : signed(to, toEra);
@@ -57,7 +58,13 @@ export function parseYearSpan(label: string): [start: number, end: number] | nul
 
 /** Half-width, in years, of the window that counts as "the same moment". */
 export function contemporaryWindow(year: number): number {
-  if (year < -15000) return 40000;
+  if (year < -1000000) return 900000;
+  if (year < -300000) return 250000;
+  if (year < -100000) return 80000;
+  if (year < -50000) return 40000;
+  if (year < -30000) return 20000;
+  if (year < -15000) return 10000;
+  if (year < -8000) return 2500;
   if (year < -300) return 600;
   if (year < 1400) return 90;
   if (year < 1900) return 15;

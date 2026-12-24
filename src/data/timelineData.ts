@@ -9,6 +9,7 @@ import {
   MODERN_DEEP_DIVE_EVENTS,
   MODERN_ROUTE_CORRIDORS,
 } from './chaptersModernDeepDives';
+import { PREHISTORY_ROUTE_CORRIDORS, PREHISTORY_WRITING_EVENTS } from './chaptersPrehistoryDeepDive';
 import { WORLD_EXPANSION_EVENTS, WORLD_EXPANSION_ROUTE_CORRIDORS } from './chaptersWorldExpansion';
 import { WORLD_HISTORY_EVENTS, WORLD_ROUTE_CORRIDORS } from './chaptersWorldHistory';
 
@@ -161,6 +162,18 @@ export interface SpanishReignSpan {
  * spans come from Research/Spain/Timeline.canvas.
  */
 export const SPANISH_REIGN_SPANS: SpanishReignSpan[] = [
+  {
+    id: 'reign-early-stone-age',
+    monarch: 'First Stone Tools, Lucy, Homo erectus & Mastery of Fire',
+    shortLabel: 'Early Stone Age',
+    startYear: -3700000,
+    endYear: -300001,
+    yearsLabel: '3.7M – 300,000 BCE',
+    dynasty: 'Pliocene & Lower Paleolithic',
+    color: '#E0A458',
+    icon: '🪨',
+    note: 'Hominins walk upright at Laetoli (~3.66M years ago) and strike the oldest known stone tools at Lomekwi (~3.3M). Homo erectus spreads across Asia, and burned bone and ash at Wonderwerk Cave point to fire use by ~1M years ago.',
+  },
   {
     id: 'reign-human-origins',
     monarch: 'Homo sapiens Origins, Boat Voyagers & Beringia',
@@ -674,6 +687,7 @@ export const ROUTE_CORRIDORS: Record<string, string> = {
   ...MODERN_ROUTE_CORRIDORS,
   ...WORLD_EXPANSION_ROUTE_CORRIDORS,
   ...FOCUS_EXPANSION_ROUTE_CORRIDORS,
+  ...PREHISTORY_ROUTE_CORRIDORS,
 };
 
 /** The original 50 chapters. `chapterNumber` is reassigned when `TIMELINE_EVENTS` is assembled. */
@@ -6077,6 +6091,7 @@ export const TIMELINE_EVENTS: HistoricalEvent[] = [
   ...MODERN_DEEP_DIVE_EVENTS,
   ...WORLD_EXPANSION_EVENTS,
   ...FOCUS_EXPANSION_EVENTS,
+  ...PREHISTORY_WRITING_EVENTS,
 ]
   .sort((a, b) => a.year - b.year)
   .map((ev, idx) => ({ ...ev, chapterNumber: idx + 1 }));

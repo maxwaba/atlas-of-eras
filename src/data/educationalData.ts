@@ -1,11 +1,13 @@
 import { FOCUS_EXPANSION_SCALE_ANCHORS } from './chaptersFocusExpansion';
 import { IBERIAN_SCALE_ANCHORS } from './chaptersIberianAmericas';
 import { MODERN_SCALE_ANCHORS } from './chaptersModernDeepDives';
+import { PREHISTORY_SCALE_ANCHORS } from './chaptersPrehistoryDeepDive';
 import { WORLD_EXPANSION_SCALE_ANCHORS } from './chaptersWorldExpansion';
 import { WORLD_SCALE_ANCHORS } from './chaptersWorldHistory';
 
 export type ThematicPathwayId =
   | 'all'
+  | 'prehistory-and-writing'
   | 'origins-first-civs'
   | 'rome-and-spain'
   | 'iberian-americas'
@@ -32,8 +34,48 @@ export const THEMATIC_PATHWAYS: ThematicPathway[] = [
     shortLabel: 'All Chapters',
     color: '#E8DFCA',
     description:
-      'Complete chronological atlas from 300,000 BCE to 2026 CE.',
+      'Complete chronological atlas from 3.3 million BCE to 2026 CE.',
     eventIds: [],
+  },
+  {
+    id: 'prehistory-and-writing',
+    label: 'Prehistory & Invention of Writing',
+    shortLabel: '📜 Prehistory & Writing',
+    color: '#E0A458',
+    description:
+      'Follow 3.3 million years of stone tools, fire, cave art, and farming to the clay tokens, hieroglyphs, oracle bones, and alphabets that recorded speech, and to the scholars who learned to read them again.',
+    eventIds: [
+      'dawn-of-stone-tools-lucy-oldowan-3300000bce',
+      'homo-erectus-fire-acheulean-first-dispersal-1800000bce',
+      'middle-pleistocene-spears-wooden-architecture-476000bce',
+      'human-evolution-out-of-africa',
+      'neanderthals-denisovans-interbreeding',
+      'symbolic-revolution-blombos-sulawesi-art-75000bce',
+      'boat-migrations-sunda-sahul',
+      'ice-age-cave-art-flutes-first-dogs-36000bce',
+      'beringia-kelp-highway-americas',
+      'paleolithic-pottery-natufians-younger-dryas-18000bce',
+      'neolithic-agricultural-revolution',
+      'global-crop-domestication-cradles-7500bce',
+      'chalcolithic-varna-gold-otzi-iceman-4500bce',
+      'fertile-crescent-sumer-3500bce',
+      'clay-tokens-uruk-invention-of-cuneiform-3300bce',
+      'egyptian-hieroglyphs-abydos-papyrus-3250bce',
+      'megalithic-europe-antequera-newgrange-stonehenge-3200bce',
+      'ancient-egypt-nile-3100bce',
+      'wheel-horse-yamnaya-steppe-expansion-3300bce',
+      'americas-first-civilizations-3000bce',
+      'indus-valley-harappa-2600bce',
+      'undeciphered-scripts-indus-linear-a-2400bce',
+      'ancient-china-yellow-river-2070bce',
+      'proto-sinaitic-invention-of-the-alphabet-1850bce',
+      'bronze-age-tin-trade-uluburun-nebra-1600bce',
+      'shang-oracle-bones-paper-east-asian-writing-1250bce',
+      'bronze-age-collapse-phoenicians',
+      'mesoamerican-writing-olmec-zapotec-maya-quipus-900bce',
+      'constantinople-1453-gutenberg-press',
+      'deciphering-lost-scripts-rosetta-behistun-knorosov-1822',
+    ],
   },
   {
     id: 'origins-first-civs',
@@ -41,15 +83,20 @@ export const THEMATIC_PATHWAYS: ThematicPathway[] = [
     shortLabel: '🌍 Origins, DNA & 1st Civs',
     color: '#34D399',
     description:
-      'Follow Homo sapiens, Neanderthals, and Denisovans, the first ocean crossings, the start of farming, the first cities and scripts from Sumer to Cahokia, and Darwin’s account of how species change.',
+      'Follow Lucy, Homo erectus, Neanderthals, Denisovans, and Homo sapiens, the first ocean crossings, the start of farming, the first cities and scripts from Sumer to Cahokia, and Darwin’s account of how species change.',
     eventIds: [
+      'dawn-of-stone-tools-lucy-oldowan-3300000bce',
+      'homo-erectus-fire-acheulean-first-dispersal-1800000bce',
       'human-evolution-out-of-africa',
       'neanderthals-denisovans-interbreeding',
       'boat-migrations-sunda-sahul',
       'beringia-kelp-highway-americas',
       'neolithic-agricultural-revolution',
+      'global-crop-domestication-cradles-7500bce',
       'fertile-crescent-sumer-3500bce',
+      'clay-tokens-uruk-invention-of-cuneiform-3300bce',
       'ancient-egypt-nile-3100bce',
+      'wheel-horse-yamnaya-steppe-expansion-3300bce',
       'americas-first-civilizations-3000bce',
       'polynesian-austronesian-voyaging',
       'indus-valley-harappa-2600bce',
@@ -354,9 +401,12 @@ export const THEMATIC_PATHWAYS: ThematicPathway[] = [
     shortLabel: '⛵ Tech & Science',
     color: '#FB923C',
     description:
-      'Explore how farming, printing, gunpowder, lateen sails, the telescope, vaccines, steam, electricity, and gene editing changed history.',
+      'Explore how stone tools, farming, metal trade, paper, printing, gunpowder, lateen sails, the telescope, vaccines, steam, electricity, and gene editing changed history.',
     eventIds: [
+      'dawn-of-stone-tools-lucy-oldowan-3300000bce',
       'neolithic-agricultural-revolution',
+      'bronze-age-tin-trade-uluburun-nebra-1600bce',
+      'shang-oracle-bones-paper-east-asian-writing-1250bce',
       'gupta-golden-age-india',
       'sui-grand-canal-reunification-china-589',
       'tang-song-printing-compass',
@@ -659,6 +709,7 @@ export const CHAPTER_SCALE_ANCHORS: Record<string, ScaleAnchorPlaque> = {
   ...MODERN_SCALE_ANCHORS,
   ...WORLD_EXPANSION_SCALE_ANCHORS,
   ...FOCUS_EXPANSION_SCALE_ANCHORS,
+  ...PREHISTORY_SCALE_ANCHORS,
 };
 
 export interface GlossaryEntry {

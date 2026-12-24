@@ -18,10 +18,11 @@ import { ArchivalImageFrame } from './ArchivalImageFrame';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
 import { SimultaneousWorldPanel } from './SimultaneousWorldPanel';
 import type { ActiveScienceLabTab } from './ModernSystemsLabModal';
+import type { ActiveWritingLabTab } from './WritingAndPrehistoryModal';
 import type { SpanishAmericasWikiEntry } from '../data/spanishAmericasWikiArchive';
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
 import { useNarration } from '../hooks/useNarration';
-import { getChapterScienceLab } from '../utils/chapterScienceLab';
+import { getChapterScienceLab, getChapterWritingLab } from '../utils/chapterScienceLab';
 import {
   OpenWikiSlug,
   WikiRichText,
@@ -48,6 +49,7 @@ interface StoryDrawerProps {
   onStepPrev?: () => void;
   onStepNext?: () => void;
   onOpenScienceLab?: (tab: ActiveScienceLabTab) => void;
+  onOpenWritingLab?: (tab: ActiveWritingLabTab) => void;
 }
 
 interface WikiSummary {
@@ -64,10 +66,13 @@ const SWIPE_MIN_PX = 56;
 /** How much farther sideways than vertically a touch must travel to count as a swipe. */
 const SWIPE_RATIO = 1.8;
 
-const SCIENCE_LAB_CARDS: Record<
-  ActiveScienceLabTab,
-  { icon: string; title: string; detail: string }
-> = {
+interface LabCardCopy {
+  icon: string;
+  title: string;
+  detail: string;
+}
+
+const SCIENCE_LAB_CARDS: Record<ActiveScienceLabTab, LabCardCopy> = {
   space: {
     icon: '🚀',
     title: 'Fly the orbits yourself',
@@ -84,6 +89,71 @@ const SCIENCE_LAB_CARDS: Record<
     detail: 'Explore self-attention, next-word odds, and scaling laws.',
   },
 };
+
+const WRITING_LAB_CARDS: Record<ActiveWritingLabTab, LabCardCopy> = {
+  alphabet: {
+    icon: '🐂',
+    title: 'Watch an ox head become the letter A',
+    detail: 'Follow 23 letters from Egyptian signs to Roman capitals, then write your name.',
+  },
+  cradles: {
+    icon: '🏺',
+    title: 'Turn clay tokens into writing',
+    detail: 'Seal a token envelope, solve rebus puzzles, and compare early scripts.',
+  },
+  'stone-age': {
+    icon: '🪨',
+    title: 'Strike the first stone tools',
+    detail: 'Knap 3.3 million years of toolkits and compare the brains behind them.',
+  },
+};
+
+/** Tailwind needs each class name in full. */
+const LAB_CARD_TONES = {
+  cyan: {
+    card: 'border-[#5CE1E6]/40 from-[#5CE1E6]/[0.16] to-[#F4C430]/[0.08] hover:border-[#5CE1E6]/80',
+    text: 'text-[#5CE1E6]',
+  },
+  amber: {
+    card: 'border-[#E0A458]/45 from-[#E0A458]/[0.2] to-[#5CE1E6]/[0.06] hover:border-[#E0A458]/90',
+    text: 'text-[#F0BC78]',
+  },
+};
+
+const LabCard: React.FC<{
+  kicker: string;
+  copy: LabCardCopy;
+  tone: keyof typeof LAB_CARD_TONES;
+  onClick: () => void;
+}> = ({ kicker, copy, tone, onClick }) => (
+  <button
+    type="button"
+    data-lab-card={tone}
+    onClick={onClick}
+    className={`group flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-gradient-to-r px-3 py-2.5 text-left transition ${LAB_CARD_TONES[tone].card}`}
+  >
+    <span aria-hidden="true" className="text-xl leading-none">
+      {copy.icon}
+    </span>
+    <span className="min-w-0 flex-1">
+      <span
+        className={`block text-[10px] font-bold uppercase tracking-[0.12em] ${LAB_CARD_TONES[tone].text}`}
+      >
+        {kicker}
+      </span>
+      <span className="block font-serif text-[13px] font-bold leading-snug text-white">
+        {copy.title}
+      </span>
+      <span className="block text-[11px] leading-snug text-[#E8DFCA]/75">{copy.detail}</span>
+    </span>
+    <span
+      aria-hidden="true"
+      className={`shrink-0 transition-transform group-hover:translate-x-0.5 ${LAB_CARD_TONES[tone].text}`}
+    >
+      →
+    </span>
+  </button>
+);
 
 /** Most links to show when a chapter has no curated `relatedWiki` list */
 const MAX_DERIVED_WIKI_LINKS = 6;
@@ -197,6 +267,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
     onStepPrev,
     onStepNext,
     onOpenScienceLab,
+    onOpenWritingLab,
   }) => {
     const [activeTab, setActiveTab] = useState<DrawerTab>('narrative');
     const [perspective, setPerspective] = useState<Perspective>('spanish');
@@ -216,6 +287,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
       `${event.id}|${isCollapsed}`
     );
     const scienceLab = getChapterScienceLab(event.id);
+    const writingLab = getChapterWritingLab(event.id);
     const tabBodyRef = useRef<HTMLDivElement | null>(null);
     const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -607,33 +679,21 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                   )}
 
                   {scienceLab && onOpenScienceLab && (
-                    <button
-                      type="button"
-                      data-science-lab={scienceLab}
+                    <LabCard
+                      kicker="🔬 Interactive Science Lab"
+                      copy={SCIENCE_LAB_CARDS[scienceLab]}
+                      tone="cyan"
                       onClick={() => onOpenScienceLab(scienceLab)}
-                      className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[#5CE1E6]/40 bg-gradient-to-r from-[#5CE1E6]/[0.16] to-[#F4C430]/[0.08] px-3 py-2.5 text-left transition hover:border-[#5CE1E6]/80"
-                    >
-                      <span aria-hidden="true" className="text-xl leading-none">
-                        {SCIENCE_LAB_CARDS[scienceLab].icon}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#5CE1E6]">
-                          🔬 Interactive Science Lab
-                        </span>
-                        <span className="block font-serif text-[13px] font-bold leading-snug text-white">
-                          {SCIENCE_LAB_CARDS[scienceLab].title}
-                        </span>
-                        <span className="block text-[11px] leading-snug text-[#E8DFCA]/75">
-                          {SCIENCE_LAB_CARDS[scienceLab].detail}
-                        </span>
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="shrink-0 text-[#5CE1E6] transition-transform group-hover:translate-x-0.5"
-                      >
-                        →
-                      </span>
-                    </button>
+                    />
+                  )}
+
+                  {writingLab && onOpenWritingLab && (
+                    <LabCard
+                      kicker="📜 Writing & Prehistory Lab"
+                      copy={WRITING_LAB_CARDS[writingLab]}
+                      tone="amber"
+                      onClick={() => onOpenWritingLab(writingLab)}
+                    />
                   )}
 
                   {/* Museum Scale Anchor Plaque */}

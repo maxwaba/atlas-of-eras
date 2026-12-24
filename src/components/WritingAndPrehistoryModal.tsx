@@ -691,7 +691,8 @@ const MorphLab: React.FC<
         </Note>
         <WikiChips links={ALPHABET_LINKS} onOpenWikiSlug={onOpenWikiSlug} />
         {onJump && (
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <JumpButton onJump={onJump} chapterId="proto-sinaitic-invention-of-the-alphabet-1850bce" label="Sinai turquoise miners" />
             <JumpButton onJump={onJump} chapterId="bronze-age-collapse-phoenicians" label="Phoenician traders" />
             <JumpButton onJump={onJump} chapterId="classical-greece-athens-persia" label="Classical Athens" />
             <JumpButton onJump={onJump} chapterId="roman-empire-height-117ce" label="Trajan’s Rome" />
@@ -1372,7 +1373,7 @@ const TokenSimulator: React.FC<LabProps> = ({ onOpenWikiSlug, onJump }) => {
         ))}
         {step < 2 && <Note>Denise Schmandt-Besserat proposed this path from tokens to tablets. Many archaeologists accept the outline and question some of the details.</Note>}
         <WikiChips links={copy.links} onOpenWikiSlug={onOpenWikiSlug} />
-        <JumpButton onJump={onJump} chapterId="fertile-crescent-sumer-3500bce" label="Visit Uruk on the globe" />
+        <JumpButton onJump={onJump} chapterId="clay-tokens-uruk-invention-of-cuneiform-3300bce" label="Visit Uruk on the globe" />
       </section>
     </div>
   );
@@ -1552,7 +1553,7 @@ const SYSTEMS: ScriptSystem[] = [
     story: 'Scribes turned the pictures by 90° and then built them from wedges, because a reed presses clay better than it draws. The system spread to at least 15 languages, including Akkadian, Hittite, and Elamite.',
     status: 'Read again since the 1850s, after Henry Rawlinson, Edward Hincks, and others worked from the Behistun inscription.',
     links: [['Cuneiform', 'Cuneiform'], ['Sumerian_language', 'Sumerian language'], ['Behistun_Inscription', 'Behistun Inscription']],
-    chapterId: 'fertile-crescent-sumer-3500bce', chapterLabel: 'Sumer on the globe',
+    chapterId: 'clay-tokens-uruk-invention-of-cuneiform-3300bce', chapterLabel: 'Sumer on the globe',
     anatomyTitle: 'How a head became wedges: sag, “head”',
     anatomy: (
       <AnatomyRow label="Stages of the sign for head">
@@ -1568,7 +1569,7 @@ const SYSTEMS: ScriptSystem[] = [
     story: 'The oldest signs come from tomb U-j at Abydos. Egypt traded with Mesopotamia at that time, so some scholars think that Egyptians knew of writing and built their own system. The signs themselves owe nothing to Sumer.',
     status: 'Read again since 1822, when Jean-François Champollion used the Rosetta Stone and Coptic.',
     links: [['Egyptian_hieroglyphs', 'Egyptian hieroglyphs'], ['Rosetta_Stone', 'Rosetta Stone'], ['Abydos,_Egypt', 'Abydos']],
-    chapterId: 'ancient-egypt-nile-3100bce', chapterLabel: 'Egypt on the globe',
+    chapterId: 'egyptian-hieroglyphs-abydos-papyrus-3250bce', chapterLabel: 'Egypt on the globe',
     anatomyTitle: 'Sound signs plus a silent picture: miu, “cat”',
     anatomy: (
       <>
@@ -1587,7 +1588,7 @@ const SYSTEMS: ScriptSystem[] = [
     story: 'Diviners at the Shang court heated a shell until it cracked, read the crack, and cut the question beside it. The script was already complete, so earlier writing on wood or bamboo has probably rotted away.',
     status: 'Known to scholars since 1899, when Wang Yirong recognized writing on “dragon bones” sold as medicine.',
     links: [['Oracle_bone_script', 'Oracle bone script'], ['Shang_dynasty', 'Shang dynasty'], ['Yinxu', 'Yinxu']],
-    chapterId: 'ancient-china-yellow-river-2070bce', chapterLabel: 'Shang China on the globe',
+    chapterId: 'shang-oracle-bones-paper-east-asian-writing-1250bce', chapterLabel: 'Shang China on the globe',
     anatomyTitle: 'Meaning plus sound: hé, “river”',
     anatomy: (
       <>
@@ -1607,7 +1608,7 @@ const SYSTEMS: ScriptSystem[] = [
     story: 'Olmec signs on the Cascajal Block may date to about 900 BCE, but the find is disputed. Zapotec texts follow by about 500 BCE, and Maya texts by about 300 BCE. Mesoamerica had no contact with the writing of the Old World.',
     status: 'Largely read since the 1950s to 1980s. Yuri Knorozov showed that many signs are syllables, and Tatiana Proskouriakoff showed that the texts record history.',
     links: [['Maya_script', 'Maya script'], ['Cascajal_Block', 'Cascajal Block'], ['Zapotec_script', 'Zapotec script'], ['Yuri_Knorozov', 'Yuri Knorozov']],
-    chapterId: 'classic-maya-teotihuacan', chapterLabel: 'Maya cities on the globe',
+    chapterId: 'mesoamerican-writing-olmec-zapotec-maya-quipus-900bce', chapterLabel: 'Mesoamerica on the globe',
     anatomyTitle: 'A word sign with a sound hint: bahlam, “jaguar”',
     anatomy: (
       <>
@@ -1651,7 +1652,7 @@ const SYSTEMS: ScriptSystem[] = [
     story: 'Minoan officials kept accounts of wine, grain, and people. Linear B borrowed many of the signs, and Michael Ventris read that script as early Greek in 1952.',
     status: 'Partly sounded out, not understood. With Linear B values, scholars can pronounce many words, but the language is unknown.',
     links: [['Linear_A', 'Linear A'], ['Linear_B', 'Linear B'], ['Michael_Ventris', 'Michael Ventris'], ['Minoan_civilization', 'Minoan civilization']],
-    chapterId: 'bronze-age-collapse-phoenicians', chapterLabel: 'The Bronze Age Aegean on the globe',
+    chapterId: 'undeciphered-scripts-indus-linear-a-2400bce', chapterLabel: 'Lost scripts on the globe',
     anatomyTitle: 'One word that scholars understand: ku-ro',
     anatomy: (
       <>
@@ -1670,7 +1671,7 @@ const SYSTEMS: ScriptSystem[] = [
     story: 'Susa took number signs and clay tablets from its neighbors in Uruk and then made its own word signs. After about two centuries, people stopped using the script.',
     status: 'Not read, apart from the numbers and a few goods. Many tablets look careless, which suggests that scribes had no strict school.',
     links: [['Proto-Elamite_script', 'Proto-Elamite script'], ['Susa', 'Susa'], ['Elam', 'Elam']],
-    chapterId: 'fertile-crescent-sumer-3500bce', chapterLabel: 'The Near East on the globe',
+    chapterId: 'undeciphered-scripts-indus-linear-a-2400bce', chapterLabel: 'Lost scripts on the globe',
     anatomyTitle: 'What a tablet entry holds',
     anatomy: (
       <AnatomyRow label="Parts of a Proto-Elamite entry">
@@ -1812,7 +1813,7 @@ const INDUSTRIES: Industry[] = [
     ],
     milestones: [['🥩', 'Cut marks show that tool users ate meat and marrow from large animals.'], ['✋', 'Makers chose good stone and struck it at the right angle, under about 90°.']],
     links: [['Lomekwi', 'Lomekwi'], ['Oldowan', 'Oldowan'], ['Homo_habilis', 'Homo habilis'], ['Knapping', 'Knapping']],
-    chapterId: 'human-evolution-out-of-africa', chapterLabel: 'Human origins on the globe', brains: ['Australopithecus', 'Homo habilis'],
+    chapterId: 'dawn-of-stone-tools-lucy-oldowan-3300000bce', chapterLabel: 'Lucy and Lomekwi on the globe', brains: ['Australopithecus', 'Homo habilis'],
   },
   {
     id: 'acheulean', name: 'Acheulean handaxe', shortName: 'Handaxe', dates: '1.76 million–130,000 years ago', makers: 'Homo erectus and Homo heidelbergensis',
@@ -1826,7 +1827,7 @@ const INDUSTRIES: Industry[] = [
       ['🧠', 'In brain scans, handaxe making uses areas that overlap with those for language and planning.'],
     ],
     links: [['Acheulean', 'Acheulean'], ['Hand_axe', 'Hand axe'], ['Homo_erectus', 'Homo erectus'], ['Control_of_fire_by_early_humans', 'Control of fire']],
-    chapterId: 'human-evolution-out-of-africa', chapterLabel: 'Out of Africa on the globe', brains: ['Homo erectus', 'Homo heidelbergensis'],
+    chapterId: 'homo-erectus-fire-acheulean-first-dispersal-1800000bce', chapterLabel: 'Homo erectus on the globe', brains: ['Homo erectus', 'Homo heidelbergensis'],
   },
   {
     id: 'mousterian', name: 'Levallois and Mousterian', shortName: 'Prepared core', dates: '300,000–40,000 years ago', makers: 'Neanderthals and early Homo sapiens',
@@ -1848,7 +1849,7 @@ const INDUSTRIES: Industry[] = [
     ],
     milestones: [['🪡', 'Eyed bone needles appear in Siberia about 40,000 years ago or earlier.'], ['🎯', 'The atlatl, a spear-thrower, works as a longer arm. The oldest sure examples are about 17,500 years old.'], ['🎨', 'Painted caves, carved figures, and bone flutes come from the same period.']],
     links: [['Upper_Paleolithic', 'Upper Paleolithic'], ['Prismatic_blade', 'Prismatic blade'], ['Spear-thrower', 'Spear-thrower'], ['Sewing_needle', 'Sewing needle']],
-    chapterId: 'beringia-kelp-highway-americas', chapterLabel: 'Ice Age migrations on the globe', brains: ['Homo sapiens'],
+    chapterId: 'ice-age-cave-art-flutes-first-dogs-36000bce', chapterLabel: 'Ice Age Europe on the globe', brains: ['Homo sapiens'],
   },
   {
     id: 'neolithic', name: 'Neolithic polished stone', shortName: 'Polished axe', dates: '9600–4500 BCE', makers: 'First farmers',
@@ -1870,7 +1871,7 @@ const INDUSTRIES: Industry[] = [
     ],
     milestones: [['⛏️', 'The oldest known copper smelting is at Belovode in Serbia, about 5000 BCE.'], ['🚢', 'Tin is rare, so bronze needed trade routes thousands of kilometers long.']],
     links: [['Chalcolithic', 'Chalcolithic'], ['Smelting', 'Smelting'], ['Bronze', 'Bronze'], ['Arsenical_bronze', 'Arsenical bronze'], ['Malachite', 'Malachite']],
-    chapterId: 'bronze-age-collapse-phoenicians', chapterLabel: 'The Bronze Age on the globe', brains: ['Homo sapiens'],
+    chapterId: 'bronze-age-tin-trade-uluburun-nebra-1600bce', chapterLabel: 'The Bronze Age on the globe', brains: ['Homo sapiens'],
   },
 ];
 
@@ -2252,7 +2253,7 @@ const LabPanel: React.FC<Omit<WritingAndPrehistoryModalProps, 'isOpen'>> = ({
           id={`${id}-panel`}
           role="tabpanel"
           aria-labelledby={`${id}-tab-${tab}`}
-          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:px-5 md:pt-4"
+          className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:px-5 md:pt-4"
         >
           {tab === 'alphabet' && <AlphabetLab onOpenWikiSlug={onOpenWikiSlug} onJump={jump} />}
           {tab === 'cradles' && <CradlesLab onOpenWikiSlug={onOpenWikiSlug} onJump={jump} />}

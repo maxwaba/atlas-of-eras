@@ -25,6 +25,7 @@ import { ArchivalImageFrame } from './components/ArchivalImageFrame';
 import { LazyPanel } from './components/LazyPanel';
 import type { ActiveEmpireExhibit } from './components/EmpireMuseumExhibit';
 import type { ActiveScienceLabTab } from './components/ModernSystemsLabModal';
+import type { ActiveWritingLabTab } from './components/WritingAndPrehistoryModal';
 import { getChapterGallery } from './data/historicalImagery';
 import { THEMATIC_PATHWAYS, ThematicPathwayId } from './data/educationalData';
 import {
@@ -39,12 +40,15 @@ import {
   PerformanceTier,
   usePerformanceProfile,
 } from './hooks/usePerformanceProfile';
-import { getChapterScienceLab } from './utils/chapterScienceLab';
+import { getChapterScienceLab, getChapterWritingLab } from './utils/chapterScienceLab';
 import { clampYear } from './utils/timelineScale';
 
 const GenealogyExplorerModal = lazy(() => import('./components/GenealogyExplorerModal'));
 const AtlasCommandSearch = lazy(() => import('./components/AtlasCommandSearch'));
 const ModernSystemsLabModal = lazy(() => import('./components/ModernSystemsLabModal'));
+const WritingAndPrehistoryModal = lazy(() =>
+  import('./components/WritingAndPrehistoryModal').then((m) => ({ default: m.WritingAndPrehistoryModal }))
+);
 const WikiPortalPopover = lazy(() => import('./components/WikiPortalPopover'));
 const EmpireMuseumExhibit = lazy(() =>
   import('./components/EmpireMuseumExhibit').then((m) => ({ default: m.EmpireMuseumExhibit }))
@@ -70,9 +74,9 @@ const URL_SYNC_DELAY_MS = 300;
 const ATLAS_METRICS: { value: number; label: string }[] = [
   { value: TIMELINE_EVENTS.length, label: 'chapters' },
   { value: ALL_WIKI_ARCHIVE.length, label: 'mapped Wikipedia articles' },
-  { value: 12, label: 'historical map overlays' },
-  { value: 18, label: 'archival maps' },
-  { value: 3, label: 'interactive Science Labs' },
+  { value: 13, label: 'historical map overlays' },
+  { value: 20, label: 'archival maps' },
+  { value: 6, label: 'interactive Labs' },
 ];
 
 /** The article is null when the reader opens on its search page. */
@@ -160,6 +164,8 @@ export default function App() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   /** The open lab, or null while the Science Labs are closed. */
   const [scienceLab, setScienceLab] = useState<ActiveScienceLabTab | null>(null);
+  const [isWritingLabOpen, setIsWritingLabOpen] = useState(false);
+  const [writingLabTab, setWritingLabTab] = useState<ActiveWritingLabTab>('alphabet');
   const [showWikiPins, setShowWikiPins] = useState(true);
   const [wikiReader, setWikiReader] = useState<WikiReaderState>({ open: false, slug: null });
   const [performanceTier, setPerformanceTier] = useState<PerformanceTier>('auto');
@@ -195,6 +201,7 @@ export default function App() {
   const hasOpenedGenealogy = useHasBeenTrue(isGenealogyOpen);
   const hasOpenedMaps = useHasBeenTrue(isMapsOpen);
   const hasOpenedWiki = useHasBeenTrue(wikiReader.open);
+  const hasOpenedWritingLab = useHasBeenTrue(isWritingLabOpen);
 
   // Keep shareable URL query synced with active chapter & year
   useEffect(() => {
@@ -351,6 +358,7 @@ export default function App() {
     setIsMapsOpen(false);
     setIsGenealogyOpen(false);
     setScienceLab(null);
+    setIsWritingLabOpen(false);
   }, []);
 
   const handleOpenGenealogy = useCallback(() => {
@@ -383,6 +391,24 @@ export default function App() {
   );
 
   const handleCloseScienceLab = useCallback(() => setScienceLab(null), []);
+
+  const handleOpenWritingLab = useCallback(
+    (tab?: ActiveWritingLabTab) => {
+      closeLargePanels();
+      setWritingLabTab(
+        tab ?? getChapterWritingLab(TIMELINE_EVENTS[activeIndexRef.current].id) ?? 'alphabet'
+      );
+      setIsWritingLabOpen(true);
+    },
+    [closeLargePanels]
+  );
+
+  const handleOpenWritingLabFromToolbar = useCallback(
+    () => handleOpenWritingLab(),
+    [handleOpenWritingLab]
+  );
+
+  const handleCloseWritingLab = useCallback(() => setIsWritingLabOpen(false), []);
 
   // The keyboard shortcut also works on the title screen and during the tour.
   const handleOpenSearch = useCallback(() => {
@@ -522,8 +548,19 @@ export default function App() {
     setSelectedYear(year);
     const bestIdx = closestChapterIndex(year);
     const bestDiff = Math.abs(TIMELINE_EVENTS[bestIdx].year - year);
+    // In deep time one pixel of the timeline covers tens of thousands of years.
     const snapSpan =
-      year < -10000 ? 25000 : year < -500 ? 450 : year < 1450 ? 120 : 12;
+      year < -1000000
+        ? 400000
+        : year < -200000
+        ? 150000
+        : year < -10000
+        ? 25000
+        : year < -500
+        ? 450
+        : year < 1450
+        ? 120
+        : 12;
     if (bestDiff <= snapSpan) {
       setActiveSubStageId(null);
       setActiveIndex(bestIdx);
@@ -674,6 +711,8 @@ export default function App() {
             onOpenSearch={handleOpenSearch}
             isScienceLabOpen={scienceLab !== null}
             onOpenScienceLab={handleOpenLabsFromToolbar}
+            isWritingLabOpen={isWritingLabOpen}
+            onOpenWritingLab={handleOpenWritingLabFromToolbar}
             showWikiPins={showWikiPins}
             onToggleWikiPins={handleToggleWikiPins}
             performanceTier={performanceTier}
@@ -703,6 +742,7 @@ export default function App() {
             onStepPrev={handleStepPrev}
             onStepNext={handleStepNext}
             onOpenScienceLab={handleOpenScienceLab}
+            onOpenWritingLab={handleOpenWritingLab}
           />
 
           <MiniGlobeInset
@@ -823,6 +863,18 @@ export default function App() {
             </LazyPanel>
           )}
 
+          {hasOpenedWritingLab && (
+            <LazyPanel>
+              <WritingAndPrehistoryModal
+                isOpen={isWritingLabOpen}
+                initialTab={writingLabTab}
+                onClose={handleCloseWritingLab}
+                onSelectChapterId={handleLabChapter}
+                onOpenWikiSlug={handleOpenWikiSlug}
+              />
+            </LazyPanel>
+          )}
+
           {isSearchOpen && (
             <LazyPanel>
               <AtlasCommandSearch
@@ -874,14 +926,14 @@ export default function App() {
       {!hasEntered && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#070D19]/55 px-6 text-center backdrop-blur-[2px]">
           <p className="font-mono text-xs font-semibold uppercase tracking-[0.35em] text-[#F4C430]">
-            300,000 BCE – 2026 CE · Complete Interactive 3D Atlas of Human History
+            3.3 Million BCE – 2026 CE · Complete Interactive 3D Atlas of Human History
           </p>
           <h1 className="mt-3 font-serif text-5xl font-bold tracking-wider text-white drop-shadow-lg sm:text-7xl">
             ATLAS OF ERAS
           </h1>
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#FAF3E0]/90 drop-shadow sm:text-base">
-            Explore human history on a 3D satellite globe, from Neanderthals and the
-            first ocean crossings to Rome, the Iberian empires, both World Wars, the
+            Explore human history on a 3D satellite globe, from the first stone tools and
+            the invention of writing to Rome, the Iberian empires, both World Wars, the
             Space Race, the internet, and AI. Follow ships and migrations as they move,
             trace human ancestry, and see what else was happening across Earth at the
             same moment.

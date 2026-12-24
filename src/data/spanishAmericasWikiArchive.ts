@@ -1,3 +1,4 @@
+import { PREHISTORY_WRITING_WIKI_ARCHIVE } from './prehistoryWritingWikiArchive';
 import { WORLD_WIKI_ARCHIVE } from './worldWikiArchive';
 
 export type WikiArchiveCategory =
@@ -2043,10 +2044,14 @@ export const SPANISH_AMERICAS_WIKI_ARCHIVE: SpanishAmericasWikiEntry[] = [
   },
 ];
 
-/** Every geo-plotted Wikipedia landmark, from 300,000 BCE to 2026 CE, in chronological order. */
+/** Every geo-plotted Wikipedia landmark, from 3.66 million BCE to 2026 CE, in chronological order. */
 export const ALL_WIKI_ARCHIVE: SpanishAmericasWikiEntry[] = [
   ...new Map(
     // The Spanish Americas archive comes last, so its entry wins if an ID repeats.
-    [...WORLD_WIKI_ARCHIVE, ...SPANISH_AMERICAS_WIKI_ARCHIVE].map((entry) => [entry.id, entry])
+    [
+      ...PREHISTORY_WRITING_WIKI_ARCHIVE,
+      ...WORLD_WIKI_ARCHIVE,
+      ...SPANISH_AMERICAS_WIKI_ARCHIVE,
+    ].map((entry) => [entry.id, entry])
   ).values(),
 ].sort((a, b) => a.year - b.year);

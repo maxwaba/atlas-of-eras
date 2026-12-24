@@ -1,4 +1,5 @@
 import { EXTRA_GEO_PHOTO_PINS } from './geoPhotoPinsExpansion';
+import { PREHISTORY_GEO_PHOTO_PINS } from './geoPhotoPinsPrehistory';
 
 export interface GeoPhotoPin {
   id: string;
@@ -230,4 +231,7 @@ function mergePins(
 }
 
 /** Chapter ID to its geo-anchored photo pins. */
-export const CHAPTER_GEO_PHOTO_PINS = mergePins(CORE_GEO_PHOTO_PINS, EXTRA_GEO_PHOTO_PINS);
+export const CHAPTER_GEO_PHOTO_PINS = mergePins(
+  mergePins(CORE_GEO_PHOTO_PINS, EXTRA_GEO_PHOTO_PINS),
+  PREHISTORY_GEO_PHOTO_PINS
+);

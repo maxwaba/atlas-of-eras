@@ -48,6 +48,8 @@ interface CompassHUDProps {
   onOpenSearch: () => void;
   isScienceLabOpen: boolean;
   onOpenScienceLab: () => void;
+  isWritingLabOpen: boolean;
+  onOpenWritingLab: () => void;
   showWikiPins: boolean;
   onToggleWikiPins: () => void;
   performanceTier: PerformanceTier;
@@ -152,7 +154,7 @@ const ActionPill: React.FC<{
     title={title}
     aria-label={label}
     aria-expanded={isExpanded}
-    className={`relative flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-semibold uppercase tracking-wider transition ${
+    className={`relative flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-semibold uppercase tracking-wider transition max-sm:min-w-8 max-sm:flex-1 max-sm:px-1 ${
       isActive
         ? 'border-[#F4C430]/70 bg-[#F4C430]/20 text-[#F4C430]'
         : 'border-white/10 bg-white/5 text-[#E8DFCA] hover:bg-white/15 hover:text-white'
@@ -240,6 +242,8 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
   onOpenSearch,
   isScienceLabOpen,
   onOpenScienceLab,
+  isWritingLabOpen,
+  onOpenWritingLab,
   showWikiPins,
   onToggleWikiPins,
   performanceTier,
@@ -308,7 +312,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
 
   return (
     // One flex row holds both cards, so they can never overlap. On phones the toolbar
-    // scrolls sideways if it runs out of room; on wider screens the brand text truncates.
+    // buttons share the width and scroll sideways only below 360 px; on wider screens the brand text truncates.
     <div
       className={`pointer-events-none fixed inset-x-2.5 top-2.5 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3 md:inset-x-4 md:top-4 ${
         isLayersOpen ? 'z-40' : 'z-30'
@@ -374,11 +378,11 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
       {/* Top-Right Fleet Counter, Layers Popover & Google Earth 3D Camera Controls */}
       <div
         ref={popoverRef}
-        className="flex min-w-0 flex-col items-end gap-2 sm:shrink-0"
+        className="flex min-w-0 flex-col items-end gap-2 max-sm:flex-1 sm:shrink-0"
       >
         <div
           data-topbar="toolbar"
-          className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-white/15 bg-[#090F1C]/85 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] sm:gap-1.5 sm:p-1.5 md:backdrop-blur-xl [&::-webkit-scrollbar]:hidden"
+          className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto overscroll-x-contain rounded-xl border border-white/15 bg-[#090F1C]/85 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] max-sm:w-full max-sm:max-w-sm sm:gap-1.5 sm:p-1.5 md:backdrop-blur-xl [&::-webkit-scrollbar]:hidden"
         >
           <ActionPill
             icon="🔍"
@@ -434,6 +438,14 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
             priority="primary"
             isActive={isScienceLabOpen}
             onClick={onOpenScienceLab}
+          />
+          <ActionPill
+            icon="📜"
+            label="Writing"
+            title="Prehistory & Invention of Writing Lab — Ox-Head to A, Clay Tokens & 3.3M-Year Stone Toolkit"
+            priority="primary"
+            isActive={isWritingLabOpen}
+            onClick={onOpenWritingLab}
           />
           <ActionPill
             icon="🏛️"

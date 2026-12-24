@@ -47,7 +47,8 @@ interface TimelineScrubberProps {
 
 /** Labels under the timeline. `className` hides the ones that need a wider screen. */
 const SCALE_TICKS: { year: number; label: string; className?: string }[] = [
-  { year: -300000, label: '300k BC' },
+  { year: -3300000, label: '3.3M BC' },
+  { year: -300000, label: '300k BC', className: 'hidden xl:block' },
   { year: -65000, label: '65k BC', className: 'hidden xl:block' },
   { year: -3500, label: '3500 BC', className: 'hidden sm:block' },
   { year: 1, label: '1 CE' },
@@ -55,7 +56,7 @@ const SCALE_TICKS: { year: number; label: string; className?: string }[] = [
   { year: 1492, label: '1492' },
   { year: 1610, label: '1610', className: 'hidden sm:block' },
   { year: 1750, label: '1750' },
-  { year: 1821, label: '1821', className: 'hidden sm:block' },
+  { year: 1821, label: '1821', className: 'hidden lg:block' },
   { year: 1914, label: '1914' },
   { year: 1945, label: '1945', className: 'hidden sm:block' },
   { year: 1969, label: '1969' },
@@ -431,7 +432,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#F4C430]">
-                  📚 Wikipedia Archive · 300k BC – 2026
+                  📚 Wikipedia Archive · 3.7M BC – 2026
                 </span>
                 <span className="shrink-0 whitespace-nowrap rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white/80">
                   {nearbyWikiEntries.length} / {ALL_WIKI_ARCHIVE.length}
@@ -720,7 +721,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
               )}
 
               <span
-                className="hidden shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider md:inline-flex"
+                className="hidden shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider xl:inline-flex"
                 style={{
                   borderColor: `${badge.color}66`,
                   backgroundColor: `${badge.color}1A`,
@@ -740,7 +741,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                     ? 'border-[#F4C430] bg-[#F4C430]/20 text-[#F4C430]'
                     : 'border-white/15 bg-white/5 text-[#E8DFCA] hover:bg-white/15'
                 }`}
-                title="Browse all geo-plotted Wikipedia entries (300k BC – 2026)"
+                title="Browse all geo-plotted Wikipedia entries (3.7M BC – 2026)"
               >
                 <span>📚</span>
                 <span className="ml-1 hidden sm:inline">
