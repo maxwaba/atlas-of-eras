@@ -1,0 +1,681 @@
+import type { ArchivalImage } from './historicalImagery';
+
+/** Wikimedia images returned by the Wikipedia pageimages API for each world expansion chapter. */
+export const WORLD_EXPANSION_GALLERIES: Record<string, ArchivalImage[]> = {
+  'achaemenid-persia-cyrus-persepolis-550bce': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Cyrus_Cylinder_front.jpg/960px-Cyrus_Cylinder_front.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/e5/Cyrus_Cylinder_front.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Cyrus Cylinder (British Museum · after 539 BCE)',
+      caption: 'Baked clay with Babylonian cuneiform, presenting Cyrus as Babylon’s rightful king',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Persepolis_Gate_of_All_Nations_%28cropped%29.jpg/960px-Persepolis_Gate_of_All_Nations_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/94/Persepolis_Gate_of_All_Nations_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Gate of All Nations (Persepolis)',
+      caption: 'Entrance built under Xerxes I, where delegations from across the empire arrived',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Pasargad_Tomb_Cyrus3.jpg/960px-Pasargad_Tomb_Cyrus3.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Pasargad_Tomb_Cyrus3.jpg/3840px-Pasargad_Tomb_Cyrus3.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Tomb of Cyrus (Pasargadae)',
+      caption: 'Stepped limestone tomb at the capital Cyrus founded, traditionally identified as his',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/Persian_warriors_from_Berlin_Museum.jpg/960px-Persian_warriors_from_Berlin_Museum.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/fa/Persian_warriors_from_Berlin_Museum.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Persian Guards in Glazed Brick (Vorderasiatisches Museum, Berlin)',
+      caption: 'Archers from an Achaemenid palace frieze, often identified with the elite “Immortals”',
+    },
+  ],
+  'punic-wars-hannibal-scipio-218bce': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b4/Hannibal_Barca_bust_from_Capua_photo.jpg/960px-Hannibal_Barca_bust_from_Capua_photo.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/b4/Hannibal_Barca_bust_from_Capua_photo.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Bust Known as Hannibal (Found at Capua)',
+      caption: 'Roman-era marble traditionally identified as the Carthaginian general',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Hannibal_traverse_le_Rh%C3%B4ne_Henri_Motte_1878.jpg/960px-Hannibal_traverse_le_Rh%C3%B4ne_Henri_Motte_1878.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Hannibal_traverse_le_Rh%C3%B4ne_Henri_Motte_1878.jpg/3840px-Hannibal_traverse_le_Rh%C3%B4ne_Henri_Motte_1878.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Hannibal Crossing the Rhône (Henri-Paul Motte, 1878)',
+      caption: 'Elephants on rafts, before the climb to the Alps',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/The_Death_of_Paulus_Aemilius_at_the_Battle_of_Cannae_%28Yale_University_Art_Gallery_scan%29.jpg/960px-The_Death_of_Paulus_Aemilius_at_the_Battle_of_Cannae_%28Yale_University_Art_Gallery_scan%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/1a/The_Death_of_Paulus_Aemilius_at_the_Battle_of_Cannae_%28Yale_University_Art_Gallery_scan%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Death of Aemilius Paullus at Cannae (John Trumbull, 1773)',
+      caption: 'Yale University Art Gallery',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Catapulta_by_Edward_Poynter.jpg/960px-Catapulta_by_Edward_Poynter.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c1/Catapulta_by_Edward_Poynter.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'The Catapult (Edward Poynter, 1868)',
+      caption: 'Roman crew at the siege that ended in Carthage’s destruction in 146 BCE',
+    },
+  ],
+  'julius-caesar-augustus-pax-romana-49bce': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/Vincenzo_Camuccini_-_La_morte_di_Cesare_%28cropped_3-2%29.jpg/960px-Vincenzo_Camuccini_-_La_morte_di_Cesare_%28cropped_3-2%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/14/Vincenzo_Camuccini_-_La_morte_di_Cesare_%28cropped_3-2%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'The Death of Caesar (Vincenzo Camuccini, 1804–1805)',
+      caption: 'The Ides of March, 44 BCE, imagined in the age of Napoleon',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Kleopatra-VII.-Altes-Museum-Berlin1.jpg/960px-Kleopatra-VII.-Altes-Museum-Berlin1.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/3e/Kleopatra-VII.-Altes-Museum-Berlin1.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Bust of Cleopatra VII (Altes Museum, Berlin)',
+      caption: 'Marble portrait with royal diadem, c. 40–30 BCE',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Augustus_of_Prima_Porta.jpg/960px-Augustus_of_Prima_Porta.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Augustus_of_Prima_Porta.jpg/3840px-Augustus_of_Prima_Porta.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Augustus of Prima Porta (Vatican Museums)',
+      caption: 'The first emperor as victorious commander',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Ara_Pacis_%28SW%29.jpg/960px-Ara_Pacis_%28SW%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Ara_Pacis_%28SW%29.jpg/3840px-Ara_Pacis_%28SW%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Ara Pacis Augustae (Rome)',
+      caption: 'Altar of Augustan Peace, voted by the Senate in 13 BCE',
+    },
+  ],
+  'sui-grand-canal-reunification-china-589': [
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/0/0b/Sui_Yangdi_Tang.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/0b/Sui_Yangdi_Tang.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Emperor Yang of Sui (Attributed to Yan Liben, 7th century)',
+      caption: 'From the Tang handscroll of thirteen emperors',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/%E6%8B%B1%E5%AE%B8%E6%A9%8B%C2%B7%E6%B5%99%E6%B1%9F%E6%9D%AD%E5%B7%9E%C2%B7%EF%BC%88%E8%88%AA%E6%8B%8D%E8%87%AA%E6%9D%B1%E5%8D%97%E5%BE%80%E8%A5%BF%E5%8C%97%EF%BC%89.jpg/960px-%E6%8B%B1%E5%AE%B8%E6%A9%8B%C2%B7%E6%B5%99%E6%B1%9F%E6%9D%AD%E5%B7%9E%C2%B7%EF%BC%88%E8%88%AA%E6%8B%8D%E8%87%AA%E6%9D%B1%E5%8D%97%E5%BE%80%E8%A5%BF%E5%8C%97%EF%BC%89.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/1c/%E6%8B%B1%E5%AE%B8%E6%A9%8B%C2%B7%E6%B5%99%E6%B1%9F%E6%9D%AD%E5%B7%9E%C2%B7%EF%BC%88%E8%88%AA%E6%8B%8D%E8%87%AA%E6%9D%B1%E5%8D%97%E5%BE%80%E8%A5%BF%E5%8C%97%EF%BC%89.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Gongchen Bridge (Hangzhou)',
+      caption: 'Stone arch bridge near the southern end of the Grand Canal',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/Wanning_Bridge_1.jpg/960px-Wanning_Bridge_1.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/04/Wanning_Bridge_1.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Wanning Bridge (Beijing)',
+      caption: 'The canal’s later northern end, reached under the Yuan',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/Zhaozhou_Bridge.jpg/960px-Zhaozhou_Bridge.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/03/Zhaozhou_Bridge.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Anji (Zhaozhou) Bridge, 595–605 CE',
+      caption: 'Built by Li Chun under the Sui, the oldest open-spandrel stone arch bridge still standing',
+    },
+  ],
+  'aksum-swahili-kilwa-great-zimbabwe-330': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Conical_Tower_-_Great_Enclosure_III_%2833736918448%29.jpg/960px-Conical_Tower_-_Great_Enclosure_III_%2833736918448%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Conical_Tower_-_Great_Enclosure_III_%2833736918448%29.jpg/3840px-Conical_Tower_-_Great_Enclosure_III_%2833736918448%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Conical Tower, Great Enclosure (Great Zimbabwe)',
+      caption: 'Dry-stone masonry of shaped granite blocks',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Aksum%2C_stele_3_detta_di_re_ezana%2C_l%27unica_mai_crollata_04.jpg/960px-Aksum%2C_stele_3_detta_di_re_ezana%2C_l%27unica_mai_crollata_04.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/0b/Aksum%2C_stele_3_detta_di_re_ezana%2C_l%27unica_mai_crollata_04.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'King Ezana’s Stele (Aksum, Ethiopia)',
+      caption: 'A single carved stone about 21 m tall, the largest at Aksum that never broke',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Great_Mosque_Kilwa_Interior.jpg/960px-Great_Mosque_Kilwa_Interior.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/b0/Great_Mosque_Kilwa_Interior.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Great Mosque of Kilwa (Tanzania)',
+      caption: 'Interior arches of the coral-stone mosque, begun in the 11th century',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/AXUM._Ezanas._Circa_330-360.jpg/960px-AXUM._Ezanas._Circa_330-360.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/02/AXUM._Ezanas._Circa_330-360.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Gold Coin of King Ezana (c. 330–360 CE)',
+      caption: 'Aksum was one of the few states of its time to mint its own gold',
+    },
+  ],
+  'cahokia-mississippian-mounds-1050': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Great_River_Road_-_An_Aerial_View_of_Monks_Mound_-_NARA_-_7718947.jpg/960px-Great_River_Road_-_An_Aerial_View_of_Monks_Mound_-_NARA_-_7718947.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Great_River_Road_-_An_Aerial_View_of_Monks_Mound_-_NARA_-_7718947.jpg/3840px-Great_River_Road_-_An_Aerial_View_of_Monks_Mound_-_NARA_-_7718947.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Monks Mound From the Air (Collinsville, Illinois)',
+      caption: 'Terraced earthwork about 30 m tall at the center of Cahokia',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/Cahokia_Mound_72.jpg/960px-Cahokia_Mound_72.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c2/Cahokia_Mound_72.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Mound 72 (Cahokia)',
+      caption: 'Low ridge-top mound that held more than 250 burials',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Willoughby_disc%2C_engraved_paint_palette%2C_Mississippian_tradition%2C_Moundville%2C_Alabama%2C_1300-1450_AD%2C_ploughed_up_1860%2C_shale_-_Native_American_collection_-_Peabody_Museum%2C_Harvard_University_-_DSC06065.jpg/960px-thumbnail.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/16/Willoughby_disc%2C_engraved_paint_palette%2C_Mississippian_tradition%2C_Moundville%2C_Alabama%2C_1300-1450_AD%2C_ploughed_up_1860%2C_shale_-_Native_American_collection_-_Peabody_Museum%2C_Harvard_University_-_DSC06065.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Engraved Stone Palette (Moundville, Alabama · 1300–1450)',
+      caption: 'The Willoughby Disc, with hand-and-eye and bird designs (Peabody Museum, Harvard)',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/4/42/Spiro_Wulfing_and_Etowah_repousse_plates_HRoe_2012.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/42/Spiro_Wulfing_and_Etowah_repousse_plates_HRoe_2012.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Mississippian Copper Plates (Modern Illustration by Herb Roe)',
+      caption: 'Bird-themed plates from Missouri, Georgia, and Oklahoma show how far one style traveled',
+    },
+  ],
+  'polynesian-aotearoa-rapa-nui-hawaii-1200': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Ahu-Tongariki-from-south-west-2013.jpg/960px-Ahu-Tongariki-from-south-west-2013.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Ahu-Tongariki-from-south-west-2013.jpg/3840px-Ahu-Tongariki-from-south-west-2013.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Ahu Tongariki (Rapa Nui)',
+      caption: 'Fifteen moai, toppled and later swept inland by a 1960 tsunami, re-erected in the 1990s',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/Alekoko_fishpond.jpg/960px-Alekoko_fishpond.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/40/Alekoko_fishpond.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Alekoko Fishpond (Kauaʻi)',
+      caption: 'Walled pond that raised fish at the seaward end of an ahupuaʻa',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/Dinornis_maximus%2C_Natural_History_Museum_%28PV_A_608%29.jpg/960px-Dinornis_maximus%2C_Natural_History_Museum_%28PV_A_608%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/af/Dinornis_maximus%2C_Natural_History_Museum_%28PV_A_608%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Giant Moa Skeleton (Natural History Museum, London)',
+      caption: 'Dinornis, a flightless bird hunted to extinction in Aotearoa',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7b/Canterbury_Museum%2C_Christchurch_-_Joy_of_Museums_-_Haast%27s_Eagle.jpg/960px-Canterbury_Museum%2C_Christchurch_-_Joy_of_Museums_-_Haast%27s_Eagle.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/7b/Canterbury_Museum%2C_Christchurch_-_Joy_of_Museums_-_Haast%27s_Eagle.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Skull of Haast’s Eagle (Canterbury Museum, Christchurch)',
+      caption: 'The largest known eagle, which vanished with the moa it hunted',
+    },
+  ],
+  'hundred-years-war-joan-of-arc-1337': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Joan_of_Arc_miniature_graded.jpg/960px-Joan_of_Arc_miniature_graded.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c3/Joan_of_Arc_miniature_graded.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Joan of Arc in Armor (French National Archives)',
+      caption: 'Miniature in medieval style, probably made in the late 19th century; no portrait from life survives',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Schlacht_von_Azincourt.jpg/960px-Schlacht_von_Azincourt.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/be/Schlacht_von_Azincourt.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Battle of Agincourt, 1415',
+      caption: 'Fifteenth-century miniature with archers on both sides',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/Fran%C3%A7ais_5054%2C_fol._229v%2C_Bataille_de_Castillon_1453_-_d%C3%A9tail.jpg/960px-Fran%C3%A7ais_5054%2C_fol._229v%2C_Bataille_de_Castillon_1453_-_d%C3%A9tail.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a3/Fran%C3%A7ais_5054%2C_fol._229v%2C_Bataille_de_Castillon_1453_-_d%C3%A9tail.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Battle of Castillon, 17 July 1453 (BnF, Français 5054)',
+      caption: 'Death of the English commander John Talbot, from a manuscript of c. 1484',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Joan_of_arc_interrogation.jpg/960px-Joan_of_arc_interrogation.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c7/Joan_of_arc_interrogation.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Joan of Arc Interrogated in Prison (Paul Delaroche, 1824)',
+      caption: 'Romantic painting of the Cardinal of Winchester questioning the prisoner',
+    },
+  ],
+  'italian-renaissance-florence-venice-1434': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Cattedrale_di_Santa_Maria_del_Fiore_%E2%80%93_Il_Duomo_di_Firenze.jpg/960px-Cattedrale_di_Santa_Maria_del_Fiore_%E2%80%93_Il_Duomo_di_Firenze.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c7/Cattedrale_di_Santa_Maria_del_Fiore_%E2%80%93_Il_Duomo_di_Firenze.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Santa Maria del Fiore (Florence)',
+      caption: 'Brunelleschi’s double-shelled dome, completed in 1436',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Sandro_Botticelli_-_La_nascita_di_Venere_-_Google_Art_Project_-_edited.jpg/960px-Sandro_Botticelli_-_La_nascita_di_Venere_-_Google_Art_Project_-_edited.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Sandro_Botticelli_-_La_nascita_di_Venere_-_Google_Art_Project_-_edited.jpg/3840px-Sandro_Botticelli_-_La_nascita_di_Venere_-_Google_Art_Project_-_edited.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'The Birth of Venus (Sandro Botticelli, c. 1485)',
+      caption: 'Pagan myth at life size, now in the Uffizi',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Da_Vinci_Vitruve_Luc_Viatour.jpg/960px-Da_Vinci_Vitruve_Luc_Viatour.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/22/Da_Vinci_Vitruve_Luc_Viatour.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Vitruvian Man (Leonardo da Vinci, c. 1490)',
+      caption: 'Study of human proportion after the Roman architect Vitruvius',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/Page_from_the_edition_of_Virgil_printed_by_Aldus_Manutius_in_1501.jpg/960px-Page_from_the_edition_of_Virgil_printed_by_Aldus_Manutius_in_1501.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/0f/Page_from_the_edition_of_Virgil_printed_by_Aldus_Manutius_in_1501.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Virgil Printed by Aldus Manutius (Venice, 1501)',
+      caption: 'Pocket-sized edition, the first book set in italic type',
+    },
+  ],
+  'ottoman-suleiman-vienna-lepanto-1520': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/EmperorSuleiman.jpg/960px-EmperorSuleiman.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/e9/EmperorSuleiman.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Suleiman the Magnificent (Circle of Titian, 1530s)',
+      caption: 'European portrait of the sultan, made without a sitting',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/f/f6/Siegeofvienna1529.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/f6/Siegeofvienna1529.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'The Siege of Vienna, 1529 (Bartel Beham)',
+      caption: 'Printed view of the Ottoman tents around the city',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Laureys_a_Castro_-_The_Battle_of_Lepanto.jpeg/960px-Laureys_a_Castro_-_The_Battle_of_Lepanto.jpeg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/3d/Laureys_a_Castro_-_The_Battle_of_Lepanto.jpeg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'The Battle of Lepanto (Laureys a Castro, c. 1683)',
+      caption: 'Galleys and galleasses in the Gulf of Patras, 7 October 1571',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/S%C3%BCleymaniyeMosqueIstanbul_%28cropped%29.jpg/960px-S%C3%BCleymaniyeMosqueIstanbul_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/S%C3%BCleymaniyeMosqueIstanbul_%28cropped%29.jpg/3840px-S%C3%BCleymaniyeMosqueIstanbul_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Süleymaniye Mosque (Istanbul)',
+      caption: 'Mimar Sinan’s complex for Suleiman, completed in 1557',
+    },
+  ],
+  'safavid-isfahan-russian-siberia-fur-march-1581': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Naqsh-i_Jahan_Square%2C_Jan._2018.jpg/960px-Naqsh-i_Jahan_Square%2C_Jan._2018.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Naqsh-i_Jahan_Square%2C_Jan._2018.jpg/3840px-Naqsh-i_Jahan_Square%2C_Jan._2018.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Naqsh-e Jahan Square (Isfahan)',
+      caption: 'Shah Abbas’s royal square, lined with arcades of shops',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/9/9f/12_Abu%27l_Hasan_Jahangir_Welcoming_Shah_%27Abbas%2C_ca._1618%2C_Freer_Gallery_of_Art%2C_Washington_DC_%28portrait%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/9f/12_Abu%27l_Hasan_Jahangir_Welcoming_Shah_%27Abbas%2C_ca._1618%2C_Freer_Gallery_of_Art%2C_Washington_DC_%28portrait%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Shah Abbas I (Attributed to Bishandas, c. 1618)',
+      caption: 'Detail of a Mughal painting in the Freer Gallery, Washington',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Surikov_Pokoreniye_Sibiri_Yermakom.jpg/960px-Surikov_Pokoreniye_Sibiri_Yermakom.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/b6/Surikov_Pokoreniye_Sibiri_Yermakom.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Yermak’s Conquest of Siberia (Vasily Surikov, 1895)',
+      caption: 'Cossack muskets against the archers of Kuchum Khan',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Mangazeya_%28graphical_reconstruction%29.jpg/960px-Mangazeya_%28graphical_reconstruction%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/79/Mangazeya_%28graphical_reconstruction%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Mangazeya, Arctic Fur Town (Modern Reconstruction)',
+      caption: 'Wooden fort founded in 1601 on the Taz River and abandoned in the 1670s',
+    },
+  ],
+  'dutch-golden-age-voc-amsterdam-batavia-1602': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Jan_Pieterszoon_Coen_by_Jacob_Waben.jpg/960px-Jan_Pieterszoon_Coen_by_Jacob_Waben.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Jan_Pieterszoon_Coen_by_Jacob_Waben.jpg/3840px-Jan_Pieterszoon_Coen_by_Jacob_Waben.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Jan Pieterszoon Coen (Jacques Waben)',
+      caption: 'Governor-general who founded Batavia and led the attack on Banda',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/De_BATAVIA_voor_de_film_onderweg_als_de_NIEUW_HOORN_%2802%29.jpg/960px-De_BATAVIA_voor_de_film_onderweg_als_de_NIEUW_HOORN_%2802%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c7/De_BATAVIA_voor_de_film_onderweg_als_de_NIEUW_HOORN_%2802%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Replica of the Batavia Under Sail (Markermeer, 2007)',
+      caption: 'The original struck a reef off Western Australia on its maiden voyage; mutiny and murder followed',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Kaart_van_de_Banda-eilanden%2C_1599%2C_RP-P-OB-75.391.jpg/960px-Kaart_van_de_Banda-eilanden%2C_1599%2C_RP-P-OB-75.391.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c1/Kaart_van_de_Banda-eilanden%2C_1599%2C_RP-P-OB-75.391.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Map of the Banda Islands (Print of 1599–1600)',
+      caption: 'The only source of nutmeg in the world at the time (Rijksmuseum)',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/La_ronda_de_noche%2C_por_Rembrandt_van_Rijn.jpg/960px-La_ronda_de_noche%2C_por_Rembrandt_van_Rijn.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/La_ronda_de_noche%2C_por_Rembrandt_van_Rijn.jpg/3840px-La_ronda_de_noche%2C_por_Rembrandt_van_Rijn.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'The Night Watch (Rembrandt, 1642)',
+      caption: 'Amsterdam’s civic militia, painted at the height of the city’s wealth',
+    },
+  ],
+  'high-qing-dynasty-kangxi-qianlong-1683': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/%E6%B8%85%E5%9C%A3%E7%A5%96%E5%BA%B7%E7%86%99%E7%9A%87%E5%B8%9D%E6%9C%9D%E6%9C%8D%E5%83%8F.jpg/960px-%E6%B8%85%E5%9C%A3%E7%A5%96%E5%BA%B7%E7%86%99%E7%9A%87%E5%B8%9D%E6%9C%9D%E6%9C%8D%E5%83%8F.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/5/5c/%E6%B8%85%E5%9C%A3%E7%A5%96%E5%BA%B7%E7%86%99%E7%9A%87%E5%B8%9D%E6%9C%9D%E6%9C%8D%E5%83%8F.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'The Kangxi Emperor in Court Dress',
+      caption: 'Qing court portrait from late in his 61-year reign',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/%E4%B9%BE%E9%9A%86%E7%9A%87%E5%B8%9D%E6%9C%9D%E6%9C%8D%E5%83%8F%E8%BD%B4.png/960px-%E4%B9%BE%E9%9A%86%E7%9A%87%E5%B8%9D%E6%9C%9D%E6%9C%8D%E5%83%8F%E8%BD%B4.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/%E4%B9%BE%E9%9A%86%E7%9A%87%E5%B8%9D%E6%9C%9D%E6%9C%8D%E5%83%8F%E8%BD%B4.png/3840px-%E4%B9%BE%E9%9A%86%E7%9A%87%E5%B8%9D%E6%9C%9D%E6%9C%8D%E5%83%8F%E8%BD%B4.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'The Qianlong Emperor in Court Dress (Giuseppe Castiglione, 1736)',
+      caption: 'A Milanese Jesuit painted the emperor in his first year',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Canton_factories.jpg/960px-Canton_factories.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c6/Canton_factories.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'The Thirteen Factories at Canton (c. 1805)',
+      caption: 'Reverse-glass export painting of the only quarter open to Western traders',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/LordMacartneyEmbassyToChina1793.jpg/960px-LordMacartneyEmbassyToChina1793.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/e4/LordMacartneyEmbassyToChina1793.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Lord Macartney Meets Qianlong (William Alexander, 1793)',
+      caption: 'The boy is George Staunton, who spoke to the emperor in Chinese',
+    },
+  ],
+  'european-enlightenment-encyclopedie-1689': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Les_salons_au_XVIIIe_si%C3%A8cle_-_Histoire_Image.jpg/960px-Les_salons_au_XVIIIe_si%C3%A8cle_-_Histoire_Image.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d4/Les_salons_au_XVIIIe_si%C3%A8cle_-_Histoire_Image.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Reading at the Salon of Madame Geoffrin (Lemonnier, 1812)',
+      caption: 'Painted decades later, it gathers the philosophes in one Paris room',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Encyclopedie_de_D%27Alembert_et_Diderot_-_Premiere_Page_-_ENC_1-NA5.jpg/960px-Encyclopedie_de_D%27Alembert_et_Diderot_-_Premiere_Page_-_ENC_1-NA5.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/2b/Encyclopedie_de_D%27Alembert_et_Diderot_-_Premiere_Page_-_ENC_1-NA5.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Title Page of the Encyclopédie (Paris, 1751)',
+      caption: 'Volume 1, “by a society of men of letters”',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Nicolas_de_Largilli%C3%A8re_-_Portrait_de_Voltaire_%281694-1778%29_en_1718_-_P208_-_mus%C3%A9e_Carnavalet_-_5_%28cropped%29.jpg/960px-Nicolas_de_Largilli%C3%A8re_-_Portrait_de_Voltaire_%281694-1778%29_en_1718_-_P208_-_mus%C3%A9e_Carnavalet_-_5_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/bf/Nicolas_de_Largilli%C3%A8re_-_Portrait_de_Voltaire_%281694-1778%29_en_1718_-_P208_-_mus%C3%A9e_Carnavalet_-_5_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Voltaire (Nicolas de Largillière)',
+      caption: 'Portrait of the writer as a young man, Musée Carnavalet, Paris',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/Mary_Wollstonecraft_by_John_Opie_from_the_National_Portrait_Gallery.jpg/960px-Mary_Wollstonecraft_by_John_Opie_from_the_National_Portrait_Gallery.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/2c/Mary_Wollstonecraft_by_John_Opie_from_the_National_Portrait_Gallery.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Mary Wollstonecraft (John Opie, c. 1797)',
+      caption: 'National Portrait Gallery, London',
+    },
+  ],
+  'captain-cook-pacific-chronometer-australia-1768': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/John_Harrison_%28Gem%C3%A4lde%29.jpg/960px-John_Harrison_%28Gem%C3%A4lde%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/b9/John_Harrison_%28Gem%C3%A4lde%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'John Harrison (Thomas King, 1767)',
+      caption: 'The self-taught clockmaker holds a watch',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/HMS_Endeavour_off_the_coast_of_New_Holland%2C_by_Samuel_Atkins_c.1794.jpg/960px-HMS_Endeavour_off_the_coast_of_New_Holland%2C_by_Samuel_Atkins_c.1794.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/32/HMS_Endeavour_off_the_coast_of_New_Holland%2C_by_Samuel_Atkins_c.1794.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'HMS Endeavour off New Holland (Samuel Atkins, c. 1794)',
+      caption: 'Probably the ship at the time it struck the Great Barrier Reef in June 1770',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/A_view_of_Botany_Bay_A1475003h_%28cropped%29.jpg/960px-A_view_of_Botany_Bay_A1475003h_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/8/82/A_view_of_Botany_Bay_A1475003h_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'The First Fleet at Botany Bay, January 1788',
+      caption: 'Engraving published in 1789, with Aboriginal people in canoes watching the ships',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Pemulwuy_aka_Pimbloy.jpg/960px-Pemulwuy_aka_Pimbloy.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/1e/Pemulwuy_aka_Pimbloy.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: '“Pimbloy: Native of New Holland” (Samuel John Neele, 1804)',
+      caption: 'Engraving widely identified as the Bidjigal resistance leader Pemulwuy',
+    },
+  ],
+  'revolutions-1848-german-italian-unification-1848': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Horace_Vernet-Barricade_rue_Soufflot.jpg/960px-Horace_Vernet-Barricade_rue_Soufflot.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Horace_Vernet-Barricade_rue_Soufflot.jpg/3840px-Horace_Vernet-Barricade_rue_Soufflot.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Barricade on the Rue Soufflot (Horace Vernet, 1848–1849)',
+      caption: 'Paris in the June Days, when the new republic fired on its workers',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Episodio_delle_cinque_giornate_%28Baldassare_Verazzi%29.jpg/960px-Episodio_delle_cinque_giornate_%28Baldassare_Verazzi%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/92/Episodio_delle_cinque_giornate_%28Baldassare_Verazzi%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Episode From the Five Days of Milan (Baldassare Verazzi)',
+      caption: 'Milanese fighters drive out the Austrian garrison in March 1848',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/c/c3/Partenza_da_Quarto.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/c3/Partenza_da_Quarto.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Departure From Quarto, May 1860',
+      caption: 'Garibaldi’s volunteers row out to their steamers',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/A_v_Werner_-_Kaiserproklamation_am_18_Januar_1871_%283._Fassung_1885%29.jpg/960px-A_v_Werner_-_Kaiserproklamation_am_18_Januar_1871_%283._Fassung_1885%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/72/A_v_Werner_-_Kaiserproklamation_am_18_Januar_1871_%283._Fassung_1885%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Proclamation of the German Empire (Anton von Werner, 1885)',
+      caption: 'Bismarck, in white, in the Hall of Mirrors at Versailles',
+    },
+  ],
+  'darwin-beagle-pasteur-germ-theory-1831': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/HMS_Beagle_by_Conrad_Martens.jpg/960px-HMS_Beagle_by_Conrad_Martens.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/2/22/HMS_Beagle_by_Conrad_Martens.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'HMS Beagle in Tierra del Fuego (Conrad Martens)',
+      caption: 'Painted by the ship’s artist, with a Fuegian canoe hailing the ship',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Darwin%27s_finches_by_Gould.jpg/960px-Darwin%27s_finches_by_Gould.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/ae/Darwin%27s_finches_by_Gould.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Beaks of Galápagos Finches (John Gould)',
+      caption: 'From Darwin’s Journal of Researches: one ancestor, many ways to eat',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Origin_of_Species_title_page.jpg/960px-Origin_of_Species_title_page.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/cd/Origin_of_Species_title_page.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Title Page of On the Origin of Species (London, 1859)',
+      caption: 'First edition, published by John Murray',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Louis_Pasteur%2C_foto_av_Paul_Nadar%2C_Crisco_edit.jpg/960px-Louis_Pasteur%2C_foto_av_Paul_Nadar%2C_Crisco_edit.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a6/Louis_Pasteur%2C_foto_av_Paul_Nadar%2C_Crisco_edit.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Louis Pasteur (Paul Nadar)',
+      caption: 'The French chemist whose flasks ended the theory of spontaneous generation',
+    },
+  ],
+  'second-industrial-electricity-wright-flyer-1879': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/First_flight2.jpg/960px-First_flight2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/First_flight2.jpg/3840px-First_flight2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'First Flight (John T. Daniels, 17 December 1903)',
+      caption: 'Orville lies at the controls while Wilbur runs alongside',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Landing_of_the_Atlantic_Cable_of_1866%2C_Heart%27s_Content%2C_Newfoundland.jpg/960px-Landing_of_the_Atlantic_Cable_of_1866%2C_Heart%27s_Content%2C_Newfoundland.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a6/Landing_of_the_Atlantic_Cable_of_1866%2C_Heart%27s_Content%2C_Newfoundland.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Landing the Atlantic Cable at Heart’s Content (Robert Dudley, 1866)',
+      caption: 'Crews haul the cable ashore in Newfoundland',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Benz_Patent-Motorwagen_Nr_2.jpg/960px-Benz_Patent-Motorwagen_Nr_2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Benz_Patent-Motorwagen_Nr_2.jpg/3840px-Benz_Patent-Motorwagen_Nr_2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Benz Patent-Motorwagen',
+      caption: 'Carl Benz’s three-wheeled gasoline car, patented in 1886',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Looking_West_From_Peristyle%2C_Court_of_Honor_and_Grand_Basin%2C_1893.jpg/960px-Looking_West_From_Peristyle%2C_Court_of_Honor_and_Grand_Basin%2C_1893.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Looking_West_From_Peristyle%2C_Court_of_Honor_and_Grand_Basin%2C_1893.jpg/3840px-Looking_West_From_Peristyle%2C_Court_of_Honor_and_Grand_Basin%2C_1893.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Court of Honor, World’s Columbian Exposition (Chicago, 1893)',
+      caption: 'Westinghouse lit the fair with alternating current',
+    },
+  ],
+  'mexican-revolution-zapata-1910': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Emiliano_Zapata4.jpg/960px-Emiliano_Zapata4.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/99/Emiliano_Zapata4.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Emiliano Zapata (Casasola, 1914)',
+      caption: 'Leader of the villages of Morelos',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/5/57/Villa_y_zapata.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/5/57/Villa_y_zapata.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Villa and Zapata in the National Palace (Casasola, December 1914)',
+      caption: 'Villa sits in the presidential chair during the rebels’ short hold on the capital',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Museo_Nacional_de_la_Revoluci%C3%B3n_-_Adelita.jpg/960px-Museo_Nacional_de_la_Revoluci%C3%B3n_-_Adelita.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/06/Museo_Nacional_de_la_Revoluci%C3%B3n_-_Adelita.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Soldadera Figure (Museo Nacional de la Revolución, Mexico City)',
+      caption: 'Modern tribute to the “Adelitas” who marched, nursed, and fought',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/1/14/Portada_Original_de_la_Constitucion_Mexicana_de_1917.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/1/14/Portada_Original_de_la_Constitucion_Mexicana_de_1917.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Original Cover of the 1917 Constitution',
+      caption: 'Articles 27 and 123 cover land and labor rights',
+    },
+  ],
+  'great-depression-new-deal-fascism-1929': [
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/e/e1/Crowd_outside_nyse.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/e1/Crowd_outside_nyse.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Crowd Outside the New York Stock Exchange (29 October 1929)',
+      caption: 'Wall Street on “Black Tuesday”',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/Unemployed_men_queued_outside_a_depression_soup_kitchen_opened_in_Chicago_by_Al_Capone%2C_02-1931_-_NARA_-_541927.jpg/960px-Unemployed_men_queued_outside_a_depression_soup_kitchen_opened_in_Chicago_by_Al_Capone%2C_02-1931_-_NARA_-_541927.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/6/6c/Unemployed_men_queued_outside_a_depression_soup_kitchen_opened_in_Chicago_by_Al_Capone%2C_02-1931_-_NARA_-_541927.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Free Soup, Coffee & Doughnuts (Chicago, February 1931)',
+      caption: 'Unemployed men outside a soup kitchen opened by Al Capone',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bb/Farmer_walking_in_dust_storm_Cimarron_County_Oklahoma2.jpg/960px-Farmer_walking_in_dust_storm_Cimarron_County_Oklahoma2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bb/Farmer_walking_in_dust_storm_Cimarron_County_Oklahoma2.jpg/3840px-Farmer_walking_in_dust_storm_Cimarron_County_Oklahoma2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Farmer and Sons in a Dust Storm (Arthur Rothstein, April 1936)',
+      caption: 'Cimarron County, Oklahoma',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Lange-MigrantMother02.jpg/960px-Lange-MigrantMother02.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Lange-MigrantMother02.jpg/3840px-Lange-MigrantMother02.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'Migrant Mother (Dorothea Lange, 1936)',
+      caption: 'Florence Owens Thompson and her children in Nipomo, California',
+    },
+  ],
+  'israel-arab-wars-suez-camp-david-1948': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/UN_Palestine_Partition_Versions_1947.jpg/960px-UN_Palestine_Partition_Versions_1947.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/bd/UN_Palestine_Partition_Versions_1947.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'UN Partition Plan for Palestine, 1947',
+      caption: 'UN map of 1956 showing the plan adopted on 29 November 1947, with the earlier committee boundary added',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Haifa_1948_expulsion.jpg/960px-Haifa_1948_expulsion.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/f8/Haifa_1948_expulsion.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Palestinians Forced Out of Haifa (April 1948)',
+      caption: 'Residents leave under the watch of armed Haganah men',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Port_Said_from_air.jpg/960px-Port_Said_from_air.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d0/Port_Said_from_air.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Port Said From the Air (5 November 1956)',
+      caption: 'Oil tanks burn beside the Suez Canal',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Flickr_-_Government_Press_Office_%28GPO%29_-_THE_TRIPLE_HANDSHAKE_IN_THE_PEACE_TREATY_SIGNING_BETWEEN_ISRAEL_AND_EGYPT.jpg/960px-Flickr_-_Government_Press_Office_%28GPO%29_-_THE_TRIPLE_HANDSHAKE_IN_THE_PEACE_TREATY_SIGNING_BETWEEN_ISRAEL_AND_EGYPT.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/b6/Flickr_-_Government_Press_Office_%28GPO%29_-_THE_TRIPLE_HANDSHAKE_IN_THE_PEACE_TREATY_SIGNING_BETWEEN_ISRAEL_AND_EGYPT.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Sadat, Carter & Begin (White House, 26 March 1979)',
+      caption: 'Three-way handshake at the signing of the Egypt–Israel peace treaty',
+    },
+  ],
+  'korean-war-inchon-dmz-1950': [
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/f/fb/27th_Infantry_Regiment_soldiers_at_the_Pusan_Perimeter%2C_September_4%2C_1950.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/fb/27th_Infantry_Regiment_soldiers_at_the_Pusan_Perimeter%2C_September_4%2C_1950.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Pusan Perimeter (4 September 1950)',
+      caption: 'Soldiers of the U.S. 27th Infantry Regiment dug in near the front',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Battle_of_Inchon.png/960px-Battle_of_Inchon.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/92/Battle_of_Inchon.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Landing Ships at Inchon (September 1950)',
+      caption: 'LSTs unload on the mud at low tide',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7b/Chosin.jpg/960px-Chosin.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/7b/Chosin.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Breakout From the Chosin Reservoir (1950)',
+      caption: 'Marines and tanks move south through Chinese lines',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/070401_Panmunjeom3.jpg/960px-070401_Panmunjeom3.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/ea/070401_Panmunjeom3.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Joint Security Area, Panmunjom (2007)',
+      caption: 'The border runs between the blue huts',
+    },
+  ],
+  'vietnam-war-dien-bien-phu-saigon-1954': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Victory_in_Battle_of_Dien_Bien_Phu.jpg/960px-Victory_in_Battle_of_Dien_Bien_Phu.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/ae/Victory_in_Battle_of_Dien_Bien_Phu.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Victory at Dien Bien Phu (1954)',
+      caption: 'Viet Minh soldiers raise their flag over the captured French headquarters',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/U.S._Army_UH-1H_Hueys_insert_ARVN_troops_at_Kh%C3%A2m_%C4%90%E1%BB%A9c%2C_Vietnam%2C_12_July_1970_%2879431435%29.jpg/960px-U.S._Army_UH-1H_Hueys_insert_ARVN_troops_at_Kh%C3%A2m_%C4%90%E1%BB%A9c%2C_Vietnam%2C_12_July_1970_%2879431435%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/6/67/U.S._Army_UH-1H_Hueys_insert_ARVN_troops_at_Kh%C3%A2m_%C4%90%E1%BB%A9c%2C_Vietnam%2C_12_July_1970_%2879431435%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Helicopter Assault Near Khâm Đức (12 July 1970)',
+      caption: 'U.S. Hueys land South Vietnamese soldiers',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/A_female_demonstrator_offers_a_flower_to_military_police_on_guard_at_the_Pentagon_during_an_anti-Vietnam_demonstration._Arlington%2C_Virginia%2C_USA.jpg/960px-A_female_demonstrator_offers_a_flower_to_military_police_on_guard_at_the_Pentagon_during_an_anti-Vietnam_demonstration._Arlington%2C_Virginia%2C_USA.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/A_female_demonstrator_offers_a_flower_to_military_police_on_guard_at_the_Pentagon_during_an_anti-Vietnam_demonstration._Arlington%2C_Virginia%2C_USA.jpg/3840px-A_female_demonstrator_offers_a_flower_to_military_police_on_guard_at_the_Pentagon_during_an_anti-Vietnam_demonstration._Arlington%2C_Virginia%2C_USA.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      title: 'A Flower for the Military Police (21 October 1967)',
+      caption: 'Protester at the Pentagon, Arlington, Virginia',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/South_Vietnamese_helicopter_is_pushed_over_the_side_of_the_USS_Okinawa_during_Operation_Frequent_Wind%2C_April_1975.jpg/960px-South_Vietnamese_helicopter_is_pushed_over_the_side_of_the_USS_Okinawa_during_Operation_Frequent_Wind%2C_April_1975.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/4a/South_Vietnamese_helicopter_is_pushed_over_the_side_of_the_USS_Okinawa_during_Operation_Frequent_Wind%2C_April_1975.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Helicopter Pushed Overboard, USS Okinawa (April 1975)',
+      caption: 'Crews clear the deck for more people fleeing Saigon',
+    },
+  ],
+  'iranian-revolution-oil-shocks-1979': [
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/4/4a/Mass_demonstration_in_Iran%2C_date_unknown.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/4a/Mass_demonstration_in_Iran%2C_date_unknown.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Demonstration Against the Shah (Tehran, 1978)',
+      caption: 'Crowds fill College Bridge',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/JalehSquare2.jpg/960px-JalehSquare2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/5/5a/JalehSquare2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Jaleh Square, Tehran (8 September 1978)',
+      caption: 'Soldiers face protesters on “Black Friday”',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/1979_International_Women%27s_Day_protests_in_Tehran_-_Mohammad_Sayyad_-_Tehran_Mosavvar_%2811%29.jpg/960px-1979_International_Women%27s_Day_protests_in_Tehran_-_Mohammad_Sayyad_-_Tehran_Mosavvar_%2811%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/96/1979_International_Women%27s_Day_protests_in_Tehran_-_Mohammad_Sayyad_-_Tehran_Mosavvar_%2811%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Women’s Protest (Mohammad Sayyad, Tehran, March 1979)',
+      caption: 'Marches against compulsory veiling, weeks after the revolution',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Iran_hostage_crisis_-_Iraninan_students_comes_up_U.S._embassy_in_Tehran.jpg/960px-Iran_hostage_crisis_-_Iraninan_students_comes_up_U.S._embassy_in_Tehran.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/09/Iran_hostage_crisis_-_Iraninan_students_comes_up_U.S._embassy_in_Tehran.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Students Climb the U.S. Embassy Gate (4 November 1979)',
+      caption: 'The start of 444 days of captivity for 52 Americans',
+    },
+  ],
+  'european-union-maastricht-globalization-1992': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Robert_Schuman_1958.jpg/960px-Robert_Schuman_1958.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/ae/Robert_Schuman_1958.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Robert Schuman (1958)',
+      caption: 'The French foreign minister whose 1950 plan pooled coal and steel',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/Schengen_Agreement_%281985%29_signatures.jpg/960px-Schengen_Agreement_%281985%29_signatures.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/02/Schengen_Agreement_%281985%29_signatures.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Signatures on the Schengen Agreement (14 June 1985)',
+      caption: 'On display in the European Museum, Schengen, Luxembourg',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/GER_%E2%80%94_BY_%E2%80%94_Regensburg_-_Donaumarkt_1_%28Museum_der_Bayerischen_Geschichte%3B_Vertrag_von_Maastricht%29_%28cropped%29.JPG/960px-GER_%E2%80%94_BY_%E2%80%94_Regensburg_-_Donaumarkt_1_%28Museum_der_Bayerischen_Geschichte%3B_Vertrag_von_Maastricht%29_%28cropped%29.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/6/65/GER_%E2%80%94_BY_%E2%80%94_Regensburg_-_Donaumarkt_1_%28Museum_der_Bayerischen_Geschichte%3B_Vertrag_von_Maastricht%29_%28cropped%29.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'The Maastricht Treaty (1992)',
+      caption: 'Bound treaty with its seals, Museum of Bavarian History, Regensburg',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Line3174_-_Shipping_Containers_at_the_terminal_at_Port_Elizabeth%2C_New_Jersey_-_NOAA.jpg/960px-Line3174_-_Shipping_Containers_at_the_terminal_at_Port_Elizabeth%2C_New_Jersey_-_NOAA.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/7a/Line3174_-_Shipping_Containers_at_the_terminal_at_Port_Elizabeth%2C_New_Jersey_-_NOAA.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Container Terminal (Port Elizabeth, New Jersey, 2004)',
+      caption: 'Standard steel boxes made shipping cheap enough for global supply chains',
+    },
+  ],
+  'september-11-financial-crisis-arab-spring-2001': [
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/WTC_smoking_on_9-11.jpeg/960px-WTC_smoking_on_9-11.jpeg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/35/WTC_smoking_on_9-11.jpeg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'World Trade Center (Michael Foran, 11 September 2001)',
+      caption: 'Both towers burn after the hijacked airliners strike',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Lehman_Brothers_Times_Square_by_David_Shankbone.jpg/960px-Lehman_Brothers_Times_Square_by_David_Shankbone.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/5/53/Lehman_Brothers_Times_Square_by_David_Shankbone.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Lehman Brothers Headquarters, New York (August 2007)',
+      caption: 'A year later, the largest bankruptcy in U.S. history',
+    },
+    {
+      url: 'https://upload.wikimedia.org/wikipedia/commons/9/9e/Tunisian_Revolution_Protest.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/9/9e/Tunisian_Revolution_Protest.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Avenue Bourguiba, Tunis (20 January 2011)',
+      caption: 'Demonstrators face police lines six days after Ben Ali fled',
+    },
+    {
+      url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Tahrir_Square_during_8_February_2011.jpg/960px-Tahrir_Square_during_8_February_2011.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/ef/Tahrir_Square_during_8_February_2011.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+      title: 'Tahrir Square, Cairo (8 February 2011)',
+      caption: 'Three days later, President Hosni Mubarak resigned',
+    },
+  ],
+};
