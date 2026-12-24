@@ -707,8 +707,8 @@ const BASEMAP_PALETTES: Record<MapVisualStyle, BasemapPalette> = {
     borderCountryOutline: 'rgba(6, 10, 18, 0.5)',
     borderMinor: 'rgba(232, 223, 202, 0.16)',
   },
-  // Natural-color physical geography. The physical map ends at zoom 8, so it fades there
-  // and lets the sharper shaded relief underneath carry the close-up terrain.
+  // Natural-color physical geography. The physical map ends at zoom 8 and turns blocky near
+  // it, so it fades early and the sharper shaded relief underneath carries close-up terrain.
   'physical-relief': {
     ...NIGHT_INK_LABELS,
     rasters: {
@@ -724,10 +724,10 @@ const BASEMAP_PALETTES: Record<MapVisualStyle, BasemapPalette> = {
           'interpolate',
           ['linear'],
           ['zoom'],
-          7.5,
+          6.5,
           1,
-          10.5,
-          0.5,
+          9,
+          0.16,
         ],
       },
     },
