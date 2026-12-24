@@ -602,12 +602,14 @@ function buildHomininRanges(): HistoricalOverlayGeoJSON {
     .build();
 }
 
-/** The four regions where writing arose, each marked at its key early find. */
-const WRITING_CRADLES: OverlaySite[] = [
-  { name: 'SUMER · URUK', at: [45.64, 31.32], note: 'Proto-cuneiform, c. 3300 BCE' },
-  { name: 'NILE · ABYDOS', at: [31.92, 26.19], note: 'Egyptian hieroglyphs, c. 3250 BCE' },
-  { name: 'YELLOW RIVER · ANYANG', at: [114.32, 36.12], note: 'Oracle-bone script, c. 1250 BCE' },
-  { name: 'MESOAMERICA · MONTE ALBÁN', at: [-96.77, 17.04], note: 'Zapotec script, c. 500 BCE' },
+/** Key early finds in the four cradles of writing. */
+const EARLY_WRITING_SITES: OverlaySite[] = [
+  { name: 'Uruk', at: [45.64, 31.32] },
+  { name: 'Abydos', at: [31.92, 26.19] },
+  { name: 'Yinxu, Anyang', at: [114.32, 36.12] },
+  { name: 'Cascajal Block', at: [-94.7, 17.8], note: 'c. 900 BCE (debated)' },
+  { name: 'Monte Albán', at: [-96.77, 17.04], note: 'c. 500 BCE' },
+  { name: 'San Bartolo', at: [-89.35, 17.53], note: 'c. 300 BCE' },
 ];
 
 const MEGALITH_SITES: OverlaySite[] = [
@@ -660,21 +662,22 @@ function buildCradles(): HistoricalOverlayGeoJSON {
       [36.3, 33.5], [38.27, 34.55], [40.9, 34.5], [42.8, 33.6], [44.42, 32.54], [46.4, 32.6],
       [48.25, 32.19], [50.4, 31], [52.89, 29.93], [57, 30.3], [61.5, 31], [65.7, 31.6],
       [67.8, 33.4], [69.2, 34.5], [71.7, 34.15], [72.79, 33.75],
-    ], trunk);
-
-  // Labels placed first win when two collide, so the cradles of writing lead.
-  for (const cradle of WRITING_CRADLES) builder.site(cradle, writing, 90, 'region');
-  builder
-    .label('region', [43.2, 36.9], 'FERTILE CRESCENT\nWheat, barley, sheep & cattle, c. 9500 BCE', crops)
-    .label('region', [115.6, 30.4], 'YANGTZE BASIN\nRice, c. 7000 BCE', crops)
-    .label('region', [107.8, 35.6], 'YELLOW RIVER BASIN\nMillet, c. 6500 BCE', crops)
+    ], trunk)
+    // Region labels sit beside their sites, because the globe hides labels that collide.
+    .label('region', [47.6, 28.7], 'SUMER\nProto-cuneiform, c. 3300 BCE', writing)
+    .label('region', [26, 20.6], 'NILE VALLEY\nEgyptian hieroglyphs, c. 3250 BCE', writing)
+    .label('region', [114.4, 33.5], 'SHANG CHINA\nOracle-bone script, c. 1250 BCE', writing)
+    .label('region', [-92.6, 20.4], 'MESOAMERICA\nOlmec, Zapotec & Maya scripts', writing)
+    .label('region', [42.6, 39.9], 'FERTILE CRESCENT\nWheat, barley, sheep & cattle, c. 9500 BCE', crops)
+    .label('region', [115.2, 29.9], 'YANGTZE BASIN\nRice, c. 7000 BCE', crops)
+    .label('region', [106.4, 38], 'YELLOW RIVER BASIN\nMillet, c. 6500 BCE', crops)
     .label('region', [141.6, -4.2], 'NEW GUINEA HIGHLANDS\nTaro & banana, c. 7000 BCE', crops)
     .label('region', [-4.2, 15.2], 'WEST AFRICAN SAHEL\nPearl millet, c. 2500 BCE', crops)
     .label('region', [-101.4, 19], 'BALSAS & OAXACA\nMaize, squash & beans, c. 7000 BCE', americanCrops)
     .label('region', [-68.4, -18], 'CENTRAL ANDES\nPotato, quinoa & llama, c. 6000 BCE', americanCrops)
     .label('region', [-87, 37.4], 'EASTERN NORTH AMERICA\nSquash & sunflower, c. 3000 BCE', americanCrops)
     .label('region', [-13.6, 46.4], 'ATLANTIC & MEDITERRANEAN MEGALITHS\nc. 4500–2000 BCE', megaliths)
-    .label('region', [70.4, 28.2], 'INDUS VALLEY\nUndeciphered seals, c. 2600 BCE', undeciphered)
+    .label('region', [69.4, 25.4], 'INDUS VALLEY\nUndeciphered seals, c. 2600 BCE', undeciphered)
     .label('region', [-75.4, -12.6], 'ANDEAN QUIPU ZONE\nFirmly dated from the first millennium CE', undeciphered)
     .label('line', [19.4, 34.4], 'PHOENICIAN ALPHABET SEAWAY\nc. 1050–600 BCE', phoenician)
     .label('line', [58.6, 31.4], 'ARAMAIC SCRIPT ROAD\nParent of Kharosthi, probable model for Brahmi', aramaic)
@@ -690,10 +693,9 @@ function buildCradles(): HistoricalOverlayGeoJSON {
     .label('place', [44.42, 32.54], 'Babylon', aramaic)
     .label('place', [52.89, 29.93], 'Persepolis', aramaic)
     .label('place', [72.79, 33.75], 'Taxila, Gandhara', aramaic)
-    .label('place', [-94.7, 17.8], 'Cascajal Block\nOlmec, c. 900 BCE (debated)', writing)
-    .label('place', [-89.35, 17.53], 'San Bartolo\nMaya, c. 300 BCE', writing)
     .label('place', [144.33, -5.78], 'Kuk Swamp', crops)
     .label('place', [38.92, 37.22], 'Göbekli Tepe\nFrom c. 9500 BCE', stone);
+  for (const site of EARLY_WRITING_SITES) builder.site(site, writing, 60);
   for (const site of MEGALITH_SITES) builder.site(site, stone, 45);
   return builder.build();
 }
