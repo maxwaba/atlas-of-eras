@@ -2050,7 +2050,7 @@ export const WORLD_EXPANSION_SCALE_ANCHORS: Record<
     accent: '#C9ADA7',
   },
   'israel-arab-wars-suez-camp-david-1948': {
-    headline: '6 Days · 67,000 km²',
+    headline: '6 Days · About 70,000 km²',
     comparison: 'In June 1967 Israel took land more than three times its own size. It returned Sinai, by far the largest part, to Egypt by 1982.',
     accent: '#E6CCB2',
   },
