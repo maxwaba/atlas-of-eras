@@ -235,7 +235,7 @@ export const MiniGlobeInset: React.FC<MiniGlobeInsetProps> = ({
     <div
       data-draggable-panel
       {...dragHandleProps}
-      className={`pointer-events-auto fixed right-4 bottom-48 z-30 hidden flex-col items-center rounded-2xl border bg-[#0B101B]/78 p-2.5 backdrop-blur-xl md:flex ${
+      className={`pointer-events-auto fixed right-4 bottom-[calc(var(--timeline-height,11rem)+1.5rem)] z-30 hidden flex-col items-center rounded-2xl border bg-[#0B101B]/78 p-2.5 backdrop-blur-xl md:flex ${
         isDragging
           ? 'cursor-grabbing transition-none'
           : 'cursor-grab transition-all duration-500'

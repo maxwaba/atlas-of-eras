@@ -1,3 +1,5 @@
+import { WORLD_WIKI_ARCHIVE } from './worldWikiArchive';
+
 export type WikiArchiveCategory =
   | 'expedition'
   | 'battle'
@@ -22,12 +24,12 @@ export const WIKI_CATEGORY_META: Record<
   WikiArchiveCategory,
   { label: string; color: string }
 > = {
-  expedition: { label: 'Expedition', color: '#F4C430' },
+  expedition: { label: 'Exploration & Science', color: '#F4C430' },
   battle: { label: 'Conquest / Battle', color: '#FF453A' },
-  city_mission: { label: 'City / Mission', color: '#5CE1E6' },
+  city_mission: { label: 'City / Site', color: '#5CE1E6' },
   law_treaty: { label: 'Law / Treaty', color: '#A78BFA' },
   uprising: { label: 'Revolt / Independence', color: '#FF7B39' },
-  economy: { label: 'Silver / Trade', color: '#34D399' },
+  economy: { label: 'Economy & Trade', color: '#34D399' },
 };
 
 /**
@@ -128,7 +130,7 @@ export const SPANISH_AMERICAS_WIKI_ARCHIVE: SpanishAmericasWikiEntry[] = [
     id: 'w-21kbc-white-sands-nm',
     year: -21000,
     title: 'White Sands Fossilized Human Footprints (New Mexico)',
-    wikiSlug: 'White_Sands_fossilized_footprints',
+    wikiSlug: 'White_Sands_footprints',
     region: 'Tularosa Basin, New Mexico',
     category: 'expedition',
     lng: -106.33,
@@ -594,7 +596,7 @@ export const SPANISH_AMERICAS_WIKI_ARCHIVE: SpanishAmericasWikiEntry[] = [
     id: 'w-1498-trinidad-orinoco',
     year: 1498,
     title: 'Columbus Reaches South America (Paria)',
-    wikiSlug: 'Third_voyage_of_Christopher_Columbus',
+    wikiSlug: 'Voyages_of_Christopher_Columbus',
     region: 'Trinidad & Venezuela',
     category: 'expedition',
     lng: -61.9,
@@ -660,7 +662,7 @@ export const SPANISH_AMERICAS_WIKI_ARCHIVE: SpanishAmericasWikiEntry[] = [
     id: 'w-1504-higuey-war',
     year: 1504,
     title: 'Higüey War & Cotubanamá',
-    wikiSlug: 'Cotubanam%C3%A1',
+    wikiSlug: 'Chiefdoms_of_Hispaniola',
     region: 'Eastern Hispaniola',
     category: 'battle',
     lng: -68.71,
@@ -671,7 +673,7 @@ export const SPANISH_AMERICAS_WIKI_ARCHIVE: SpanishAmericasWikiEntry[] = [
     id: 'w-1508-puerto-rico',
     year: 1508,
     title: 'Ponce de León Settles Caparra (Puerto Rico)',
-    wikiSlug: 'Caparra_Archeological_Site',
+    wikiSlug: 'Caparra_Archaeological_Site',
     region: 'Puerto Rico (Borikén)',
     category: 'city_mission',
     lng: -66.11,
@@ -1590,7 +1592,7 @@ export const SPANISH_AMERICAS_WIKI_ARCHIVE: SpanishAmericasWikiEntry[] = [
     id: 'w-1671-morgan-panama',
     year: 1671,
     title: 'Henry Morgan Sacks Panamá Viejo',
-    wikiSlug: 'Sack_of_Panama',
+    wikiSlug: 'Henry_Morgan%27s_Panama_expedition',
     region: 'Panama',
     category: 'battle',
     lng: -79.48,
@@ -2040,3 +2042,11 @@ export const SPANISH_AMERICAS_WIKI_ARCHIVE: SpanishAmericasWikiEntry[] = [
     blurb: 'On September 27, 1821, the Trigarante Army enters Mexico City and the Declaration of Independence is signed—ending the Viceroyalty of New Spain.',
   },
 ];
+
+/** Every geo-plotted Wikipedia landmark, from 300,000 BCE to 2026 CE, in chronological order. */
+export const ALL_WIKI_ARCHIVE: SpanishAmericasWikiEntry[] = [
+  ...new Map(
+    // The Spanish Americas archive comes last, so its entry wins if an ID repeats.
+    [...WORLD_WIKI_ARCHIVE, ...SPANISH_AMERICAS_WIKI_ARCHIVE].map((entry) => [entry.id, entry])
+  ).values(),
+].sort((a, b) => a.year - b.year);

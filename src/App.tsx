@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ColonialPower,
   DEFAULT_POWER_FILTERS,
@@ -15,20 +15,71 @@ import {
   AtlasGlobe,
   AtlasGlobeHandle,
   CameraTelemetry,
+  FlyToCameraTarget,
 } from './components/AtlasGlobe';
 import { CompassHUD } from './components/CompassHUD';
 import { StoryDrawer } from './components/StoryDrawer';
 import { TimelineScrubber } from './components/TimelineScrubber';
 import { MiniGlobeInset } from './components/MiniGlobeInset';
 import { ArchivalImageFrame } from './components/ArchivalImageFrame';
-import {
-  ActiveEmpireExhibit,
-  EmpireMuseumExhibit,
-} from './components/EmpireMuseumExhibit';
-import { Moon3DViewer } from './components/Moon3DViewer';
+import { LazyPanel } from './components/LazyPanel';
+import type { ActiveEmpireExhibit } from './components/EmpireMuseumExhibit';
 import { getChapterGallery } from './data/historicalImagery';
 import { ThematicPathwayId } from './data/educationalData';
-import { SpanishAmericasWikiEntry } from './data/spanishAmericasWikiArchive';
+import {
+  ALL_WIKI_ARCHIVE,
+  SpanishAmericasWikiEntry,
+} from './data/spanishAmericasWikiArchive';
+import { useGlobeOverlay } from './hooks/useGlobeOverlay';
+import { useHistoricalOverlays } from './hooks/useHistoricalOverlays';
+import {
+  PerformanceTier,
+  usePerformanceProfile,
+} from './hooks/usePerformanceProfile';
+import { clampYear } from './utils/timelineScale';
+
+const GenealogyExplorerModal = lazy(() => import('./components/GenealogyExplorerModal'));
+const WikiPortalPopover = lazy(() => import('./components/WikiPortalPopover'));
+const EmpireMuseumExhibit = lazy(() =>
+  import('./components/EmpireMuseumExhibit').then((m) => ({ default: m.EmpireMuseumExhibit }))
+);
+const Moon3DViewer = lazy(() =>
+  import('./components/Moon3DViewer').then((m) => ({ default: m.Moon3DViewer }))
+);
+const MapsOverlayDrawer = lazy(() =>
+  import('./components/MapsOverlayDrawer').then((m) => ({ default: m.MapsOverlayDrawer }))
+);
+const ActiveMapOverlayLegend = lazy(() =>
+  import('./components/MapsOverlayDrawer').then((m) => ({ default: m.ActiveMapOverlayLegend }))
+);
+
+const TOUR_STEP_MS = 7500;
+/** Safari throws after 100 history updates in 30 seconds, so URL updates wait for a pause. */
+const URL_SYNC_DELAY_MS = 300;
+
+/** The article is null when the reader opens on its search page. */
+interface WikiReaderState {
+  open: boolean;
+  slug: string | null;
+  title?: string;
+}
+
+const chapterIndexById = (id: string) => TIMELINE_EVENTS.findIndex((e) => e.id === id);
+
+function closestChapterIndex(year: number): number {
+  let best = 0;
+  TIMELINE_EVENTS.forEach((e, i) => {
+    if (Math.abs(e.year - year) < Math.abs(TIMELINE_EVENTS[best].year - year)) best = i;
+  });
+  return best;
+}
+
+/** Stays true after the first true value, so a lazy panel keeps its state while closed. */
+function useHasBeenTrue(value: boolean): boolean {
+  const seen = useRef(value);
+  if (value) seen.current = true;
+  return seen.current;
+}
 
 export default function App() {
   const globeRef = useRef<AtlasGlobeHandle | null>(null);
@@ -38,23 +89,17 @@ export default function App() {
       ? new URLSearchParams(window.location.search)
       : null
   );
-  const defaultCaravelIdx = Math.max(
-    0,
-    TIMELINE_EVENTS.findIndex((e) => e.id === 'caravel-and-sails-1400')
-  );
+  const initialYearParam = (() => {
+    const year = Number(initialParams.current?.get('year') || NaN);
+    return Number.isFinite(year) ? clampYear(Math.round(year)) || 1 : null;
+  })();
   const initialChapterIdx = (() => {
-    const ch = initialParams.current?.get('chapter');
-    if (!ch) return defaultCaravelIdx;
-    const found = TIMELINE_EVENTS.findIndex((e) => e.id === ch);
-    return found !== -1 ? found : defaultCaravelIdx;
+    const linked = chapterIndexById(initialParams.current?.get('chapter') ?? '');
+    if (linked !== -1) return linked;
+    if (initialYearParam !== null) return closestChapterIndex(initialYearParam);
+    return Math.max(0, chapterIndexById('caravel-and-sails-1400'));
   })();
-  const initialYearVal = (() => {
-    const yr = initialParams.current?.get('year');
-    if (yr !== null && yr !== undefined && !Number.isNaN(Number(yr))) {
-      return Number(yr);
-    }
-    return TIMELINE_EVENTS[initialChapterIdx]?.year ?? 1400;
-  })();
+  const initialYearVal = initialYearParam ?? TIMELINE_EVENTS[initialChapterIdx].year;
 
   const [hasEntered, setHasEntered] = useState(
     Boolean(
@@ -81,7 +126,14 @@ export default function App() {
   const [activeEmpireExhibit, setActiveEmpireExhibit] =
     useState<ActiveEmpireExhibit | null>(null);
   const [showMoonViewer, setShowMoonViewer] = useState(false);
-  const [terrainEnabled, setTerrainEnabled] = useState(true);
+  const [isGenealogyOpen, setIsGenealogyOpen] = useState(false);
+  const [activeMigrationRouteId, setActiveMigrationRouteId] = useState<string | null>(null);
+  const [isMapsOpen, setIsMapsOpen] = useState(false);
+  const [showWikiPins, setShowWikiPins] = useState(true);
+  const [wikiReader, setWikiReader] = useState<WikiReaderState>({ open: false, slug: null });
+  const [performanceTier, setPerformanceTier] = useState<PerformanceTier>('auto');
+  const { recommendedDefaultTerrain } = usePerformanceProfile(performanceTier);
+  const [terrainEnabled, setTerrainEnabled] = useState(recommendedDefaultTerrain);
   const [activeShipCount, setActiveShipCount] = useState(0);
   const [isDrawerCollapsed, setIsDrawerCollapsed] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 768
@@ -91,14 +143,26 @@ export default function App() {
   const [cameraNavTick, setCameraNavTick] = useState(0);
 
   const activeEvent = TIMELINE_EVENTS[activeIndex];
+  const showTordesillasBorder =
+    activeEvent.id === 'tordesillas-1494' || pinTordesillasBorder;
+
+  const overlays = useHistoricalOverlays(selectedYear, activeEvent);
+  const globeOverlay = useGlobeOverlay(overlays.visibleIds, activeMigrationRouteId);
+
+  const hasOpenedGenealogy = useHasBeenTrue(isGenealogyOpen);
+  const hasOpenedMaps = useHasBeenTrue(isMapsOpen);
+  const hasOpenedWiki = useHasBeenTrue(wikiReader.open);
 
   // Keep shareable URL query synced with active chapter & year
   useEffect(() => {
     if (!hasEntered || typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('chapter', activeEvent.id);
-    url.searchParams.set('year', String(selectedYear));
-    window.history.replaceState({}, '', url.toString());
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      url.searchParams.set('chapter', activeEvent.id);
+      url.searchParams.set('year', String(selectedYear));
+      window.history.replaceState({}, '', url.toString());
+    }, URL_SYNC_DELAY_MS);
+    return () => window.clearTimeout(timer);
   }, [hasEntered, activeEvent.id, selectedYear]);
 
   const [cameraTelemetry, setCameraTelemetry] = useState<CameraTelemetry>({
@@ -109,21 +173,30 @@ export default function App() {
     lat: 18,
   });
 
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
+
+  /**
+   * Opens a chapter, moves the timeline to its year, and flies there. By default the camera
+   * keeps the reader's bearing and tilt; `useChapterView` applies the chapter's own.
+   */
+  const goToChapter = useCallback((idx: number, useChapterView = false) => {
+    if (!TIMELINE_EVENTS[idx]) return;
+    setActiveSubStageId(null);
+    setActiveIndex(idx);
+    setSelectedYear(TIMELINE_EVENTS[idx].year);
+    if (useChapterView) setRecenterTick((t) => t + 1);
+    else setCameraNavTick((t) => t + 1);
+  }, []);
+
   useEffect(() => {
     if (!isAutoTour) return;
-
-    const timer = window.setInterval(() => {
-      setActiveIndex((prev) => {
-        if (prev >= TIMELINE_EVENTS.length - 1) {
-          setIsAutoTour(false);
-          return prev;
-        }
-        return prev + 1;
-      });
-    }, 7500);
-
-    return () => window.clearInterval(timer);
-  }, [isAutoTour]);
+    const timer = window.setTimeout(() => {
+      if (activeIndex >= TIMELINE_EVENTS.length - 1) setIsAutoTour(false);
+      else goToChapter(activeIndex + 1, true);
+    }, TOUR_STEP_MS);
+    return () => window.clearTimeout(timer);
+  }, [isAutoTour, activeIndex, goToChapter]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -137,28 +210,17 @@ export default function App() {
     setCameraTelemetry(telemetry);
   }, []);
 
-  const handleSelectIndex = useCallback((idx: number) => {
-    setActiveSubStageId(null);
-    setActiveIndex((prev) => {
-      if (prev === idx) {
-        // Clicking the already-active node re-flies the camera to it!
-        setRecenterTick((t) => t + 1);
-      }
-      return idx;
-    });
-    setCameraNavTick((t) => t + 1);
-    const nextEv = TIMELINE_EVENTS[idx];
-    if (nextEv) {
-      setSelectedYear(nextEv.year);
-    }
-    if (nextEv?.id === 'apollo-11-moon-1969') {
-      setActiveEmpireExhibit(null);
-      setShowMoonViewer(true);
-    } else {
-      setShowMoonViewer(false);
-    }
-    setIsAutoTour(false);
-  }, []);
+  const handleSelectIndex = useCallback(
+    (idx: number) => {
+      // Selecting the active chapter again returns to its own view.
+      goToChapter(idx, idx === activeIndexRef.current);
+      const isApollo = TIMELINE_EVENTS[idx]?.id === 'apollo-11-moon-1969';
+      if (isApollo) setActiveEmpireExhibit(null);
+      setShowMoonViewer(isApollo);
+      setIsAutoTour(false);
+    },
+    [goToChapter]
+  );
 
   const handleToggleRouteCategory = useCallback((key: RouteCategoryKey) => {
     setRouteCategories((prev) => ({
@@ -203,6 +265,69 @@ export default function App() {
     setTerrainEnabled((v) => !v);
   }, []);
 
+  const handleToggleWikiPins = useCallback(() => {
+    setShowWikiPins((v) => !v);
+  }, []);
+
+  const handleChangePerformanceTier = useCallback(
+    (tier: PerformanceTier) => {
+      setPerformanceTier(tier);
+      setTerrainEnabled(tier === 'auto' ? recommendedDefaultTerrain : tier === 'high');
+    },
+    [recommendedDefaultTerrain]
+  );
+
+  const handleOpenWikiSlug = useCallback((slug: string, title?: string) => {
+    setWikiReader({ open: true, slug, title });
+  }, []);
+
+  const handleOpenWikiSearch = useCallback(() => {
+    setWikiReader({ open: true, slug: null });
+  }, []);
+
+  const handleCloseWiki = useCallback(() => {
+    setWikiReader((prev) => ({ ...prev, open: false }));
+  }, []);
+
+  const handleFlyToCamera = useCallback((camera: FlyToCameraTarget) => {
+    globeRef.current?.flyToCamera(camera);
+  }, []);
+
+  // The large panels share the screen, so opening one closes the others.
+  const handleOpenGenealogy = useCallback(() => {
+    setActiveEmpireExhibit(null);
+    setShowMoonViewer(false);
+    setIsMapsOpen(false);
+    setIsGenealogyOpen(true);
+  }, []);
+
+  const handleCloseGenealogy = useCallback(() => setIsGenealogyOpen(false), []);
+
+  const handleOpenMaps = useCallback(() => {
+    setActiveEmpireExhibit(null);
+    setShowMoonViewer(false);
+    setIsGenealogyOpen(false);
+    setIsMapsOpen(true);
+  }, []);
+
+  const handleCloseMaps = useCallback(() => setIsMapsOpen(false), []);
+
+  const handleOpenEmpireExhibit = useCallback((empire: ActiveEmpireExhibit | null) => {
+    setActiveEmpireExhibit(empire);
+    if (empire) setShowMoonViewer(false);
+  }, []);
+
+  const handleCloseEmpireExhibit = useCallback(() => setActiveEmpireExhibit(null), []);
+  const handleCloseMoonViewer = useCallback(() => setShowMoonViewer(false), []);
+
+  const handleSelectMigrationRoute = useCallback(
+    (routeId: string | null, flyTarget?: FlyToCameraTarget) => {
+      setActiveMigrationRouteId(routeId);
+      if (flyTarget) globeRef.current?.flyToCamera(flyTarget);
+    },
+    []
+  );
+
   const handleRecenter = useCallback(() => {
     setActiveSubStageId(null);
     setRecenterTick((t) => t + 1);
@@ -213,8 +338,9 @@ export default function App() {
   }, []);
 
   const handleToggleAutoTour = useCallback(() => {
-    setIsAutoTour((v) => !v);
-  }, []);
+    if (!isAutoTour) goToChapter(activeIndexRef.current, true);
+    setIsAutoTour(!isAutoTour);
+  }, [isAutoTour, goToChapter]);
 
   const handleZoomIn = useCallback(() => {
     globeRef.current?.zoomBy(1.2);
@@ -244,23 +370,22 @@ export default function App() {
     globeRef.current?.flyToRouteById(routeId);
   }, []);
 
-  const handleFlyToEmpire = useCallback((empire: ActiveEmpireExhibit) => {
-    const targetId =
-      empire === 'aztec'
-        ? 'cortes-tenochtitlan-1519'
-        : empire === 'inca'
-        ? 'pizarro-inca-1532'
-        : 'potosi-silver-1545';
-    if (empire === 'systems') {
-      setShowWindGyres(true);
-    }
-    const idx = TIMELINE_EVENTS.findIndex((e) => e.id === targetId);
-    if (idx !== -1) {
-      setActiveSubStageId(null);
-      setActiveIndex(idx);
-      setRecenterTick((t) => t + 1);
-    }
-  }, []);
+  const handleFlyToEmpire = useCallback(
+    (empire: ActiveEmpireExhibit) => {
+      if (empire === 'systems') setShowWindGyres(true);
+      goToChapter(
+        chapterIndexById(
+          empire === 'aztec'
+            ? 'cortes-tenochtitlan-1519'
+            : empire === 'inca'
+            ? 'pizarro-inca-1532'
+            : 'potosi-silver-1545'
+        ),
+        true
+      );
+    },
+    [goToChapter]
+  );
 
   const handleToggleMoonViewer = useCallback(() => {
     setShowMoonViewer((v) => {
@@ -271,29 +396,15 @@ export default function App() {
   }, []);
 
   const handleJumpToApolloChapter = useCallback(() => {
-    const idx = TIMELINE_EVENTS.findIndex(
-      (e) => e.id === 'apollo-11-moon-1969'
-    );
-    if (idx !== -1) {
-      setActiveSubStageId(null);
-      setActiveIndex(idx);
-      setRecenterTick((t) => t + 1);
-    }
-  }, []);
+    goToChapter(chapterIndexById('apollo-11-moon-1969'), true);
+  }, [goToChapter]);
 
   const handleSelectYear = useCallback((year: number) => {
     // Update selectedYear AND highlight the closest chapter on the globe & story drawer
     // WITHOUT yanking the user's chosen globe camera position or orientation!
     setSelectedYear(year);
-    let bestIdx = 0;
-    let bestDiff = Infinity;
-    for (let i = 0; i < TIMELINE_EVENTS.length; i++) {
-      const diff = Math.abs(TIMELINE_EVENTS[i].year - year);
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        bestIdx = i;
-      }
-    }
+    const bestIdx = closestChapterIndex(year);
+    const bestDiff = Math.abs(TIMELINE_EVENTS[bestIdx].year - year);
     const snapSpan =
       year < -10000 ? 25000 : year < -500 ? 450 : year < 1450 ? 120 : 12;
     if (bestDiff <= snapSpan) {
@@ -330,13 +441,11 @@ export default function App() {
         routeCategories={routeCategories}
         powerFilters={powerFilters}
         showSeaLanes={showSeaLanes}
-        showTordesillasBorder={
-          activeEvent.id === 'tordesillas-1494' || pinTordesillasBorder
-        }
+        showTordesillasBorder={showTordesillasBorder}
         showWindGyres={showWindGyres}
         showGeoPhotoPins={showGeoPhotoPins}
         activeEmpireExhibit={activeEmpireExhibit}
-        onOpenEmpireExhibit={setActiveEmpireExhibit}
+        onOpenEmpireExhibit={handleOpenEmpireExhibit}
         activeSubStageId={activeSubStageId}
         onSelectSubStage={setActiveSubStageId}
         isDrawerCollapsed={isDrawerCollapsed || isAutoTour}
@@ -345,6 +454,11 @@ export default function App() {
         cameraNavTick={cameraNavTick}
         onCameraMove={handleCameraMove}
         onActiveShipCountChange={setActiveShipCount}
+        customOverlayGeoJSON={globeOverlay.geojson}
+        showWikiPins={showWikiPins}
+        extraWikiEntries={ALL_WIKI_ARCHIVE}
+        onOpenWikiSlug={handleOpenWikiSlug}
+        performanceTier={performanceTier}
       />
 
       {/* Documentary Mode 2.39:1 Letterbox Bars */}
@@ -414,21 +528,27 @@ export default function App() {
             onTogglePower={handleTogglePower}
             showSeaLanes={showSeaLanes}
             onToggleSeaLanes={handleToggleSeaLanes}
-            showTordesillasBorder={
-              activeEvent.id === 'tordesillas-1494' || pinTordesillasBorder
-            }
+            showTordesillasBorder={showTordesillasBorder}
             onToggleTordesillasBorder={handleToggleTordesillasBorder}
             showWindGyres={showWindGyres}
             onToggleWindGyres={handleToggleWindGyres}
             showGeoPhotoPins={showGeoPhotoPins}
             onToggleGeoPhotoPins={handleToggleGeoPhotoPins}
             activeEmpireExhibit={activeEmpireExhibit}
-            onOpenEmpireExhibit={(emp) => {
-              setActiveEmpireExhibit(emp);
-              if (emp) setShowMoonViewer(false);
-            }}
+            onOpenEmpireExhibit={handleOpenEmpireExhibit}
             showMoonViewer={showMoonViewer}
             onToggleMoonViewer={handleToggleMoonViewer}
+            isGenealogyActive={isGenealogyOpen || activeMigrationRouteId !== null}
+            onOpenGenealogy={handleOpenGenealogy}
+            isMapsOpen={isMapsOpen}
+            activeOverlayCount={overlays.visibleIds.length}
+            onOpenMaps={handleOpenMaps}
+            isWikiOpen={wikiReader.open}
+            onOpenWikiReader={handleOpenWikiSearch}
+            showWikiPins={showWikiPins}
+            onToggleWikiPins={handleToggleWikiPins}
+            performanceTier={performanceTier}
+            onChangePerformanceTier={handleChangePerformanceTier}
             terrainEnabled={terrainEnabled}
             onToggleTerrain={handleToggleTerrain}
             onRecenter={handleRecenter}
@@ -446,6 +566,7 @@ export default function App() {
             onToggleCollapse={handleToggleCollapse}
             onRecenter={handleRecenter}
             onFocusRoute={handleFocusRoute}
+            onOpenWikiSlug={handleOpenWikiSlug}
           />
 
           <MiniGlobeInset
@@ -457,22 +578,108 @@ export default function App() {
             onRecenter={handleRecenter}
           />
 
+          {/* What is drawn on the globe: under the top bar on phones, under the camera controls on larger screens */}
+          <div className="pointer-events-none fixed top-[3.75rem] left-1/2 z-20 flex w-max max-w-[calc(100vw-1.25rem)] -translate-x-1/2 flex-col items-center gap-1.5 md:top-[9.5rem] md:right-4 md:left-auto md:w-[19rem] md:translate-x-0 md:items-stretch">
+            {activeMigrationRouteId && (
+              <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-[#F4C430]/45 bg-[#090F1C]/90 px-3 py-1.5 text-[11px] font-semibold text-[#E8DFCA] shadow-xl backdrop-blur-md">
+                <span className="min-w-0 flex-1 truncate md:basis-full" title={globeOverlay.migrationName ?? undefined}>
+                  🧬 {globeOverlay.migrationName ?? 'Viewing Migration/Hominin Overlay'}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleOpenGenealogy}
+                  className="min-h-8 shrink-0 cursor-pointer rounded-lg border border-[#F4C430]/45 bg-[#F4C430]/15 px-2 text-[#F4C430] transition hover:bg-[#F4C430]/30"
+                >
+                  Open Genealogy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMigrationRouteId(null)}
+                  className="min-h-8 shrink-0 cursor-pointer rounded-lg border border-white/15 bg-white/5 px-2 transition hover:bg-white/20 hover:text-white"
+                >
+                  ✕ Clear
+                </button>
+              </div>
+            )}
+            {overlays.visibleIds.length > 0 && (
+              <LazyPanel>
+                <ActiveMapOverlayLegend
+                  overlays={overlays}
+                  onOpenDrawer={handleOpenMaps}
+                  positionClassName=""
+                />
+              </LazyPanel>
+            )}
+          </div>
+
           {activeEmpireExhibit && (
-            <EmpireMuseumExhibit
-              empire={activeEmpireExhibit}
-              onChangeEmpire={setActiveEmpireExhibit}
-              onClose={() => setActiveEmpireExhibit(null)}
-              onFlyToEmpire={handleFlyToEmpire}
-              showWindGyres={showWindGyres}
-              onToggleWindGyres={handleToggleWindGyres}
-            />
+            <LazyPanel>
+              <EmpireMuseumExhibit
+                empire={activeEmpireExhibit}
+                onChangeEmpire={setActiveEmpireExhibit}
+                onClose={handleCloseEmpireExhibit}
+                onFlyToEmpire={handleFlyToEmpire}
+                showWindGyres={showWindGyres}
+                onToggleWindGyres={handleToggleWindGyres}
+              />
+            </LazyPanel>
           )}
 
           {showMoonViewer && (
-            <Moon3DViewer
-              onClose={() => setShowMoonViewer(false)}
-              onJumpToApolloChapter={handleJumpToApolloChapter}
-            />
+            <LazyPanel>
+              <Moon3DViewer
+                onClose={handleCloseMoonViewer}
+                onJumpToApolloChapter={handleJumpToApolloChapter}
+              />
+            </LazyPanel>
+          )}
+
+          {hasOpenedMaps && (
+            <LazyPanel>
+              <MapsOverlayDrawer
+                isOpen={isMapsOpen}
+                onClose={handleCloseMaps}
+                mapVisualStyle={mapVisualStyle}
+                onChangeMapStyle={setMapVisualStyle}
+                overlays={overlays}
+                activeYear={selectedYear}
+                onFlyToCamera={handleFlyToCamera}
+                onOpenWiki={handleOpenWikiSlug}
+                showTordesillasBorder={showTordesillasBorder}
+                onToggleTordesillasBorder={handleToggleTordesillasBorder}
+                showWindGyres={showWindGyres}
+                onToggleWindGyres={handleToggleWindGyres}
+                terrainEnabled={terrainEnabled}
+                onToggleTerrain={handleToggleTerrain}
+                showGeoPhotoPins={showGeoPhotoPins}
+                onToggleGeoPhotoPins={handleToggleGeoPhotoPins}
+                showWikiDots={showWikiPins}
+                onToggleWikiDots={handleToggleWikiPins}
+              />
+            </LazyPanel>
+          )}
+
+          {hasOpenedGenealogy && (
+            <LazyPanel>
+              <GenealogyExplorerModal
+                isOpen={isGenealogyOpen}
+                onClose={handleCloseGenealogy}
+                activeMigrationRouteId={activeMigrationRouteId}
+                onSelectMigrationRouteOnGlobe={handleSelectMigrationRoute}
+                onOpenWikiSlug={handleOpenWikiSlug}
+              />
+            </LazyPanel>
+          )}
+
+          {hasOpenedWiki && (
+            <LazyPanel>
+              <WikiPortalPopover
+                slug={wikiReader.slug}
+                title={wikiReader.title}
+                isOpen={wikiReader.open}
+                onClose={handleCloseWiki}
+              />
+            </LazyPanel>
           )}
 
           <TimelineScrubber
@@ -482,6 +689,7 @@ export default function App() {
             onSelectYear={handleSelectYear}
             onSelectIndex={handleSelectIndex}
             onSelectWikiEntry={handleSelectWikiEntry}
+            onOpenWikiSlug={handleOpenWikiSlug}
             activePathway={activePathway}
             onChangePathway={setActivePathway}
             activeSubStageId={activeSubStageId}
@@ -497,17 +705,17 @@ export default function App() {
       {!hasEntered && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#070D19]/55 px-6 text-center backdrop-blur-[2px]">
           <p className="font-mono text-xs font-semibold uppercase tracking-[0.35em] text-[#F4C430]">
-            300,000 BCE — 1969 CE · Interactive 3D Documentary Atlas
+            300,000 BCE – 2026 CE · Complete Interactive 3D Atlas of Human History
           </p>
           <h1 className="mt-3 font-serif text-5xl font-bold tracking-wider text-white drop-shadow-lg sm:text-7xl">
             ATLAS OF ERAS
           </h1>
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#FAF3E0]/90 drop-shadow sm:text-base">
-            Follow four centuries of live treasure fleets, documented explorer
-            voyages, and rival empires across a 3D satellite globe—spanning
-            Spanish silver armadas, German Welser &amp; Humboldt expeditions,
-            British privateers &amp; colonies, French Louisiana, territorial
-            purchases, and the Trail of Tears.
+            {TIMELINE_EVENTS.length} chapters on a 3D satellite globe, from
+            Neanderthals and the first ocean crossings to Rome, the Iberian empires,
+            both World Wars, the Space Race, the internet, and AI. Follow ships and
+            migrations as they move, read primary sources, and open{' '}
+            {ALL_WIKI_ARCHIVE.length} Wikipedia articles where they happened.
           </p>
           <button
             type="button"

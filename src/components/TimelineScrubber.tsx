@@ -14,10 +14,18 @@ import {
   ThematicPathwayId,
 } from '../data/educationalData';
 import {
-  SPANISH_AMERICAS_WIKI_ARCHIVE,
+  ALL_WIKI_ARCHIVE,
   SpanishAmericasWikiEntry,
   WIKI_CATEGORY_META,
 } from '../data/spanishAmericasWikiArchive';
+import {
+  formatYearShort,
+  nearbyYearSpan,
+  normToYear,
+  stepYear,
+  yearToNorm,
+} from '../utils/timelineScale';
+import { OpenWikiSlug, wikiArticleUrl } from '../utils/wikiAutoLinker';
 
 interface TimelineScrubberProps {
   events: HistoricalEvent[];
@@ -26,6 +34,8 @@ interface TimelineScrubberProps {
   onSelectYear: (year: number) => void;
   onSelectIndex: (index: number) => void;
   onSelectWikiEntry?: (entry: SpanishAmericasWikiEntry) => void;
+  /** Opens the in-app Wikipedia reader */
+  onOpenWikiSlug: OpenWikiSlug;
   activePathway: ThematicPathwayId;
   onChangePathway: (pathway: ThematicPathwayId) => void;
   activeSubStageId?: string | null;
@@ -35,55 +45,27 @@ interface TimelineScrubberProps {
   onFlyToMilestone?: (milestone: TimelineMilestoneNote) => void;
 }
 
-function yearToNorm(year: number): number {
-  if (year <= -10000) {
-    // 300,000 BCE -> 10,000 BCE mapped smoothly across 0..0.14
-    const t = (year - -300000) / (-10000 - -300000);
-    return Math.max(0, Math.min(0.14, t * 0.14));
-  }
-  if (year <= 1491) {
-    // 10,000 BCE -> 1491 CE mapped across 0.14..0.34
-    const t = (year - -10000) / (1491 - -10000);
-    return 0.14 + Math.max(0, Math.min(0.2, t * 0.2));
-  }
-  if (year <= 1821) {
-    // 1492 -> 1821 (Spanish Americas up to Mexican Independence): 0.34..0.92
-    return 0.34 + ((year - 1492) / (1821 - 1492)) * 0.58;
-  }
-  // 1822 -> 1969: 0.92..1.00
-  return 0.92 + Math.min(0.08, ((year - 1822) / (1969 - 1822)) * 0.08);
-}
-
-function normToYear(t: number): number {
-  const clamped = Math.max(0, Math.min(1, t));
-  if (clamped <= 0.14) {
-    return Math.round(-300000 + (clamped / 0.14) * (-10000 - -300000));
-  }
-  if (clamped <= 0.34) {
-    return Math.round(-10000 + ((clamped - 0.14) / 0.2) * (1491 - -10000));
-  }
-  if (clamped <= 0.92) {
-    return Math.round(1492 + ((clamped - 0.34) / 0.58) * (1821 - 1492));
-  }
-  return Math.round(1822 + ((clamped - 0.92) / 0.08) * (1969 - 1822));
-}
-
-function yearStepFor(year: number): number {
-  if (year < -10000) return 5000;
-  if (year < -500) return 100;
-  if (year < 1400) return 25;
-  return 1;
-}
-
-function formatYearShort(year: number): string {
-  if (year <= -10000) return `${Math.round(Math.abs(year) / 1000)}k BC`;
-  if (year < 0) return `${Math.abs(year)} BC`;
-  return `${year}`;
-}
+/** Labels under the timeline. Phones show only the ones marked `mobile`. */
+const SCALE_TICKS: { year: number; label: string; mobile: boolean }[] = [
+  { year: -300000, label: '300k BC', mobile: true },
+  { year: -65000, label: '65k BC', mobile: false },
+  { year: -3500, label: '3500 BC', mobile: false },
+  { year: 1, label: '1 CE', mobile: true },
+  { year: 800, label: '800', mobile: false },
+  { year: 1492, label: '1492', mobile: true },
+  { year: 1610, label: '1610', mobile: false },
+  { year: 1750, label: '1750', mobile: true },
+  { year: 1821, label: '1821', mobile: false },
+  { year: 1914, label: '1914', mobile: true },
+  { year: 1945, label: '1945', mobile: false },
+  { year: 1969, label: '1969', mobile: true },
+  { year: 1991, label: '1991', mobile: false },
+  { year: 2026, label: '2026', mobile: true },
+];
 
 const SEVERITY_BADGE: Record<EventSeverity, { label: string; color: string }> = {
   exploration: { label: 'Voyage & Science', color: '#D4AF37' },
-  trade: { label: 'Riches & Purchases', color: '#72EFDD' },
+  trade: { label: 'Trade & Economy', color: '#72EFDD' },
   conquest: { label: 'Conquest', color: '#C1121F' },
   atrocity: { label: 'Forced Removal / Atrocity', color: '#FF2A3B' },
   uprising: { label: 'Uprising', color: '#FF4D4D' },
@@ -108,6 +90,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
     onSelectYear,
     onSelectIndex,
     onSelectWikiEntry,
+    onOpenWikiSlug,
     activePathway,
     onChangePathway,
     activeSubStageId = null,
@@ -118,6 +101,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
   }) => {
     const heatmapBarRef = useRef<HTMLDivElement | null>(null);
     const notesMenuRef = useRef<HTMLDivElement | null>(null);
+    const dockRef = useRef<HTMLDivElement | null>(null);
 
     const [activeMilestone, setActiveMilestone] =
       useState<TimelineMilestoneNote | null>(null);
@@ -175,7 +159,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
       return null;
     }, [pathwayIndices, activeIndex]);
 
-    // Build 110-column Activity Heatmap bins combining major chapters + Spanish Americas Wikipedia entries
+    // Build 110-column Activity Heatmap bins combining major chapters + Wikipedia archive entries
     const heatmapBins = useMemo(() => {
       const BIN_COUNT = 110;
       const bins = Array.from({ length: BIN_COUNT }, (_, i) => ({
@@ -207,7 +191,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
         }
       });
 
-      SPANISH_AMERICAS_WIKI_ARCHIVE.forEach((entry) => {
+      ALL_WIKI_ARCHIVE.forEach((entry) => {
         const binIdx = Math.min(
           BIN_COUNT - 1,
           Math.floor(yearToNorm(entry.year) * BIN_COUNT)
@@ -228,7 +212,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
 
     const nearbyWikiEntries = useMemo(() => {
       const q = wikiSearch.trim().toLowerCase();
-      return SPANISH_AMERICAS_WIKI_ARCHIVE.filter((entry) => {
+      return ALL_WIKI_ARCHIVE.filter((entry) => {
         if (q) {
           return (
             entry.title.toLowerCase().includes(q) ||
@@ -238,15 +222,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
           );
         }
         if (wikiListFilter === 'era') {
-          const span =
-            selectedYear < -10000
-              ? 35000
-              : selectedYear < -500
-              ? 800
-              : selectedYear < 1450
-              ? 250
-              : 8;
-          return Math.abs(entry.year - selectedYear) <= span;
+          return Math.abs(entry.year - selectedYear) <= nearbyYearSpan(selectedYear);
         }
         return true;
       });
@@ -265,50 +241,18 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
       [selectedYear]
     );
 
-    // Group events into contiguous Reign Segments aligned with the scrubber nodes
-    const reignSegments = useMemo(() => {
-      const segs: {
-        reign: SpanishReignSpan;
-        startIndex: number;
-        count: number;
-      }[] = [];
-
-      events.forEach((ev, idx) => {
-        const r = getReignForYear(ev.year);
-        const prev = segs[segs.length - 1];
-        if (prev && prev.reign.id === r.id) {
-          prev.count += 1;
-        } else {
-          segs.push({ reign: r, startIndex: idx, count: 1 });
-        }
-      });
-
-      // Ensure Philip IV (1621–1665) from Research/Spain/Timeline.canvas is also visible in the reign ribbon
-      // even between 1610 Santa Fe and 1680 Pueblo Revolt!
-      const philipIIIIdx = segs.findIndex(
-        (s) => s.reign.id === 'reign-philip-iii'
-      );
-      const philipIV = SPANISH_REIGN_SPANS.find(
-        (r) => r.id === 'reign-philip-iv'
-      );
-      if (
-        philipIIIIdx !== -1 &&
-        philipIV &&
-        !segs.some((s) => s.reign.id === 'reign-philip-iv')
-      ) {
-        segs.splice(philipIIIIdx + 1, 0, {
-          reign: philipIV,
-          startIndex: segs[philipIIIIdx].startIndex + segs[philipIIIIdx].count - 1,
-          count: 1,
-        });
-      }
-
-      return segs;
-    }, [events]);
-
     // Keyboard stepping with ArrowLeft / ArrowRight (follows active Thematic Pathway)
     useEffect(() => {
       const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        // Leave arrow keys to text fields and to any dialog on top of the timeline.
+        if (
+          e.target instanceof HTMLElement &&
+          e.target.closest('input, textarea, select, [contenteditable="true"]')
+        ) {
+          return;
+        }
+        if (document.querySelector('[role="dialog"]')) return;
         if (e.key === 'ArrowRight' && nextStepIndex !== null) {
           e.preventDefault();
           onSelectIndex(nextStepIndex);
@@ -320,6 +264,18 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
       window.addEventListener('keydown', handleKeyDown);
       return () => window.removeEventListener('keydown', handleKeyDown);
     }, [prevStepIndex, nextStepIndex, onSelectIndex]);
+
+    // Tells the other panels how much room the timeline takes, so they never sit under it.
+    useEffect(() => {
+      const dock = dockRef.current;
+      if (!dock) return;
+      const root = document.documentElement;
+      const observer = new ResizeObserver(() =>
+        root.style.setProperty('--timeline-height', `${dock.offsetHeight}px`)
+      );
+      observer.observe(dock);
+      return () => observer.disconnect();
+    }, []);
 
     // Close milestone/wiki panels on outside click
     useEffect(() => {
@@ -457,7 +413,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                 className="font-serif text-xs font-bold"
                 style={{ color: hoveredReign.color }}
               >
-                👑 {hoveredReign.monarch}
+                {hoveredReign.icon ?? '👑'} {hoveredReign.monarch}
               </span>
               <span className="font-mono text-[10px] text-white/70">
                 {hoveredReign.yearsLabel} · {hoveredReign.dynasty}
@@ -469,36 +425,37 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
           </div>
         )}
 
-        {/* Spanish Americas Geo-Plotted Wikipedia Index (1492–1821) right beside the Timeline */}
+        {/* Geo-plotted Wikipedia archive, right above the timeline */}
         {isWikiListOpen && (
           <div className="mb-2 rounded-2xl border border-[#F4C430]/40 bg-[#080E1A]/96 p-3 text-left shadow-2xl backdrop-blur-xl">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#F4C430]">
-                  📚 Global &amp; Spanish Americas Wikipedia Archive (300k BC–1821)
+                  📚 Wikipedia Archive · 300k BC – 2026
                 </span>
-                <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white/80">
-                  {nearbyWikiEntries.length} / {SPANISH_AMERICAS_WIKI_ARCHIVE.length}
+                <span className="shrink-0 whitespace-nowrap rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white/80">
+                  {nearbyWikiEntries.length} / {ALL_WIKI_ARCHIVE.length}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex w-full items-center gap-1.5 sm:w-auto">
                 <input
                   type="text"
                   value={wikiSearch}
                   onChange={(e) => setWikiSearch(e.target.value)}
                   placeholder="Filter year, city, battle..."
-                  className="w-40 rounded-lg border border-white/15 bg-black/45 px-2 py-1 font-mono text-[10px] text-white placeholder-white/40 focus:border-[#F4C430]/60 focus:outline-none sm:w-48"
+                  aria-label="Filter the Wikipedia archive"
+                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/45 px-2 py-1 font-mono text-[10px] text-white placeholder-white/40 focus:border-[#F4C430]/60 focus:outline-none sm:w-48 sm:flex-none"
                 />
                 <button
                   type="button"
                   onClick={() => setWikiListFilter('era')}
-                  className={`cursor-pointer rounded-lg border px-2 py-1 font-mono text-[9.5px] font-bold transition ${
+                  className={`shrink-0 cursor-pointer whitespace-nowrap rounded-lg border px-2 py-1 font-mono text-[9.5px] font-bold transition ${
                     wikiListFilter === 'era' && !wikiSearch
                       ? 'border-[#F4C430]/60 bg-[#F4C430]/20 text-[#F4C430]'
                       : 'border-white/15 bg-white/5 text-white/65 hover:text-white'
                   }`}
                 >
-                  ±8 yr ({formatYearShort(selectedYear)})
+                  ±{nearbyYearSpan(selectedYear).toLocaleString()} yr ({formatYearShort(selectedYear)})
                 </button>
                 <button
                   type="button"
@@ -506,13 +463,13 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                     setWikiSearch('');
                     setWikiListFilter('all');
                   }}
-                  className={`cursor-pointer rounded-lg border px-2 py-1 font-mono text-[9.5px] font-bold transition ${
+                  className={`shrink-0 cursor-pointer whitespace-nowrap rounded-lg border px-2 py-1 font-mono text-[9.5px] font-bold transition ${
                     wikiListFilter === 'all' && !wikiSearch
                       ? 'border-[#5CE1E6]/60 bg-[#5CE1E6]/20 text-[#5CE1E6]'
                       : 'border-white/15 bg-white/5 text-white/65 hover:text-white'
                   }`}
                 >
-                  All ({SPANISH_AMERICAS_WIKI_ARCHIVE.length})
+                  All ({ALL_WIKI_ARCHIVE.length})
                 </button>
                 <button
                   type="button"
@@ -528,16 +485,23 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
             <div className="mt-2 grid max-h-52 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
               {nearbyWikiEntries.length === 0 ? (
                 <p className="col-span-full py-4 text-center text-xs text-white/55">
-                  No Spanish Americas (1492–1821) entries within ±8 years of{' '}
-                  {formatYearShort(selectedYear)}. Click{' '}
+                  {wikiSearch.trim()
+                    ? `No entries match “${wikiSearch.trim()}”.`
+                    : `No entries within ±${nearbyYearSpan(
+                        selectedYear
+                      ).toLocaleString()} years of ${formatYearShort(selectedYear)}.`}{' '}
+                  Show{' '}
                   <button
                     type="button"
-                    onClick={() => setWikiListFilter('all')}
+                    onClick={() => {
+                      setWikiSearch('');
+                      setWikiListFilter('all');
+                    }}
                     className="cursor-pointer text-[#F4C430] underline"
                   >
-                    All ({SPANISH_AMERICAS_WIKI_ARCHIVE.length})
+                    all {ALL_WIKI_ARCHIVE.length}
                   </button>{' '}
-                  or scrub between 1492 and 1821.
+                  or move the timeline.
                 </p>
               ) : (
                 nearbyWikiEntries.map((entry) => {
@@ -545,7 +509,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                   return (
                     <div
                       key={entry.id}
-                      className="flex flex-col justify-between rounded-xl border border-white/10 bg-white/[0.03] p-2 transition hover:border-[#F4C430]/50 hover:bg-white/[0.06]"
+                      className="flex flex-col justify-between rounded-xl border border-white/10 bg-white/[0.03] p-2 transition [contain-intrinsic-size:auto_7rem] [content-visibility:auto] hover:border-[#F4C430]/50 hover:bg-white/[0.06]"
                     >
                       <button
                         type="button"
@@ -557,10 +521,10 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                       >
                         <div className="flex items-center justify-between gap-1.5">
                           <span
-                            className="font-mono text-[9.5px] font-bold"
+                            className="shrink-0 font-mono text-[9.5px] font-bold"
                             style={{ color: meta.color }}
                           >
-                            {entry.year} · {meta.label}
+                            {formatYearShort(entry.year)} · {meta.label}
                           </span>
                           <span className="truncate font-mono text-[9px] text-white/50">
                             {entry.region}
@@ -573,22 +537,30 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                           {entry.blurb}
                         </p>
                       </button>
-                      <div className="mt-1.5 flex items-center justify-between border-t border-white/10 pt-1">
+                      <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-white/10 pt-1">
                         <button
                           type="button"
                           onClick={() => {
                             onSelectYear(entry.year);
                             onSelectWikiEntry?.(entry);
                           }}
-                          className="cursor-pointer font-mono text-[9px] font-bold uppercase text-[#5CE1E6] hover:underline"
+                          className="cursor-pointer py-1 font-mono text-[9px] font-bold uppercase text-[#5CE1E6] hover:underline"
                         >
                           Plot &amp; Fly ⌖
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenWikiSlug(entry.wikiSlug, entry.title)}
+                          aria-label={`Read ${entry.title}`}
+                          className="cursor-pointer rounded-md border border-[#F4C430]/40 bg-[#F4C430]/15 px-2.5 py-1 font-mono text-[9px] font-bold uppercase text-[#F4C430] transition hover:bg-[#F4C430]/30"
+                        >
+                          Read
+                        </button>
                         <a
-                          href={`https://en.wikipedia.org/wiki/${entry.wikiSlug}`}
+                          href={wikiArticleUrl(entry.wikiSlug)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="font-mono text-[9px] font-bold text-[#F4C430] hover:underline"
+                          className="py-1 font-mono text-[9px] font-bold text-[#F4C430] hover:underline"
                         >
                           Wikipedia ↗
                         </a>
@@ -601,9 +573,10 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
           </div>
         )}
 
-        {/* Campaign Sub-Timeline Bar (Cortés 1519–1521 & Pizarro 1526–1536) OR Comparative Timeline Notes */}
+        <div ref={dockRef}>
+        {/* Campaign sub-timeline bar, or comparative timeline notes */}
         {!activeMilestone && CAMPAIGN_SUB_TIMELINES[activeEvent.id] ? (
-          <div className="mb-1.5 flex items-center gap-1.5 overflow-x-auto rounded-xl border border-[#F4C430]/35 bg-[#080E1A]/95 px-2.5 py-1.5 shadow-xl backdrop-blur-xl">
+          <div className="mb-1.5 flex items-center gap-1.5 overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden rounded-xl border border-[#F4C430]/35 bg-[#080E1A]/95 px-2.5 py-1.5 shadow-xl backdrop-blur-xl">
             <span
               className="shrink-0 rounded-md px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-[#080E1A]"
               style={{
@@ -650,8 +623,8 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
           </div>
         ) : (
           !activeMilestone && (
-            <div className="mb-1.5 hidden items-center justify-end gap-1.5 pr-1 xl:flex">
-              <span className="rounded bg-[#080E1A]/90 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-widest text-white/65 backdrop-blur-md">
+            <div className="mb-1.5 hidden items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] xl:flex [&::-webkit-scrollbar]:hidden">
+              <span className="shrink-0 rounded bg-[#080E1A]/90 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-widest text-white/65 backdrop-blur-md">
                 Timeline Notes:
               </span>
               {TIMELINE_CANVAS_MILESTONES.map((ms) => (
@@ -660,7 +633,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                   type="button"
                   onClick={() => setActiveMilestone(ms)}
                   title={`${ms.title} — Click for details & Fly Camera`}
-                  className="rounded-full border bg-[#080E1A]/95 px-2.5 py-0.5 text-[9.5px] font-semibold tracking-wide shadow-lg backdrop-blur-md transition hover:scale-105 hover:brightness-125"
+                  className="shrink-0 rounded-full border bg-[#080E1A]/95 px-2.5 py-0.5 text-[9.5px] font-semibold tracking-wide shadow-lg backdrop-blur-md transition hover:brightness-125"
                   style={{
                     borderColor: `${ms.color}66`,
                     color: ms.color,
@@ -686,13 +659,9 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  onClick={() =>
-                    onSelectYear(
-                      Math.max(-300000, selectedYear - yearStepFor(selectedYear))
-                    )
-                  }
-                  className="cursor-pointer rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white/80 hover:bg-white/15 hover:text-white"
-                  title="Step back"
+                  onClick={() => onSelectYear(stepYear(selectedYear, -1))}
+                  className="h-8 w-8 cursor-pointer rounded border border-white/15 bg-white/5 font-mono text-[10px] font-bold text-white/80 hover:bg-white/15 hover:text-white md:h-auto md:w-auto md:px-1.5 md:py-0.5"
+                  title="Step back" aria-label="Step back in time"
                 >
                   −
                 </button>
@@ -704,13 +673,9 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    onSelectYear(
-                      Math.min(1969, selectedYear + yearStepFor(selectedYear))
-                    )
-                  }
-                  className="cursor-pointer rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white/80 hover:bg-white/15 hover:text-white"
-                  title="Step forward"
+                  onClick={() => onSelectYear(stepYear(selectedYear, 1))}
+                  className="h-8 w-8 cursor-pointer rounded border border-white/15 bg-white/5 font-mono text-[10px] font-bold text-white/80 hover:bg-white/15 hover:text-white md:h-auto md:w-auto md:px-1.5 md:py-0.5"
+                  title="Step forward" aria-label="Step forward in time"
                 >
                   +
                 </button>
@@ -749,7 +714,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                     color: activeReign.color,
                   }}
                 >
-                  <span>👑</span>
+                  <span>{activeReign.icon ?? '👑'}</span>
                   <span>{activeReign.shortLabel}</span>
                 </button>
               )}
@@ -775,11 +740,11 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                     ? 'border-[#F4C430] bg-[#F4C430]/20 text-[#F4C430]'
                     : 'border-white/15 bg-white/5 text-[#E8DFCA] hover:bg-white/15'
                 }`}
-                title="Browse all geo-plotted Wikipedia entries (300k BC–1821)"
+                title="Browse all geo-plotted Wikipedia entries (300k BC – 2026)"
               >
                 <span>📚</span>
                 <span className="ml-1 hidden sm:inline">
-                  Wiki ({SPANISH_AMERICAS_WIKI_ARCHIVE.length})
+                  Wiki ({ALL_WIKI_ARCHIVE.length})
                 </span>
               </button>
 
@@ -843,7 +808,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
           </div>
 
           {/* Curated Museum Thematic Pathways Strip */}
-          <div className="mb-1 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="mb-1 flex items-center gap-1.5 overflow-x-auto pb-0.5 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
             <span className="shrink-0 font-mono text-[8.5px] font-bold uppercase tracking-[0.16em] text-white/45">
               Pathway:
             </span>
@@ -893,7 +858,19 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
           </div>
 
           {/* 3D Z-Axis Rounded Chronometer Heatmap Barrel with Frosted Old-Clock Glass */}
-          <div className="pt-1 pb-0.5" style={{ perspective: '900px' }}>
+          <div className="relative pt-1 pb-0.5" style={{ perspective: '900px' }}>
+            {/* Hover Year & Density Tooltip */}
+            {hoverHeatInfo && (
+              <div
+                className="pointer-events-none absolute -top-5 z-40 -translate-x-1/2 whitespace-nowrap rounded-md border border-[#F4C430]/45 bg-[#080E1A]/95 px-2 py-0.5 font-mono text-[10px] font-bold text-white shadow-lg"
+                style={{
+                  left: `${Math.max(8, Math.min(92, hoverHeatInfo.pct))}%`,
+                }}
+              >
+                {formatYearShort(hoverHeatInfo.year)} · {hoverHeatInfo.count}{' '}
+                {hoverHeatInfo.count === 1 ? 'event' : 'events'}
+              </div>
+            )}
             <div
               ref={heatmapBarRef}
               onPointerDown={(e) => {
@@ -925,12 +902,9 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
               onPointerCancel={() => setIsScrubbing(false)}
               onPointerLeave={() => setHoverHeatInfo(null)}
               onWheel={(e) => {
-                e.preventDefault();
-                const step = yearStepFor(selectedYear);
-                const delta = e.deltaY > 0 ? step : -step;
-                onSelectYear(
-                  Math.max(-300000, Math.min(1969, selectedYear + delta))
-                );
+                if (e.deltaY !== 0) {
+                  onSelectYear(stepYear(selectedYear, e.deltaY > 0 ? 1 : -1));
+                }
               }}
               style={{
                 boxShadow:
@@ -939,19 +913,6 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
               className="relative flex h-12 w-full touch-none cursor-ew-resize items-end gap-[2px] overflow-hidden rounded-full border border-[#D4AF37]/45 bg-[#060A14] px-3 pt-2 pb-1.5 select-none sm:h-14 sm:px-4 sm:pt-2.5 sm:pb-2"
               title="Drag, click, or scroll wheel to spin the 3D chronometer timeline year-by-year"
             >
-              {/* Hover Year & Density Tooltip */}
-              {hoverHeatInfo && (
-                <div
-                  className="pointer-events-none absolute -top-7 z-30 -translate-x-1/2 whitespace-nowrap rounded-md border border-[#F4C430]/45 bg-[#080E1A]/95 px-2 py-0.5 font-mono text-[10px] font-bold text-white shadow-lg"
-                  style={{
-                    left: `${Math.max(8, Math.min(92, hoverHeatInfo.pct))}%`,
-                  }}
-                >
-                  {formatYearShort(hoverHeatInfo.year)} · {hoverHeatInfo.count}{' '}
-                  {hoverHeatInfo.count === 1 ? 'event' : 'events'}
-                </div>
-              )}
-
               {/* Activity Heatmap Columns Curved Along the 3D Z-Axis Cylinder */}
               {heatmapBins.map((bin) => {
                 const centerDist = Math.abs(
@@ -1042,31 +1003,27 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
             </div>
 
             {/* Clean Era Scale Benchmarks Below Heatmap */}
-            <div className="mt-1 flex items-center justify-between px-1 font-mono text-[9.5px] text-white/50">
-              {[
-                { yr: -300000, label: '300k BC', mobile: true },
-                { yr: -65000, label: '65k BC', mobile: false },
-                { yr: -23000, label: '23k BC', mobile: false },
-                { yr: -3500, label: '3500 BC', mobile: true },
-                { yr: 1492, label: '1492', mobile: true },
-                { yr: 1610, label: '1610', mobile: false },
-                { yr: 1750, label: '1750', mobile: false },
-                { yr: 1821, label: '1821', mobile: true },
-                { yr: 1969, label: '1969', mobile: true },
-              ].map((tick) => (
+            <div className="relative mt-1 h-5 font-mono text-[9.5px] text-white/50">
+              {SCALE_TICKS.map((tick, i) => (
                 <button
-                  key={tick.yr}
+                  key={tick.year}
                   type="button"
-                  onClick={() => onSelectYear(tick.yr)}
-                  className={`cursor-pointer transition hover:text-[#F4C430] ${
-                    tick.mobile ? 'inline' : 'hidden sm:inline'
-                  }`}
+                  onClick={() => onSelectYear(tick.year)}
+                  style={{ left: `${yearToNorm(tick.year) * 100}%` }}
+                  className={`absolute top-0 cursor-pointer whitespace-nowrap transition hover:text-[#F4C430] ${
+                    i === 0
+                      ? ''
+                      : i === SCALE_TICKS.length - 1
+                      ? '-translate-x-full'
+                      : '-translate-x-1/2'
+                  } ${tick.mobile ? '' : 'hidden sm:block'}`}
                 >
                   {tick.label}
                 </button>
               ))}
             </div>
           </div>
+        </div>
         </div>
       </div>
     );

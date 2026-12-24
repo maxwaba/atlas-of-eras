@@ -1,5 +1,6 @@
 import React, {
   forwardRef,
+  memo,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -52,6 +53,7 @@ import {
   WIKI_CATEGORY_META,
 } from '../data/spanishAmericasWikiArchive';
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
+import { wikiArticleUrl } from '../utils/wikiAutoLinker';
 import {
   PerformanceTier,
   usePerformanceProfile,
@@ -86,13 +88,23 @@ export interface AtlasGlobeHandle {
   flyToRouteById: (routeId: string) => void;
   flyToMilestone: (milestone: TimelineMilestoneNote) => void;
   flyToWikiEntry: (entry: SpanishAmericasWikiEntry) => void;
+  /** Flies to a free-standing vantage, such as a map overlay or a migration corridor */
+  flyToCamera: (camera: FlyToCameraTarget) => void;
+}
+
+export interface FlyToCameraTarget {
+  lng: number;
+  lat: number;
+  zoom: number;
+  pitch?: number;
+  bearing?: number;
 }
 
 /** Historical map overlay: polygons, corridors & labels styled by feature properties */
 export interface CustomOverlayGeoJSON {
   /** Reads `color`, `opacity` */
   polygons: FeatureCollection;
-  /** Reads `color`, `width`, `opacity`, `dashed` */
+  /** Reads `color`, `width`, `opacity`, `glow` (default true), and `dashed` or `lineStyle: 'dashed'` */
   lines: FeatureCollection;
   /** Reads `label` (or `name` / `title`), `color`, `size` */
   labels: FeatureCollection;
@@ -194,6 +206,13 @@ interface FleetLoopControl {
 
 /** Vessels that never travel by water, so their routes are not background sea lanes */
 const NON_SEA_LANE_KINDS = new Set<VesselKind>(['caravan', 'armor', 'spacecraft']);
+
+/** Overlay data marks dashed lines as `dashed: true` or as `lineStyle: 'dashed'` */
+const IS_DASHED_OVERLAY_LINE: FilterSpecification = [
+  'any',
+  ['==', ['get', 'dashed'], true],
+  ['==', ['get', 'lineStyle'], 'dashed'],
+];
 
 const EMPTY_FEATURES: FeatureCollection = {
   type: 'FeatureCollection',
@@ -505,7 +524,7 @@ function buildWikiPopupContent(
   onPreview?: (slug: string, title?: string) => void
 ): HTMLDivElement {
   const catMeta = WIKI_CATEGORY_META[entry.category];
-  const wikiUrl = `https://en.wikipedia.org/wiki/${entry.wikiSlug}`;
+  const wikiUrl = wikiArticleUrl(entry.wikiSlug);
   const popupEl = document.createElement('div');
   popupEl.innerHTML = `
     <div style="font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: ${catMeta.color}; font-weight: 700;">
@@ -967,7 +986,8 @@ function getVesselSvgMarkup(kind: VesselKind, color: string, size: number): stri
   `;
 }
 
-export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
+/** Memoized because the app re-renders on every camera frame to move the compass */
+export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
   (
     {
       events,
@@ -1002,6 +1022,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
   ) => {
     const {
       isLowPowerDevice,
+      isMobile,
       isPageVisible,
       maxMapPixelRatio,
       maxThreePixelRatio,
@@ -1256,6 +1277,20 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           bearing: map.getBearing(),
           pitch: map.getPitch(),
           duration: 1050,
+          essential: true,
+        });
+      },
+      flyToCamera: ({ lng, lat, zoom, pitch, bearing }: FlyToCameraTarget) => {
+        const map = mapRef.current;
+        if (!map) return;
+        closeAllPopups();
+        map.flyTo({
+          center: [lng, lat],
+          zoom,
+          pitch: pitch ?? map.getPitch(),
+          bearing: bearing ?? map.getBearing(),
+          speed: 0.9,
+          curve: 1.3,
           essential: true,
         });
       },
@@ -2028,6 +2063,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             id: 'custom-overlay-lines-glow',
             type: 'line',
             source: 'custom-overlay-lines',
+            filter: ['!=', ['get', 'glow'], false],
             layout: { 'line-join': 'round', 'line-cap': 'round' },
             paint: {
               'line-color': ['coalesce', ['get', 'color'], '#F4C430'],
@@ -2043,7 +2079,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             id: 'custom-overlay-lines-solid',
             type: 'line',
             source: 'custom-overlay-lines',
-            filter: ['!=', ['get', 'dashed'], true],
+            filter: ['!', IS_DASHED_OVERLAY_LINE],
             layout: { 'line-join': 'round', 'line-cap': 'round' },
             paint: {
               'line-color': ['coalesce', ['get', 'color'], '#F4C430'],
@@ -2058,7 +2094,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             id: 'custom-overlay-lines-dashed',
             type: 'line',
             source: 'custom-overlay-lines',
-            filter: ['==', ['get', 'dashed'], true],
+            filter: IS_DASHED_OVERLAY_LINE,
             layout: { 'line-join': 'round', 'line-cap': 'butt' },
             paint: {
               'line-color': ['coalesce', ['get', 'color'], '#F4C430'],
@@ -2941,16 +2977,26 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       const isInitialEntry = !hasInitialCameraEntryRef.current;
       hasInitialCameraEntryRef.current = true;
 
+      // Chapter cameras leave room for the desktop story panel. On a phone that pushes the
+      // landmark of a close-up chapter off the edge, so aim at the landmark instead, and
+      // lift it clear of the panels at the bottom.
+      const { camera, beaconCoord } = activeEvent;
+      const target = isMobile && beaconCoord && camera.zoom >= 4 ? beaconCoord : camera;
+      const framing = {
+        center: [target.lng, target.lat] as [number, number],
+        offset: [0, isMobile ? -window.innerHeight * 0.1 : 0] as [number, number],
+      };
+
       const flyToChapter = () => {
         if (isExplicitRecenter || isInitialEntry) {
-          milestonePopupRef.current?.remove();
+          closeAllPopups();
           if (orbitFrameRef.current) {
             cancelAnimationFrame(orbitFrameRef.current);
             orbitFrameRef.current = null;
           }
           // On first entry or explicit Recenter, glide smoothly to the chapter's showcase vantage
           map.easeTo({
-            center: [activeEvent.camera.lng, activeEvent.camera.lat],
+            ...framing,
             zoom: activeEvent.camera.zoom,
             pitch: activeEvent.camera.pitch,
             bearing: activeEvent.camera.bearing,
@@ -2958,14 +3004,14 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             essential: true,
           });
         } else if (isExplicitChapterNav) {
-          milestonePopupRef.current?.remove();
+          closeAllPopups();
           if (orbitFrameRef.current) {
             cancelAnimationFrame(orbitFrameRef.current);
             orbitFrameRef.current = null;
           }
           // When explicitly stepping chapters, KEEP the user's chosen globe orientation (bearing & pitch)
           map.easeTo({
-            center: [activeEvent.camera.lng, activeEvent.camera.lat],
+            ...framing,
             zoom: activeEvent.camera.zoom,
             bearing: map.getBearing(),
             pitch: map.getPitch(),
@@ -4421,8 +4467,8 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
                     : 'inca'
                 )
               }
-              className={`pointer-events-auto fixed top-3.5 z-20 hidden cursor-pointer items-center gap-2 rounded-xl border border-[#F4C430]/55 bg-[#070D19]/90 px-3.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[#F4C430] shadow-2xl backdrop-blur-xl transition hover:scale-105 hover:bg-[#F4C430]/20 lg:flex ${
-                isDrawerCollapsed ? 'left-1/2 -translate-x-1/2' : 'left-[466px]'
+              className={`pointer-events-auto fixed top-[7rem] z-20 hidden cursor-pointer items-center gap-2 rounded-xl border border-[#F4C430]/55 bg-[#070D19]/90 px-3.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[#F4C430] shadow-2xl backdrop-blur-xl transition hover:scale-105 hover:bg-[#F4C430]/20 lg:flex ${
+                isDrawerCollapsed ? 'left-1/2 -translate-x-1/2' : 'left-[30rem]'
               }`}
             >
               <span>🏛️</span>
@@ -4437,7 +4483,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         {/* =====================================================================
             CH. 1 INTERACTIVE CARAVEL & TRIANGULAR SAILS PHYSICS PAGE
             ===================================================================== */}
-        {hasEntered && activeEvent?.id === 'caravel-and-sails-1400' && (
+        {hasEntered && !customOverlayGeoJSON && activeEvent?.id === 'caravel-and-sails-1400' && (
           <CaravelSailsGuide isDrawerCollapsed={isDrawerCollapsed} />
         )}
 
@@ -4659,12 +4705,12 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             <div
               data-draggable-panel
               style={hispBannerDrag.panelStyle}
-              className={`pointer-events-auto fixed top-3.5 z-20 hidden rounded-2xl border border-white/15 bg-[#070D19]/90 px-4 py-2.5 shadow-2xl backdrop-blur-xl lg:block ${
+              className={`pointer-events-auto fixed top-[7rem] z-20 hidden rounded-2xl border border-white/15 bg-[#070D19]/90 px-4 py-2.5 shadow-2xl backdrop-blur-xl xl:block ${
                 hispBannerDrag.isDragging ? 'transition-none' : 'transition-all'
               } ${
                 isDrawerCollapsed
                   ? 'left-1/2 w-[660px] -translate-x-1/2'
-                  : 'left-[466px] right-[290px] max-w-[650px]'
+                  : 'left-[30rem] right-[290px] max-w-[650px]'
               }`}
             >
               <div
@@ -4996,6 +5042,6 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       </div>
     );
   }
-);
+));
 
 AtlasGlobe.displayName = 'AtlasGlobe';

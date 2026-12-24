@@ -1,3 +1,7 @@
+import { IBERIAN_CHAPTER_GALLERIES } from './galleriesIberianAmericas';
+import { MODERN_CHAPTER_GALLERIES } from './galleriesModernDeepDives';
+import { WORLD_CHAPTER_GALLERIES } from './galleriesWorldHistory';
+
 export interface ArchivalImage {
   url: string;
   highResUrl: string;
@@ -5,7 +9,7 @@ export interface ArchivalImage {
   caption: string;
 }
 
-export const CHAPTER_GALLERIES: Record<string, ArchivalImage[]> = {
+const LEGACY_CHAPTER_GALLERIES: Record<string, ArchivalImage[]> = {
   "human-evolution-out-of-africa": [
     {
       "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/Jean-Jacques_Hublin_at_Jebel_Irhoud.jpg/330px-Jean-Jacques_Hublin_at_Jebel_Irhoud.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
@@ -878,8 +882,8 @@ export const CHAPTER_GALLERIES: Record<string, ArchivalImage[]> = {
       "caption": "Led 300+ Spanish soldiers and 1,000+ Indigenous allies into New Mexico (1540–1542)"
     },
     {
-      "url": "/images/coronado-vault-map.png",
-      "highResUrl": "/images/coronado-vault-map.png",
+      "url": "images/coronado-vault-map.png",
+      "highResUrl": "images/coronado-vault-map.png",
       "title": "Coronado Main & Secondary Routes (1540–1542)",
       "caption": "Reference map from Research/Spain/Timeline.canvas showing Zuni, Grand Canyon, Tiguex, Palo Duro & Quivira"
     },
@@ -1468,6 +1472,13 @@ export const CHAPTER_GALLERIES: Record<string, ArchivalImage[]> = {
       "caption": "Bill Anders’ iconic photograph of Earth rising above the barren lunar horizon seven months before Apollo 11"
     }
   ]
+};
+
+export const CHAPTER_GALLERIES: Record<string, ArchivalImage[]> = {
+  ...LEGACY_CHAPTER_GALLERIES,
+  ...WORLD_CHAPTER_GALLERIES,
+  ...IBERIAN_CHAPTER_GALLERIES,
+  ...MODERN_CHAPTER_GALLERIES,
 };
 
 export function getChapterGallery(eventId: string): ArchivalImage[] {

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { PerformanceTier } from '../hooks/usePerformanceProfile';
 import {
   ColonialPower,
   HistoricalEvent,
@@ -35,6 +36,18 @@ interface CompassHUDProps {
   onOpenEmpireExhibit: (empire: 'aztec' | 'inca' | 'systems' | null) => void;
   showMoonViewer: boolean;
   onToggleMoonViewer: () => void;
+  /** True while the explorer is open or a migration route is on the globe */
+  isGenealogyActive: boolean;
+  onOpenGenealogy: () => void;
+  isMapsOpen: boolean;
+  activeOverlayCount: number;
+  onOpenMaps: () => void;
+  isWikiOpen: boolean;
+  onOpenWikiReader: () => void;
+  showWikiPins: boolean;
+  onToggleWikiPins: () => void;
+  performanceTier: PerformanceTier;
+  onChangePerformanceTier: (tier: PerformanceTier) => void;
   terrainEnabled: boolean;
   onToggleTerrain: () => void;
   onRecenter: () => void;
@@ -85,7 +98,87 @@ const POWER_KEYS: ColonialPower[] = [
   'world',
 ];
 
-export const CompassHUD: React.FC<CompassHUDProps> = ({
+const BASEMAP_STYLES: { id: MapVisualStyle; label: string }[] = [
+  { id: 'johnny-harris', label: 'Satellite 3D' },
+  { id: 'dark-editorial', label: 'Dark Atlas' },
+  { id: 'physical-relief', label: 'Physical Relief' },
+  { id: 'vintage-parchment', label: 'Parchment' },
+];
+
+const PERFORMANCE_TIERS: { id: PerformanceTier; label: string; hint: string }[] = [
+  { id: 'auto', label: 'Auto', hint: 'Matches the detail level to this device' },
+  { id: 'high', label: 'High', hint: 'Sharpest map and 3D terrain; uses more battery' },
+  { id: 'saver', label: 'Saver', hint: 'Lower resolution and no terrain; saves battery' },
+];
+
+/** Icon button in the top bar. The label appears from 1440px up, where it fits beside the compass. */
+const ActionPill: React.FC<{
+  icon: string;
+  label: string;
+  title: string;
+  isActive?: boolean;
+  badge?: string | number | null;
+  isExpanded?: boolean;
+  className?: string;
+  onClick: () => void;
+}> = ({ icon, label, title, isActive = false, badge, isExpanded, className = '', onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    title={title}
+    aria-label={label}
+    aria-expanded={isExpanded}
+    className={`relative flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-semibold uppercase tracking-wider transition ${
+      isActive
+        ? 'border-[#F4C430]/70 bg-[#F4C430]/20 text-[#F4C430]'
+        : 'border-white/10 bg-white/5 text-[#E8DFCA] hover:bg-white/15 hover:text-white'
+    } ${className}`}
+  >
+    <span aria-hidden="true" className="text-[15px] leading-none">
+      {icon}
+    </span>
+    <span className="hidden min-[1440px]:inline">{label}</span>
+    {badge ? (
+      <span className="absolute top-0 right-0 min-w-4 rounded-full bg-[#F4C430] px-1 text-center font-mono text-[9px] font-bold text-[#0B101B] min-[1440px]:static">
+        {badge}
+      </span>
+    ) : null}
+  </button>
+);
+
+const LayerToggle: React.FC<{
+  label: string;
+  hint: string;
+  /** Background class for the "on" state */
+  activeClass: string;
+  checked: boolean;
+  onToggle: () => void;
+}> = ({ label, hint, activeClass, checked, onToggle }) => (
+  <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+    <div>
+      <p className="text-[11px] font-semibold text-white">{label}</p>
+      <p className="text-[10px] text-white/50">{hint}</p>
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onToggle}
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+        checked ? activeClass : 'bg-white/20'
+      }`}
+    >
+      <span
+        className={`inline-block h-4 w-4 transform rounded-full bg-[#0B101B] shadow transition-transform ${
+          checked ? 'translate-x-6' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  </div>
+);
+
+export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
   event,
   bearing,
   pitch,
@@ -110,6 +203,17 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
   onOpenEmpireExhibit,
   showMoonViewer,
   onToggleMoonViewer,
+  isGenealogyActive,
+  onOpenGenealogy,
+  isMapsOpen,
+  activeOverlayCount,
+  onOpenMaps,
+  isWikiOpen,
+  onOpenWikiReader,
+  showWikiPins,
+  onToggleWikiPins,
+  performanceTier,
+  onChangePerformanceTier,
   terrainEnabled,
   onToggleTerrain,
   onRecenter,
@@ -150,10 +254,21 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
     };
   }, [isLayersOpen]);
 
+  const handleCopyLink = () => {
+    if (!navigator.clipboard) return;
+    navigator.clipboard
+      .writeText(window.location.href)
+      .then(() => {
+        setCopiedLink(true);
+        window.setTimeout(() => setCopiedLink(false), 1800);
+      })
+      .catch(() => {});
+  };
+
   return (
     <>
       {/* Top-Left Brand & Interactive Google-Earth Reset-North Gimbal Compass */}
-      <div className="pointer-events-auto fixed top-2.5 left-2.5 z-30 flex max-w-[44vw] items-center gap-1.5 rounded-2xl border border-white/15 bg-[#090F1C]/85 px-2 py-1.5 shadow-xl backdrop-blur-xl sm:top-3 sm:left-3 sm:max-w-none sm:gap-2.5 sm:px-3 sm:py-2 md:top-4 md:left-4 md:gap-3.5 md:px-4 md:py-2.5">
+      <div className="pointer-events-auto fixed top-2.5 left-2.5 z-30 flex max-w-[44vw] items-center gap-1.5 rounded-2xl border border-white/15 bg-[#090F1C]/85 px-2 py-1.5 shadow-xl backdrop-blur-md sm:top-3 sm:left-3 sm:max-w-[min(26rem,calc(100vw-25rem))] sm:gap-2.5 sm:px-3 sm:py-2 md:top-4 md:left-4 md:gap-3.5 md:px-4 md:py-2.5">
         <button
           type="button"
           onClick={onResetNorth}
@@ -209,15 +324,18 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
       {/* Top-Right Fleet Counter, Layers Popover & Google Earth 3D Camera Controls */}
       <div
         ref={popoverRef}
-        className="pointer-events-auto fixed top-2.5 right-2.5 z-30 flex flex-col items-end gap-2 sm:top-3 sm:right-3 md:top-4 md:right-4"
+        className={`pointer-events-auto fixed top-2.5 right-2.5 flex flex-col items-end gap-2 sm:top-3 sm:right-3 md:top-4 md:right-4 ${
+          isLayersOpen ? 'z-40' : 'z-30'
+        }`}
       >
-        <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-[#090F1C]/85 p-1 shadow-xl backdrop-blur-xl sm:gap-1.5 sm:p-1.5 md:gap-2">
+        {/* Scrolls sideways on the narrowest phones instead of covering the compass badge */}
+        <div className="flex max-w-[calc(100vw-4.9rem)] items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-white/15 bg-[#090F1C]/85 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] sm:max-w-none sm:gap-1.5 sm:p-1.5 md:backdrop-blur-xl [&::-webkit-scrollbar]:hidden">
           {showSeaLanes && activeShipCount > 0 && (
             <button
               type="button"
               onClick={() => setIsLayersOpen((v) => !v)}
               title="Active documented vessels & expeditions moving in this era"
-              className="hidden items-center gap-1.5 rounded-lg border border-[#5CE1E6]/30 bg-[#5CE1E6]/10 px-2.5 py-1.5 text-[10px] font-semibold tracking-wider text-[#5CE1E6] transition hover:bg-[#5CE1E6]/20 lg:flex"
+              className="hidden h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#5CE1E6]/30 bg-[#5CE1E6]/10 px-2.5 text-[10px] font-semibold tracking-wider text-[#5CE1E6] transition hover:bg-[#5CE1E6]/20 min-[1440px]:flex"
             >
               <span>⛵</span>
               <span>
@@ -226,8 +344,33 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
+          <ActionPill
+            icon="🧬"
+            label="Genealogy"
+            title="Open the Genealogy Explorer: ancient humans, migrations & ancestry"
+            isActive={isGenealogyActive}
+            onClick={onOpenGenealogy}
+          />
+          <ActionPill
+            icon="🗺️"
+            label="Maps"
+            title="Open Maps & Overlays: basemaps, historical borders & archival maps"
+            isActive={isMapsOpen || activeOverlayCount > 0}
+            badge={activeOverlayCount}
+            onClick={onOpenMaps}
+          />
+          <ActionPill
+            icon="📚"
+            label="Wiki"
+            title="Search and read Wikipedia inside the atlas"
+            isActive={isWikiOpen}
+            onClick={onOpenWikiReader}
+          />
+          <ActionPill
+            icon="🏛️"
+            label="Empires"
+            title="Open Aztec, Inca & Global Systems Museum Exhibits"
+            isActive={Boolean(activeEmpireExhibit)}
             onClick={() =>
               onOpenEmpireExhibit(
                 activeEmpireExhibit
@@ -237,111 +380,90 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
                   : 'aztec'
               )
             }
-            title="Open Aztec, Inca & Global Systems Museum Exhibits"
-            className={`flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition sm:px-2.5 sm:py-1.5 sm:text-[11px] ${
-              activeEmpireExhibit
-                ? 'border-[#F4C430]/70 bg-[#F4C430]/20 text-[#F4C430]'
-                : 'border-white/10 bg-white/5 text-[#E8DFCA] hover:bg-white/15 hover:text-white'
-            }`}
-          >
-            <span>🏛️</span>
-            <span className="hidden sm:inline">Empires</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleMoonViewer}
+          />
+          <ActionPill
+            icon="🌕"
+            label="Moon"
             title="Open Interactive 3D Moon & Apollo 11 Landing Sites"
-            className={`flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition sm:px-2.5 sm:py-1.5 sm:text-[11px] ${
-              showMoonViewer
-                ? 'border-[#F4C430]/70 bg-[#F4C430]/20 text-[#F4C430]'
-                : 'border-white/10 bg-white/5 text-[#E8DFCA] hover:bg-white/15 hover:text-white'
-            }`}
-          >
-            <span>🌕</span>
-            <span className="hidden sm:inline">Moon</span>
-          </button>
-
-          <button
-            type="button"
+            isActive={showMoonViewer}
+            onClick={onToggleMoonViewer}
+          />
+          <ActionPill
+            icon="🎚️"
+            label="Layers"
+            title="Basemap, routes, empires, and performance settings"
+            isActive={isLayersOpen}
+            isExpanded={isLayersOpen}
             onClick={() => setIsLayersOpen((v) => !v)}
-            aria-expanded={isLayersOpen}
-            className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition sm:px-2.5 sm:py-1.5 sm:text-[11px] md:px-3 ${
-              isLayersOpen || enabledRouteCount > 0
-                ? 'bg-white/15 text-white'
-                : 'text-white/55 hover:text-white/85'
-            }`}
-          >
-            <span>Layers</span>
-            <span className="hidden rounded bg-white/15 px-1.5 py-0.5 font-mono text-[9px] text-[#E8DFCA] sm:inline sm:text-[10px]">
-              {enabledRouteCount}/4
-            </span>
-            <span className="text-[9px] opacity-75">{isLayersOpen ? '▴' : '▾'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (typeof window !== 'undefined' && navigator.clipboard) {
-                navigator.clipboard.writeText(window.location.href).catch(() => {});
-                setCopiedLink(true);
-                window.setTimeout(() => setCopiedLink(false), 1800);
-              }
-            }}
+          />
+          <ActionPill
+            icon={copiedLink ? '✓' : '🔗'}
+            label={copiedLink ? 'Copied' : 'Share'}
             title="Copy shareable link to this chapter & year"
-            className={`cursor-pointer rounded-lg border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition sm:px-2.5 sm:py-1.5 sm:text-[11px] ${
-              copiedLink
-                ? 'border-[#34D399]/70 bg-[#34D399]/20 text-[#34D399]'
-                : 'border-white/10 bg-white/5 text-[#E8DFCA] hover:bg-white/15 hover:text-white'
-            }`}
-          >
-            {copiedLink ? '✓ Copied' : '🔗'}
-          </button>
-
-          <button
-            type="button"
-            onClick={onRecenter}
-            aria-label="Recenter camera"
+            isActive={copiedLink}
+            className="max-sm:hidden"
+            onClick={handleCopyLink}
+          />
+          <ActionPill
+            icon="⌖"
+            label="Recenter"
             title="Fly camera back to active chapter"
-            className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#E8DFCA] transition hover:bg-white/15 sm:px-2.5 sm:py-1.5 md:px-3"
-          >
-            <span className="hidden sm:inline">Recenter</span>
-            <span className="sm:hidden">⌖</span>
-          </button>
+            onClick={onRecenter}
+          />
         </div>
 
         {/* Granular Map Style, Powers, Route Categories, Ships & 3D Terrain Popover */}
         {isLayersOpen ? (
-          <div className="max-h-[72dvh] w-[min(20rem,calc(100vw-1.25rem))] overflow-y-auto rounded-2xl border border-white/15 bg-[#080E1A]/95 p-3.5 text-xs text-[#E8DFCA] shadow-2xl backdrop-blur-xl sm:w-80">
+          <div className="max-h-[72dvh] w-[min(20rem,calc(100vw-1.25rem))] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#080E1A]/95 p-3.5 text-xs text-[#E8DFCA] shadow-2xl backdrop-blur-xl sm:w-80">
             {/* Map Visual Style Selector */}
             <div className="mb-2.5">
               <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
                 Globe Basemap Style
               </span>
               <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl bg-white/5 p-1">
-                <button
-                  type="button"
-                  onClick={() => onChangeMapStyle('johnny-harris')}
-                  className={`rounded-lg py-1.5 text-[10.5px] font-semibold transition ${
-                    mapVisualStyle === 'johnny-harris'
-                      ? 'bg-[#F4C430]/20 text-[#F4C430] ring-1 ring-[#F4C430]/40'
-                      : 'text-white/60 hover:text-white'
-                  }`}
-                >
-                  Satellite 3D
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeMapStyle('dark-editorial')}
-                  className={`rounded-lg py-1.5 text-[10.5px] font-semibold transition ${
-                    mapVisualStyle === 'dark-editorial'
-                      ? 'bg-white/15 text-white ring-1 ring-white/25'
-                      : 'text-white/60 hover:text-white'
-                  }`}
-                >
-                  Dark Relief
-                </button>
+                {BASEMAP_STYLES.map((style) => (
+                  <button
+                    key={style.id}
+                    type="button"
+                    aria-pressed={mapVisualStyle === style.id}
+                    onClick={() => onChangeMapStyle(style.id)}
+                    className={`min-h-9 cursor-pointer rounded-lg py-1.5 text-[10.5px] font-semibold transition ${
+                      mapVisualStyle === style.id
+                        ? 'bg-[#F4C430]/20 text-[#F4C430] ring-1 ring-[#F4C430]/40'
+                        : 'text-white/60 hover:text-white'
+                    }`}
+                  >
+                    {style.label}
+                  </button>
+                ))}
               </div>
+            </div>
+
+            <div className="mb-2.5">
+              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
+                Performance Mode
+              </span>
+              <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl bg-white/5 p-1">
+                {PERFORMANCE_TIERS.map((tier) => (
+                  <button
+                    key={tier.id}
+                    type="button"
+                    aria-pressed={performanceTier === tier.id}
+                    title={tier.hint}
+                    onClick={() => onChangePerformanceTier(tier.id)}
+                    className={`min-h-9 cursor-pointer rounded-lg py-1.5 text-[10.5px] font-semibold transition ${
+                      performanceTier === tier.id
+                        ? 'bg-[#34D399]/20 text-[#34D399] ring-1 ring-[#34D399]/40'
+                        : 'text-white/60 hover:text-white'
+                    }`}
+                  >
+                    {tier.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-[10px] text-white/50">
+                {PERFORMANCE_TIERS.find((tier) => tier.id === performanceTier)?.hint}
+              </p>
             </div>
 
             <div className="my-2.5 border-t border-white/10" />
@@ -441,136 +563,57 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
 
             {/* Live Ships & 3D Terrain Toggles */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
-                <div>
-                  <p className="text-[11px] font-semibold text-white">
-                    Sailing Ships & Sea Lanes
-                  </p>
-                  <p className="text-[10px] text-white/50">
-                    Treasure fleets & character voyages
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showSeaLanes}
-                  onClick={onToggleSeaLanes}
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                    showSeaLanes ? 'bg-[#5CE1E6]' : 'bg-white/20'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#0B101B] shadow transition-transform ${
-                      showSeaLanes ? 'translate-x-4' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
-                <div>
-                  <p className="text-[11px] font-semibold text-white">
-                    1494 Tordesillas Division
-                  </p>
-                  <p className="text-[10px] text-white/50">
-                    Pin Spain / Portugal hemisphere border
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showTordesillasBorder}
-                  onClick={onToggleTordesillasBorder}
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                    showTordesillasBorder ? 'bg-[#10B981]' : 'bg-white/20'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#0B101B] shadow transition-transform ${
-                      showTordesillasBorder ? 'translate-x-4' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
-                <div>
-                  <p className="text-[11px] font-semibold text-white">
-                    Global Wind &amp; Ocean Gyres
-                  </p>
-                  <p className="text-[10px] text-white/50">
-                    Trade winds, Volta do Mar &amp; Kuroshio
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showWindGyres}
-                  onClick={onToggleWindGyres}
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                    showWindGyres ? 'bg-[#38BDF8]' : 'bg-white/20'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#0B101B] shadow transition-transform ${
-                      showWindGyres ? 'translate-x-4' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
-                <div>
-                  <p className="text-[11px] font-semibold text-white">
-                    3D Map Photo Pins
-                  </p>
-                  <p className="text-[10px] text-white/50">
-                    Floating archival images on terrain
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showGeoPhotoPins}
-                  onClick={onToggleGeoPhotoPins}
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                    showGeoPhotoPins ? 'bg-[#F4C430]' : 'bg-white/20'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#0B101B] shadow transition-transform ${
-                      showGeoPhotoPins ? 'translate-x-4' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
-                <div>
-                  <p className="text-[11px] font-semibold text-white">
-                    3D Terrain Relief
-                  </p>
-                  <p className="text-[10px] text-white/50">
-                    Disable for lower-end GPUs
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={terrainEnabled}
-                  onClick={onToggleTerrain}
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                    terrainEnabled ? 'bg-[#F4C430]' : 'bg-white/20'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#0B101B] shadow transition-transform ${
-                      terrainEnabled ? 'translate-x-4' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
+              <LayerToggle
+                label="Sailing Ships & Sea Lanes"
+                hint="Treasure fleets & character voyages"
+                activeClass="bg-[#5CE1E6]"
+                checked={showSeaLanes}
+                onToggle={onToggleSeaLanes}
+              />
+              <LayerToggle
+                label="Wikipedia Map Dots"
+                hint="Articles plotted where they happened"
+                activeClass="bg-[#E8DFCA]"
+                checked={showWikiPins}
+                onToggle={onToggleWikiPins}
+              />
+              <LayerToggle
+                label="1494 Tordesillas Division"
+                hint="Pin Spain / Portugal hemisphere border"
+                activeClass="bg-[#10B981]"
+                checked={showTordesillasBorder}
+                onToggle={onToggleTordesillasBorder}
+              />
+              <LayerToggle
+                label="Global Wind & Ocean Gyres"
+                hint="Trade winds, Volta do Mar & Kuroshio"
+                activeClass="bg-[#38BDF8]"
+                checked={showWindGyres}
+                onToggle={onToggleWindGyres}
+              />
+              <LayerToggle
+                label="3D Map Photo Pins"
+                hint="Floating archival images on terrain"
+                activeClass="bg-[#F4C430]"
+                checked={showGeoPhotoPins}
+                onToggle={onToggleGeoPhotoPins}
+              />
+              <LayerToggle
+                label="3D Terrain Relief"
+                hint="Turn off for a smoother map on phones"
+                activeClass="bg-[#F4C430]"
+                checked={terrainEnabled}
+                onToggle={onToggleTerrain}
+              />
             </div>
+
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="mt-2.5 min-h-10 w-full cursor-pointer rounded-xl border border-white/15 bg-white/5 text-[11px] font-semibold text-white transition hover:bg-white/15 sm:hidden"
+            >
+              {copiedLink ? '✓ Link copied' : '🔗 Copy link to this chapter'}
+            </button>
           </div>
         ) : (
           <>
@@ -652,4 +695,6 @@ export const CompassHUD: React.FC<CompassHUDProps> = ({
       </div>
     </>
   );
-};
+});
+
+CompassHUD.displayName = 'CompassHUD';

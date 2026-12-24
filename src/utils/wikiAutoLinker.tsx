@@ -10,7 +10,7 @@
  * Links are real anchors: a plain click calls `onOpenWikiSlug`, and Ctrl-click,
  * Cmd-click, or middle-click opens the article on Wikipedia in a new tab.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export interface WikiEntityLink {
   phrase: string;
@@ -866,6 +866,19 @@ const GlossaryTerm: React.FC<{
   onOpenWikiSlug?: OpenWikiSlug;
 }> = ({ text, term, slug, onOpenWikiSlug }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const tipRef = useRef<HTMLSpanElement | null>(null);
+
+  // Keep the definition inside its scroll area when the term sits near an edge.
+  useLayoutEffect(() => {
+    const tip = tipRef.current;
+    const bounds = tip?.closest('[data-tooltip-bounds]')?.getBoundingClientRect();
+    if (!isOpen || !tip || !bounds) return;
+    const { left, right } = tip.getBoundingClientRect();
+    const shift =
+      Math.max(0, bounds.left + 8 - left) + Math.min(0, bounds.right - 8 - right);
+    tip.style.marginLeft = `${shift}px`;
+  }, [isOpen]);
+
   return (
     <span
       className="relative inline-block"
@@ -881,7 +894,10 @@ const GlossaryTerm: React.FC<{
         {text}
       </button>
       {isOpen && (
-        <span className="absolute bottom-full left-1/2 z-50 block w-60 -translate-x-1/2 pb-1.5">
+        <span
+          ref={tipRef}
+          className="absolute bottom-full left-1/2 z-50 block w-60 -translate-x-1/2 pb-1.5"
+        >
           <span className="block rounded-xl border border-[#F4C430]/55 bg-[#070D19] p-2.5 text-left shadow-2xl">
             <span className="block font-mono text-[9px] font-bold uppercase tracking-wider text-[#F4C430]">
               Historical term · {term.term}

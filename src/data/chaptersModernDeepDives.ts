@@ -712,7 +712,7 @@ export const MODERN_DEEP_DIVE_EVENTS: HistoricalEvent[] = [
     importance: 3,
     distanceNauticalMiles: 3004,
     viceroyalty: 'United States & Allies vs. Empire of Japan',
-    camera: { lat: 22, lng: 184, zoom: 2.9, pitch: 38, bearing: 0 },
+    camera: { lat: 22, lng: -176, zoom: 2.9, pitch: 38, bearing: 0 },
     beaconCoord: { lat: 30.5, lng: -178.6 },
     atmosphere: { skyColor: '#071018', fogColor: '#12303F', lightAccent: '#5CE1E6' },
     routes: [

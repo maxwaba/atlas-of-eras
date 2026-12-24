@@ -1,4 +1,5 @@
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
+import type { HistoricalOverlayId } from './historicalOverlayEras';
 
 /* ============================================================================
  * TOGGLEABLE HISTORICAL MAP OVERLAYS FOR THE 3D GLOBE
@@ -22,15 +23,6 @@ import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geo
  * Earth 1:50m borders (public domain). Hominin and ancient extents are
  * approximate scholarly ranges clipped to the same coastline.
  * ========================================================================== */
-
-export type HistoricalOverlayId =
-  | 'hominin-ranges'
-  | 'ancient-empires'
-  | 'iberian-americas-viceroyalties'
-  | 'ww2-theaters'
-  | 'ussr-cold-war'
-  | 'space-internet-ai-infra'
-  | 'cartographic-graticule';
 
 export interface MapOverlayCamera {
   lng: number;
@@ -197,57 +189,7 @@ export const HISTORICAL_OVERLAY_META: HistoricalOverlayMeta[] = [
 ];
 
 /* ============================================================================
- * 2. ERA AUTO-SYNC
- * ========================================================================== */
-
-/** Whole hyphen-separated tokens, so `ai` never matches `trail` or `spain`. */
-const MODERN_INFRA_EVENT_TOKENS = new Set([
-  'space',
-  'spacex',
-  'starlink',
-  'sputnik',
-  'apollo',
-  'moon',
-  'iss',
-  'satellite',
-  'satellites',
-  'arpanet',
-  'internet',
-  'web',
-  'www',
-  'ai',
-  'llm',
-  'gpt',
-  'chatgpt',
-  'semiconductor',
-  'semiconductors',
-]);
-
-/**
- * Picks the overlay that suits a timeline year. A space, internet, or AI
- * chapter always selects the infrastructure map. Returns `[]` for years that no
- * overlay depicts (9999–3501 BCE and 1899–1916).
- */
-export function resolveAutoEraOverlays(
-  year: number,
-  eventId?: string
-): HistoricalOverlayId[] {
-  const isInfraEvent = eventId
-    ?.toLowerCase()
-    .split('-')
-    .some((token) => MODERN_INFRA_EVENT_TOKENS.has(token));
-  if (isInfraEvent || year >= 1992) return ['space-internet-ai-infra'];
-  if (year <= -10000) return ['hominin-ranges'];
-  if (year < -3500) return [];
-  if (year < 1400) return ['ancient-empires'];
-  if (year < 1899) return ['iberian-americas-viceroyalties'];
-  if (year < 1917) return [];
-  if (year >= 1937 && year < 1946) return ['ww2-theaters'];
-  return ['ussr-cold-war'];
-}
-
-/* ============================================================================
- * 3. GEOMETRY HELPERS
+ * 2. GEOMETRY HELPERS
  * ========================================================================== */
 
 type LngLat = [number, number];
@@ -416,7 +358,7 @@ class OverlayBuilder {
 }
 
 /* ============================================================================
- * 4. OVERLAY BUILDERS
+ * 3. OVERLAY BUILDERS
  *    Longitudes past ±180° are intentional: they keep a shape or route that
  *    crosses the antimeridian contiguous. Lines are split before they ship.
  * ========================================================================== */
@@ -928,7 +870,7 @@ export function buildCombinedHistoricalOverlaysGeoJSON(
 }
 
 /* ============================================================================
- * 5. ARCHIVAL HISTORICAL MAPS (WIKIMEDIA COMMONS)
+ * 4. ARCHIVAL HISTORICAL MAPS (WIKIMEDIA COMMONS)
  * ========================================================================== */
 
 export interface ArchivalHistoricalMap {
@@ -1191,7 +1133,7 @@ export const ARCHIVAL_HISTORICAL_MAPS: ArchivalHistoricalMap[] = [
 ];
 
 /* ============================================================================
- * 6. ENCODED TERRITORY SHAPES
+ * 5. ENCODED TERRITORY SHAPES
  *    One string per polygon: "lng,lat lng,lat …", with holes after "/".
  * ========================================================================== */
 

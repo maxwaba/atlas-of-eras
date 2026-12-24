@@ -1,3 +1,6 @@
+import { IBERIAN_SUB_TIMELINES } from './subTimelinesIberian';
+import { MODERN_SUB_TIMELINES } from './subTimelinesModern';
+
 export interface CampaignSubStageImage {
   url: string;
   highResUrl: string;
@@ -37,7 +40,7 @@ export interface CampaignSubTimeline {
   stages: CampaignSubStage[];
 }
 
-export const CAMPAIGN_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
+const LEGACY_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
   'cortes-tenochtitlan-1519': {
     eventId: 'cortes-tenochtitlan-1519',
     campaignName: 'Bernal Díaz del Castillo: The Conquest of New Spain (1517–1568)',
@@ -1146,9 +1149,9 @@ export const CAMPAIGN_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
         ],
         images: [
           {
-            url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Palace_of_the_Governors.jpg/960px-Palace_of_the_Governors.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+            url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/Palace_of_the_Governors.jpg/960px-Palace_of_the_Governors.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
             highResUrl:
-              'https://upload.wikimedia.org/wikipedia/commons/3/3c/Palace_of_the_Governors.jpg',
+              'https://upload.wikimedia.org/wikipedia/commons/8/8d/Palace_of_the_Governors.jpg',
             title: 'Palace of the Governors (Santa Fe Plaza)',
             caption: 'Adobe complex where ~1,000 Spanish settlers were besieged without water in August 1680',
           },
@@ -1427,4 +1430,11 @@ export const CAMPAIGN_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
       },
     ],
   },
+};
+
+/** Chapter ID to its staged sub-timeline. */
+export const CAMPAIGN_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
+  ...LEGACY_SUB_TIMELINES,
+  ...IBERIAN_SUB_TIMELINES,
+  ...MODERN_SUB_TIMELINES,
 };

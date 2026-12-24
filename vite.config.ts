@@ -12,10 +12,18 @@ export default defineConfig({
     chunkSizeWarningLimit: 1150,
     rollupOptions: {
       output: {
-        manualChunks: {
-          maplibre: ['maplibre-gl'],
-          three: ['three'],
-          react: ['react', 'react-dom'],
+        // Keeps libraries and atlas text in their own cacheable files. The genealogy and
+        // map-overlay geometry stays out of this list because it loads on demand.
+        manualChunks(id) {
+          if (/node_modules\/maplibre-gl\//.test(id)) return 'maplibre';
+          if (/node_modules\/three\//.test(id)) return 'three';
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
+          if (/src\/data\/(historicalImagery|galleries)/.test(id)) return 'atlas-galleries';
+          if (/src\/data\/(spanishAmericasWikiArchive|worldWikiArchive)/.test(id)) return 'atlas-wiki';
+          if (/src\/data\/(timelineData|chapters|educationalData|campaignSubTimelines|subTimelines)/.test(id)) {
+            return 'atlas-chapters';
+          }
+          return undefined;
         },
       },
     },

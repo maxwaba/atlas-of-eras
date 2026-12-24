@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ColonialPower,
   HistoricalEvent,
   POWER_META,
   ROUTE_CORRIDORS,
+  WikiLinkRef,
 } from '../data/timelineData';
 import { ArchivalImage, getChapterGallery } from '../data/historicalImagery';
 import {
@@ -16,6 +17,14 @@ import { resolveRouteShipClassInfo } from '../three/Fleet3DRenderer';
 import { ArchivalImageFrame } from './ArchivalImageFrame';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
+import {
+  OpenWikiSlug,
+  WikiRichText,
+  encodeWikiSlug,
+  normalizeWikiSlug,
+  segmentWikiText,
+  wikiArticleUrl,
+} from '../utils/wikiAutoLinker';
 
 interface StoryDrawerProps {
   event: HistoricalEvent;
@@ -23,6 +32,8 @@ interface StoryDrawerProps {
   onToggleCollapse: () => void;
   onRecenter: () => void;
   onFocusRoute: (routeId: string) => void;
+  /** Opens the in-app Wikipedia reader */
+  onOpenWikiSlug: OpenWikiSlug;
 }
 
 interface WikiSummary {
@@ -35,63 +46,75 @@ interface WikiSummary {
 type DrawerTab = 'narrative' | 'gallery' | 'sources' | 'wiki' | 'video';
 type Perspective = 'spanish' | 'counter';
 
-const GLOSSARY_MAP = new Map(
-  HISTORICAL_GLOSSARY.map((g) => [g.term.toLowerCase(), g])
-);
+/** Most links to show when a chapter has no curated `relatedWiki` list */
+const MAX_DERIVED_WIKI_LINKS = 6;
 
-const GLOSSARY_REGEX = new RegExp(
-  `\\b(${HISTORICAL_GLOSSARY.map((g) =>
-    g.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  )
-    .sort((a, b) => b.length - a.length)
-    .join('|')})\\b`,
-  'gi'
-);
+/** The chapter's own article first, then its curated links or the articles its summary mentions. */
+function getChapterWikiLinks(event: HistoricalEvent): WikiLinkRef[] {
+  const { wikiSlug, relatedWiki } = event.assets;
+  const related: WikiLinkRef[] =
+    relatedWiki ??
+    segmentWikiText(event.summary, { excludeSlug: wikiSlug })
+      .flatMap((seg) =>
+        seg.kind === 'wiki'
+          ? [{ slug: seg.slug, title: normalizeWikiSlug(seg.slug).replace(/_/g, ' ') }]
+          : []
+      )
+      .slice(0, MAX_DERIVED_WIKI_LINKS);
+  const primarySlug = normalizeWikiSlug(wikiSlug);
+  return [
+    { slug: wikiSlug, title: primarySlug.replace(/_/g, ' ') },
+    ...related.filter((link) => normalizeWikiSlug(link.slug) !== primarySlug),
+  ];
+}
 
-const GlossaryHighlightedText: React.FC<{
-  text: string;
-  activeTerm: string | null;
-  onSelectTerm: (term: string | null) => void;
-}> = ({ text, activeTerm, onSelectTerm }) => {
-  const parts = text.split(GLOSSARY_REGEX);
-  return (
-    <>
-      {parts.map((part, idx) => {
-        const entry = GLOSSARY_MAP.get(part.toLowerCase());
-        if (!entry) return <React.Fragment key={idx}>{part}</React.Fragment>;
-        const isOpen = activeTerm === entry.term;
-        return (
-          <span
-            key={`${entry.term}-${idx}`}
-            className="relative inline-block"
-            onMouseEnter={() => onSelectTerm(entry.term)}
-            onMouseLeave={() => onSelectTerm(null)}
+const WikiLinkStrip: React.FC<{
+  links: WikiLinkRef[];
+  onOpenWikiSlug: OpenWikiSlug;
+}> = ({ links, onOpenWikiSlug }) => (
+  <div>
+    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#5CE1E6]">
+      📚 Wikipedia Deep-Dive Links
+    </p>
+    <div className="mt-1.5 flex flex-wrap gap-1.5">
+      {links.map((link, i) => (
+        <span
+          key={link.slug}
+          className={`inline-flex max-w-full items-stretch overflow-hidden rounded-full border text-[11px] font-semibold ${
+            i === 0
+              ? 'border-[#5CE1E6]/60 bg-[#5CE1E6]/15 text-[#CFF6F8]'
+              : 'border-white/15 bg-white/5 text-[#E8DFCA]'
+          }`}
+        >
+          <a
+            href={wikiArticleUrl(link.slug)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`Read “${link.title}” in the atlas (Ctrl/Cmd-click opens Wikipedia)`}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              onOpenWikiSlug(link.slug, link.title);
+            }}
+            className="min-w-0 truncate py-1.5 pr-1.5 pl-3 transition hover:bg-white/10 hover:text-white"
           >
-            <button
-              type="button"
-              onClick={() =>
-                onSelectTerm(isOpen ? null : entry.term)
-              }
-              className="cursor-help border-b border-dotted border-[#F4C430]/85 font-medium text-[#FAF0D2] transition hover:text-[#F4C430]"
-            >
-              {part}
-            </button>
-            {isOpen && (
-              <span className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 w-60 -translate-x-1/2 rounded-xl border border-[#F4C430]/55 bg-[#070D19]/98 p-2.5 text-left shadow-2xl backdrop-blur-xl">
-                <span className="block font-mono text-[9px] font-bold uppercase tracking-wider text-[#F4C430]">
-                  📖 Historical Term · {entry.term}
-                </span>
-                <span className="mt-0.5 block font-sans text-[10.5px] leading-snug font-normal text-[#E8DFCA]/95">
-                  {entry.definition}
-                </span>
-              </span>
-            )}
-          </span>
-        );
-      })}
-    </>
-  );
-};
+            {link.title}
+          </a>
+          <a
+            href={wikiArticleUrl(link.slug)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open ${link.title} on Wikipedia in a new tab`}
+            title="Open on Wikipedia in a new tab"
+            className="shrink-0 border-l border-white/10 py-1.5 pr-2.5 pl-2 text-white/60 transition hover:bg-white/10 hover:text-white"
+          >
+            ↗
+          </a>
+        </span>
+      ))}
+    </div>
+  </div>
+);
 
 function getPrimaryPerspectiveLabel(power: ColonialPower): string {
   switch (power) {
@@ -116,12 +139,22 @@ function getPrimaryPerspectiveLabel(power: ColonialPower): string {
   }
 }
 
+function getCounterPerspectiveLabel(power: ColonialPower): string {
+  return power === 'world' ? 'Another perspective' : 'Indigenous / Counter';
+}
+
 export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
-  ({ event, isCollapsed, onToggleCollapse, onRecenter, onFocusRoute }) => {
+  ({
+    event,
+    isCollapsed,
+    onToggleCollapse,
+    onRecenter,
+    onFocusRoute,
+    onOpenWikiSlug,
+  }) => {
     const [activeTab, setActiveTab] = useState<DrawerTab>('narrative');
     const [perspective, setPerspective] = useState<Perspective>('spanish');
     const [compareSourcesMode, setCompareSourcesMode] = useState(false);
-    const [activeGlossaryTerm, setActiveGlossaryTerm] = useState<string | null>(null);
     const [heroImgIdx, setHeroImgIdx] = useState(0);
     const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
     const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
@@ -147,12 +180,19 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
     );
     const scaleAnchor = CHAPTER_SCALE_ANCHORS[event.id] ?? null;
     const thenVsNowPairs = THEN_VS_NOW_BY_CHAPTER[event.id] ?? [];
+    const wikiLinks = useMemo(() => getChapterWikiLinks(event), [event]);
+    const isWikiTabOpen = activeTab === 'wiki';
+    const primaryLabel =
+      event.assets.spanishSource.perspectiveLabel ??
+      getPrimaryPerspectiveLabel(event.power);
+    const counterLabel =
+      event.assets.indigenousOrCounterSource.perspectiveLabel ??
+      getCounterPerspectiveLabel(event.power);
 
     // Reset selected hero slide when switching chapters
     useEffect(() => {
       setHeroImgIdx(0);
       setLightboxIdx(null);
-      setActiveGlossaryTerm(null);
     }, [event.id]);
 
     // Lightbox keyboard navigation (Left / Right / Escape)
@@ -180,12 +220,13 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
     }, [lightboxIdx, gallery.length]);
 
     useEffect(() => {
+      if (!isWikiTabOpen) return;
       const controller = new AbortController();
       setWikiLoading(true);
       setWikiError(null);
       setWikiData(null);
 
-      const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
+      const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeWikiSlug(
         event.assets.wikiSlug
       )}`;
 
@@ -205,7 +246,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
         });
 
       return () => controller.abort();
-    }, [event.assets.wikiSlug]);
+    }, [event.assets.wikiSlug, isWikiTabOpen]);
 
     const safeHeroIdx =
       gallery.length > 0 ? Math.min(heroImgIdx, gallery.length - 1) : 0;
@@ -237,7 +278,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
         <aside
           data-draggable-panel
           style={drawerDragStyle}
-          className={`pointer-events-auto fixed inset-x-2.5 bottom-[12.6rem] z-30 sm:inset-x-3 md:inset-x-auto md:top-[5.25rem] md:bottom-auto md:left-4 md:w-[430px] md:max-h-[calc(100vh-16.75rem)] lg:w-[465px] ${
+          className={`pointer-events-auto fixed inset-x-2.5 bottom-[calc(var(--timeline-height,11rem)+env(safe-area-inset-bottom)+0.9rem)] z-30 sm:inset-x-3 md:inset-x-auto md:top-[5.25rem] md:bottom-auto md:left-4 md:flex md:max-h-[calc(100dvh-var(--timeline-height,13rem)-6.75rem)] md:w-[430px] md:flex-col lg:w-[465px] ${
             isDrawerDragging ? 'transition-none' : 'transition-all duration-500'
           } ${
             isCollapsed
@@ -246,7 +287,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
           }`}
         >
           <div
-            className="relative flex max-h-full flex-col overflow-hidden rounded-2xl border bg-[#080E1A]/92 text-[#E8DFCA] shadow-2xl backdrop-blur-xl"
+            className="relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-[#080E1A]/92 text-[#E8DFCA] shadow-2xl backdrop-blur-md md:backdrop-blur-xl"
             style={{ borderColor: `${accent}44` }}
           >
             {/* Draggable Window Grip Bar (Desktop only so phones keep maximum globe view) */}
@@ -317,7 +358,8 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
               <button
                 type="button"
                 onClick={onToggleCollapse}
-                className="shrink-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-white/75 transition hover:bg-white/15 hover:text-white"
+                aria-expanded={!isCollapsed}
+                className="min-h-9 shrink-0 cursor-pointer rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80 transition hover:bg-white/15 hover:text-white md:min-h-0 md:px-2.5"
                 aria-label={
                   isCollapsed ? 'Expand story drawer' : 'Collapse story drawer'
                 }
@@ -359,7 +401,8 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
 
             {/* Tab Body */}
             <div
-              className={`min-h-0 flex-1 overflow-y-auto p-3.5 text-sm leading-relaxed max-h-[42dvh] md:max-h-[calc(100vh-24.25rem)] md:p-4 ${
+              data-tooltip-bounds
+              className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-3.5 text-sm leading-relaxed max-h-[42dvh] md:max-h-none md:p-4 ${
                 isCollapsed ? 'hidden md:block' : 'block'
               }`}
             >
@@ -478,12 +521,14 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                   )}
 
                   <p className="text-[13px] leading-relaxed text-[#E8DFCA]/90 md:text-sm">
-                    <GlossaryHighlightedText
+                    <WikiRichText
                       text={event.summary}
-                      activeTerm={activeGlossaryTerm}
-                      onSelectTerm={setActiveGlossaryTerm}
+                      onOpenWikiSlug={onOpenWikiSlug}
+                      glossaryTerms={HISTORICAL_GLOSSARY}
                     />
                   </p>
+
+                  <WikiLinkStrip links={wikiLinks} onOpenWikiSlug={onOpenWikiSlug} />
 
                   {/* Interactive Then vs. Now Curtain Comparison Slider */}
                   {thenVsNowPairs.length > 0 && (
@@ -697,7 +742,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                               : undefined
                           }
                         >
-                          {getPrimaryPerspectiveLabel(event.power)}
+                          {primaryLabel}
                         </button>
                         <button
                           type="button"
@@ -708,7 +753,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                               : 'text-white/60 hover:text-white'
                           }`}
                         >
-                          Indigenous / Counter
+                          {counterLabel}
                         </button>
                       </div>
 
@@ -719,7 +764,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                             perspective === 'spanish' ? powerMeta.color : '#C1121F',
                         }}
                       >
-                        “{activeQuote.quote}”
+                        “<WikiRichText text={activeQuote.quote} onOpenWikiSlug={onOpenWikiSlug} />”
                       </blockquote>
 
                       <div className="text-xs text-white/65">
@@ -741,10 +786,10 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                             className="font-mono text-[9px] font-bold uppercase tracking-wider"
                             style={{ color: powerMeta.color }}
                           >
-                            {getPrimaryPerspectiveLabel(event.power)}
+                            {primaryLabel}
                           </p>
                           <blockquote className="mt-1.5 font-serif text-[12px] leading-relaxed italic text-white/95">
-                            “{event.assets.spanishSource.quote}”
+                            “<WikiRichText text={event.assets.spanishSource.quote} onOpenWikiSlug={onOpenWikiSlug} />”
                           </blockquote>
                           <p className="mt-2 text-[10px] font-semibold text-white">
                             {event.assets.spanishSource.author}
@@ -757,10 +802,10 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                         {/* Indigenous / Counter Voice */}
                         <div className="rounded-xl border border-[#C1121F]/55 bg-[#C1121F]/[0.06] p-3">
                           <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#FF6B6B]">
-                            Indigenous / Counter
+                            {counterLabel}
                           </p>
                           <blockquote className="mt-1.5 font-serif text-[12px] leading-relaxed italic text-white/95">
-                            “{event.assets.indigenousOrCounterSource.quote}”
+                            “<WikiRichText text={event.assets.indigenousOrCounterSource.quote} onOpenWikiSlug={onOpenWikiSlug} />”
                           </blockquote>
                           <p className="mt-2 text-[10px] font-semibold text-white">
                             {event.assets.indigenousOrCounterSource.author}
@@ -789,6 +834,15 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
 
               {activeTab === 'wiki' && (
                 <div className="space-y-3">
+                  <WikiLinkStrip links={wikiLinks} onOpenWikiSlug={onOpenWikiSlug} />
+                  <button
+                    type="button"
+                    onClick={() => onOpenWikiSlug(wikiLinks[0].slug, wikiLinks[0].title)}
+                    className="min-h-10 w-full cursor-pointer rounded-xl border border-[#5CE1E6]/50 bg-[#5CE1E6]/15 px-3 py-2 text-xs font-semibold text-[#CFF6F8] transition hover:bg-[#5CE1E6]/25 hover:text-white"
+                  >
+                    🔎 Open Interactive Wikipedia Reader &amp; Search
+                  </button>
+
                   {wikiLoading && (
                     <div className="animate-pulse space-y-2 py-4">
                       <div className="h-32 w-full rounded-lg bg-white/10" />
@@ -814,7 +868,11 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                         {wikiData.title}
                       </h3>
                       <p className="text-xs leading-relaxed text-[#E8DFCA]/85">
-                        {wikiData.extract}
+                        <WikiRichText
+                          text={wikiData.extract}
+                          onOpenWikiSlug={onOpenWikiSlug}
+                          excludeSlug={event.assets.wikiSlug}
+                        />
                       </p>
                       {wikiData.content_urls?.desktop?.page && (
                         <a

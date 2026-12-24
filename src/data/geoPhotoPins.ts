@@ -163,9 +163,9 @@ export const CHAPTER_GEO_PHOTO_PINS: Record<string, GeoPhotoPin[]> = {
       title: 'Acoma "Sky City" Mesa',
       year: 'JAN 1599',
       caption: '365-foot sheer sandstone monolith assaulted by Zaldívar’s siege column',
-      url: 'https://upload.wikimedia.org/wikipedia/commons/1/1d/Acoma_New_Mexico_1846_-_1847.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/f/f3/Acoma_New_Mexico_1846_-_1847.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled',
       highResUrl:
-        'https://upload.wikimedia.org/wikipedia/commons/1/1d/Acoma_New_Mexico_1846_-_1847.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
+        'https://upload.wikimedia.org/wikipedia/commons/f/f3/Acoma_New_Mexico_1846_-_1847.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original',
       color: '#FF3B30',
       zoomTarget: { zoom: 13.7, pitch: 44, bearing: 26 },
     },

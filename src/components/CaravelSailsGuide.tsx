@@ -36,8 +36,8 @@ export const CaravelSailsGuide: React.FC<CaravelSailsGuideProps> = ({
       <button
         type="button"
         onClick={() => setIsHidden(false)}
-        className={`pointer-events-auto fixed top-3.5 z-20 cursor-pointer rounded-xl border border-[#F4C430]/50 bg-[#070D19]/92 px-3.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[#F4C430] shadow-xl backdrop-blur-xl transition hover:bg-[#F4C430]/20 ${
-          isDrawerCollapsed ? 'left-1/2 -translate-x-1/2' : 'left-[466px]'
+        className={`pointer-events-auto fixed top-[7rem] z-20 cursor-pointer rounded-xl border border-[#F4C430]/50 bg-[#070D19]/92 px-3.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[#F4C430] shadow-xl backdrop-blur-xl transition hover:bg-[#F4C430]/20 ${
+          isDrawerCollapsed ? 'left-1/2 -translate-x-1/2' : 'left-[30rem]'
         }`}
       >
         ⛵ Show Caravel &amp; Sails Physics Page
@@ -49,12 +49,12 @@ export const CaravelSailsGuide: React.FC<CaravelSailsGuideProps> = ({
     <div
       data-draggable-panel
       style={panelStyle}
-      className={`pointer-events-auto fixed top-3.5 z-20 hidden max-h-[calc(100vh-265px)] overflow-y-auto rounded-2xl border border-[#F4C430]/35 bg-[#070D19]/92 p-4 text-left shadow-2xl backdrop-blur-xl lg:block ${
+      className={`pointer-events-auto fixed top-[7rem] z-20 hidden max-h-[calc(100dvh-var(--timeline-height,13rem)-8.5rem)] overflow-y-auto rounded-2xl border border-[#F4C430]/35 bg-[#070D19]/92 p-4 text-left shadow-2xl backdrop-blur-xl xl:block ${
         isDragging ? 'transition-none' : 'transition-all'
       } ${
         isDrawerCollapsed
           ? 'left-1/2 w-[640px] -translate-x-1/2'
-          : 'left-[466px] right-[355px] max-w-[615px]'
+          : 'left-[30rem] right-[355px] max-w-[615px]'
       }`}
     >
       {/* Draggable Header */}
@@ -164,7 +164,7 @@ export const CaravelSailsGuide: React.FC<CaravelSailsGuideProps> = ({
                 step={1}
                 value={windAngleDeg}
                 onChange={(e) => setWindAngleDeg(Number(e.target.value))}
-                className="h-1 flex-1 cursor-pointer accent-[#F4C430]"
+                className="h-1 min-w-0 flex-1 cursor-pointer accent-[#F4C430]"
                 aria-label="Adjust apparent wind angle"
               />
               <span
