@@ -1513,7 +1513,7 @@ export const IBERIAN_ANCESTRAL_LAYERS: IberianAncestralLayer[] = [
     highPct: 15,
     shareLabel: 'About 10–15%',
     confidence: 'medium',
-    measure: 'Approximate genome-wide share in three-source models',
+    measure: 'Genome-wide share in three-source models',
     summary:
       'Iberia sheltered people through the Ice Age. The “Red Lady” of El Mirón and later foragers kept a Magdalenian lineage that vanished elsewhere, while La Braña 1 in León shows Western Hunter-Gatherer ancestry from beyond the Pyrenees. Farmers later absorbed these groups, and their share rose again around 4000 BCE.',
     geography: 'Present across the peninsula, and slightly higher in the north.',
@@ -1532,7 +1532,7 @@ export const IBERIAN_ANCESTRAL_LAYERS: IberianAncestralLayer[] = [
     highPct: 55,
     shareLabel: 'About 50–55%',
     confidence: 'medium',
-    measure: 'Approximate genome-wide share in three-source models',
+    measure: 'Genome-wide share in three-source models',
     summary:
       'Families with roots in Anatolia sailed along the Mediterranean with sheep, wheat, and pottery pressed with cockle shells. They built Iberia’s first villages and, later, the megaliths of Antequera and the walled town of Los Millares. They remain the largest source of Iberian ancestry.',
     geography: 'High everywhere, as in the rest of southern Europe.',
@@ -1551,7 +1551,7 @@ export const IBERIAN_ANCESTRAL_LAYERS: IberianAncestralLayer[] = [
     highPct: 30,
     shareLabel: 'About 25–30%',
     confidence: 'medium',
-    measure: 'Approximate genome-wide Steppe share in three-source models',
+    measure: 'Genome-wide Steppe share in three-source models',
     summary:
       'People from central Europe with Steppe ancestry arrived and, by about 2000 BCE, had replaced about 40% of Iberia’s ancestry and nearly 100% of its male lines. Their Y-DNA line R1b-DF27 still dominates. Celtiberians, Lusitanians, Iberians, and the ancestors of the Basques all descend from this mixture.',
     geography:
