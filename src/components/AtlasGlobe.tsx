@@ -3183,11 +3183,10 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
               ? gallery[(routePos + 1) % gallery.length] ?? gallery[0]
               : undefined;
 
-          const shipClassInfo = resolveRouteShipClassInfo(
-            route.id,
-            v?.vesselKind,
-            power
-          );
+          // Marches, flights, and cables have no vessel, so their card shows no ship type or cargo.
+          const shipClassInfo = v
+            ? resolveRouteShipClassInfo(route.id, v.vesselKind, power)
+            : null;
 
           return {
             routeId: route.id,
@@ -3196,9 +3195,9 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             corridor,
             explorer,
             vesselName,
-            shipClass: shipClassInfo.shipClass,
-            rigSummary: shipClassInfo.rigSummary,
-            shipClassColor: shipClassInfo.accentColor,
+            shipClass: shipClassInfo?.shipClass ?? '',
+            rigSummary: shipClassInfo?.rigSummary ?? '',
+            shipClassColor: shipClassInfo?.accentColor ?? '',
             shipClassLabel: getVesselClassLabel(v?.vesselKind),
             cargo,
             powerLabel: POWER_META[power].shortLabel,
@@ -5028,12 +5027,14 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
               {hoveredRoute.corridor}
             </p>
             <p className="mt-1 text-[10.5px] leading-snug text-[#E8DFCA]/85">
-              <span className="text-white/55">Vessel:</span>{' '}
+              {hoveredRoute.shipClass && <span className="text-white/55">Vessel: </span>}
               {hoveredRoute.vesselName}
             </p>
-            <p className="mt-0.5 text-[10px] leading-snug text-[#5CE1E6]">
-              <span className="text-white/55">Cargo:</span> {hoveredRoute.cargo}
-            </p>
+            {hoveredRoute.shipClass && (
+              <p className="mt-0.5 text-[10px] leading-snug text-[#5CE1E6]">
+                <span className="text-white/55">Cargo:</span> {hoveredRoute.cargo}
+              </p>
+            )}
             <p className="mt-1.5 border-t border-white/10 pt-1 text-[9px] font-medium uppercase tracking-wider text-white/55">
               Click line to fly camera to route ⌖
             </p>
