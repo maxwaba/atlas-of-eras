@@ -667,7 +667,7 @@ function buildCradles(): HistoricalOverlayGeoJSON {
     .label('region', [47.6, 28.7], 'SUMER\nProto-cuneiform, c. 3300 BCE', writing)
     .label('region', [26, 20.6], 'NILE VALLEY\nEgyptian hieroglyphs, c. 3250 BCE', writing)
     .label('region', [114.4, 33.5], 'SHANG CHINA\nOracle-bone script, c. 1250 BCE', writing)
-    .label('region', [-92.6, 20.4], 'MESOAMERICA\nOlmec, Zapotec & Maya scripts', writing)
+    .label('region', [-92.6, 20.4], 'MESOAMERICA\nOlmec, Zapotec & Maya scripts, c. 900–300 BCE', writing)
     .label('region', [42.6, 39.9], 'FERTILE CRESCENT\nWheat, barley, sheep & cattle, c. 9500 BCE', crops)
     .label('region', [115.2, 29.9], 'YANGTZE BASIN\nRice, c. 7000 BCE', crops)
     .label('region', [106.4, 38], 'YELLOW RIVER BASIN\nMillet, c. 6500 BCE', crops)
