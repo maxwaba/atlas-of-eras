@@ -1003,7 +1003,7 @@ const NetworkSession: React.FC<LabProps & { topologyId: NetworkTopologyId; copy:
               id={lossId}
               type="range"
               min={0}
-              max={30}
+              max={20}
               step={1}
               value={Math.round(loss * 100)}
               onChange={(e) => setLoss(Number(e.target.value) / 100)}
