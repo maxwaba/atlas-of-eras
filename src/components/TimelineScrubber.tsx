@@ -45,22 +45,22 @@ interface TimelineScrubberProps {
   onFlyToMilestone?: (milestone: TimelineMilestoneNote) => void;
 }
 
-/** Labels under the timeline. Phones show only the ones marked `mobile`. */
-const SCALE_TICKS: { year: number; label: string; mobile: boolean }[] = [
-  { year: -300000, label: '300k BC', mobile: true },
-  { year: -65000, label: '65k BC', mobile: false },
-  { year: -3500, label: '3500 BC', mobile: false },
-  { year: 1, label: '1 CE', mobile: true },
-  { year: 800, label: '800', mobile: false },
-  { year: 1492, label: '1492', mobile: true },
-  { year: 1610, label: '1610', mobile: false },
-  { year: 1750, label: '1750', mobile: true },
-  { year: 1821, label: '1821', mobile: false },
-  { year: 1914, label: '1914', mobile: true },
-  { year: 1945, label: '1945', mobile: false },
-  { year: 1969, label: '1969', mobile: true },
-  { year: 1991, label: '1991', mobile: false },
-  { year: 2026, label: '2026', mobile: true },
+/** Labels under the timeline. `className` hides the ones that need a wider screen. */
+const SCALE_TICKS: { year: number; label: string; className?: string }[] = [
+  { year: -300000, label: '300k BC' },
+  { year: -65000, label: '65k BC', className: 'hidden xl:block' },
+  { year: -3500, label: '3500 BC', className: 'hidden sm:block' },
+  { year: 1, label: '1 CE' },
+  { year: 800, label: '800', className: 'hidden sm:block' },
+  { year: 1492, label: '1492' },
+  { year: 1610, label: '1610', className: 'hidden sm:block' },
+  { year: 1750, label: '1750' },
+  { year: 1821, label: '1821', className: 'hidden sm:block' },
+  { year: 1914, label: '1914' },
+  { year: 1945, label: '1945', className: 'hidden sm:block' },
+  { year: 1969, label: '1969' },
+  { year: 1991, label: '1991', className: 'hidden sm:block' },
+  { year: 2026, label: '2026' },
 ];
 
 const SEVERITY_BADGE: Record<EventSeverity, { label: string; color: string }> = {
@@ -1016,7 +1016,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = React.memo(
                       : i === SCALE_TICKS.length - 1
                       ? '-translate-x-full'
                       : '-translate-x-1/2'
-                  } ${tick.mobile ? '' : 'hidden sm:block'}`}
+                  } ${tick.className ?? ''}`}
                 >
                   {tick.label}
                 </button>

@@ -618,7 +618,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
         ) : (
           <>
             {/* Powers Legend Strip */}
-            <div className="hidden items-center gap-2.5 rounded-xl border border-white/10 bg-[#090F1C]/78 px-3 py-1.5 text-[10px] text-[#E8DFCA]/85 backdrop-blur-md lg:flex">
+            <div className="hidden items-center gap-2.5 rounded-xl border border-white/10 bg-[#090F1C]/78 px-3 py-1.5 text-[10px] text-[#E8DFCA]/85 backdrop-blur-md xl:flex">
               {POWER_KEYS.map((pKey) => (
                 <span
                   key={pKey}
