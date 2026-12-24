@@ -173,6 +173,83 @@ export interface AdaptiveTrait {
   citations: Citation[];
 }
 
+export type ArchaicSource = 'neanderthal' | 'denisovan' | 'desert';
+
+export interface VariantFrequency {
+  label: string;
+  /** Published frequency in percent. Equal values mean one estimate, not a range. */
+  lowPct: number;
+  highPct: number;
+}
+
+/** DNA from Neanderthals or Denisovans that living people carry, or lack. */
+export interface ArchaicIntrogressedGene {
+  id: string;
+  gene: string;
+  title: string;
+  source: ArchaicSource;
+  carriers: string;
+  color: string;
+  headline: string;
+  summary: string;
+  keyFacts: string[];
+  frequencies: VariantFrequency[];
+  /** What the frequencies measure and which study they come from. */
+  frequencyNote: string | null;
+  /** Limits of the evidence, shown next to the claim they qualify. */
+  debate: string;
+  relatedHomininId: string;
+  wikiLinks: WikiLinkRef[];
+  citations: Citation[];
+}
+
+export interface DiasporaDestination {
+  place: string;
+  detail: string;
+  wikiSlug: string;
+}
+
+export interface IberianRegionalProfile {
+  id: string;
+  name: string;
+  subtitle: string;
+  color: string;
+  headline: string;
+  /** What the headline measures, and in whom. */
+  measure: string;
+  summary: string;
+  keyFacts: string[];
+  americasLink: string;
+  destinations: DiasporaDestination[];
+  debate: string;
+  haplogroups: string[];
+  /** Rough outer rings for the locator map, which clips them to the coastline. */
+  area: LngLat[][];
+  labelAt: LngLat;
+  relatedRouteId: string | null;
+  wikiLinks: WikiLinkRef[];
+  citations: Citation[];
+}
+
+/**
+ * Maternal (mtDNA) and paternal (Y-DNA) lineages for one place. The people
+ * sampled differ from the people behind the genome-wide bars, so each side keeps
+ * its own label and source.
+ */
+export interface AmericasLineageRecord {
+  profileId: string;
+  /** Applies only to this AdmixtureSample label. Omitted when it fits the profile. */
+  sampleLabel?: string;
+  maternal: AdmixtureSample | null;
+  paternal: AdmixtureSample | null;
+  /** What the unlabeled part of a bar holds, when a study didn't break it down. */
+  maternalGap?: string;
+  paternalGap?: string;
+  summary: string;
+  /** Studies that support the summary but have no bar. */
+  summarySources?: Citation[];
+}
+
 const w = (title: string, slug?: string): WikiLinkRef => ({
   title,
   slug: slug ?? title.replace(/ /g, '_'),
@@ -258,6 +335,42 @@ const CITE = {
   evershed2022: cite('Evershed et al., Nature 2022', '10.1038/s41586-022-05010-7'),
   piel2010: cite('Piel et al., Nature Communications 2010', '10.1038/ncomms1104'),
   zeberg2020: cite('Zeberg & Pääbo, Nature 2020', '10.1038/s41586-020-2818-3'),
+  yi2010: cite('Yi et al., Science 2010', '10.1126/science.1190371'),
+  dannemann2016: cite('Dannemann et al., AJHG 2016', '10.1016/j.ajhg.2015.11.015'),
+  sams2016: cite('Sams et al., Genome Biology 2016', '10.1186/s13059-016-1098-6'),
+  zhou2021: cite('Zhou et al., Nature Medicine 2021', '10.1038/s41591-021-01281-1'),
+  deschamps2016: cite('Deschamps et al., AJHG 2016', '10.1016/j.ajhg.2015.11.014'),
+  dannemannKelso2017: cite('Dannemann & Kelso, AJHG 2017', '10.1016/j.ajhg.2017.09.010'),
+  vernot2014: cite('Vernot & Akey, Science 2014', '10.1126/science.1245938'),
+  vernot2016: cite('Vernot et al., Science 2016', '10.1126/science.aad9416'),
+  sankararaman2016: cite('Sankararaman et al., Current Biology 2016', '10.1016/j.cub.2016.03.037'),
+  reilly2022: cite('Reilly et al., Current Biology 2022', '10.1016/j.cub.2022.08.027'),
+  racimo2017: cite('Racimo et al., Molecular Biology and Evolution 2017', '10.1093/molbev/msw283'),
+  sigma2014: cite('SIGMA Type 2 Diabetes Consortium, Nature 2014', '10.1038/nature12828'),
+  atkinson2018: cite('Atkinson et al., Cell 2018', '10.1016/j.cell.2018.06.048'),
+  rodriguezVarela2017: cite('Rodríguez-Varela et al., Current Biology 2017', '10.1016/j.cub.2017.09.059'),
+  serrano2023: cite('Serrano et al., Nature Communications 2023', '10.1038/s41467-023-40198-w'),
+  fregel2009: cite('Fregel et al., BMC Evolutionary Biology 2009', '10.1186/1471-2148-9-181'),
+  fregel2015: cite('Fregel et al., EJHG 2015', '10.1038/ejhg.2014.251'),
+  garciaOlivares2023: cite('García-Olivares et al., iScience 2023', '10.1016/j.isci.2022.105907'),
+  boydBowman1956: cite('Boyd-Bowman, PMLA 1956', '10.2307/460533'),
+  boydBowman1976: cite('Boyd-Bowman, Hispanic American Historical Review 1976', '10.1215/00182168-56.4.580'),
+  bryc2010: cite('Bryc et al., PNAS 2010', '10.1073/pnas.0914618107'),
+  mathias2016: cite('Mathias et al., Nature Communications 2016', '10.1038/ncomms12522'),
+  mendizabal2008: cite('Mendizabal et al., BMC Evolutionary Biology 2008', '10.1186/1471-2148-8-213'),
+  vilar2014: cite('Vilar et al., AJPA 2014', '10.1002/ajpa.22569'),
+  bodner2021: cite('Bodner et al., Genes 2021', '10.3390/genes12091453'),
+  martinezCortes2012: cite('Martínez-Cortés et al., J. Human Genetics 2012', '10.1038/jhg.2012.67'),
+  merriwether1997: cite('Merriwether et al., AJPA 1997', '10.1002/(sici)1096-8644(199702)102:2<153::aid-ajpa1>3.0.co;2-#'),
+  carvajal2000: cite('Carvajal-Carmona et al., AJHG 2000', '10.1016/s0002-9297(07)62956-5'),
+  conley2017: cite('Conley et al., G3 2017', '10.1534/g3.117.1118'),
+  gomezCarballa2012: cite('Gómez-Carballa et al., AJPA 2012', '10.1002/ajpa.21629'),
+  castroGuerra2011: cite('Castro de Guerra et al., Human Biology 2011', '10.3378/027.083.0302'),
+  martinez2007: cite('Martínez et al., Human Biology 2007', '10.1353/hub.2007.0032'),
+  corach2010: cite('Corach et al., Annals of Human Genetics 2010', '10.1111/j.1469-1809.2009.00556.x'),
+  vieiraMachado2016: cite('Vieira-Machado et al., Genetics and Molecular Biology 2016', '10.1590/1678-4685-gmb-2015-0273'),
+  alvesSilva2000: cite('Alves-Silva et al., AJHG 2000', '10.1086/303004'),
+  carvalhoSilva2001: cite('Carvalho-Silva et al., AJHG 2001', '10.1086/316931'),
 } satisfies Record<string, Citation>;
 
 export const ANCESTRY_META: Record<AncestryKey, { label: string; color: string }> = {
@@ -265,6 +378,12 @@ export const ANCESTRY_META: Record<AncestryKey, { label: string; color: string }
   indigenous: { label: 'Indigenous American', color: '#FF7B39' },
   african: { label: 'African', color: '#34D399' },
   asian: { label: 'East Asian', color: '#A78BFA' },
+};
+
+export const ARCHAIC_SOURCE_META: Record<ArchaicSource, { label: string; color: string }> = {
+  neanderthal: { label: 'From Neanderthals', color: '#5CE1E6' },
+  denisovan: { label: 'From Denisovans or a close relative', color: '#A78BFA' },
+  desert: { label: 'Where archaic DNA is missing', color: '#94A3B8' },
 };
 
 export const MIGRATION_ERA_META: Record<MigrationEra, { label: string; color: string }> = {
@@ -583,6 +702,197 @@ export const HOMININ_SPECIES: HomininSpecies[] = [
       w('Mende people'),
     ],
     citations: [CITE.durvasula2020, CITE.ragsdale2023],
+  },
+];
+
+/* ----------------------------------------------------------------------------
+ * Archaic genes in living people
+ * -------------------------------------------------------------------------- */
+
+export const ARCHAIC_GENES_NOTE =
+  'Almost everyone carries some archaic DNA. These are the variants with the best evidence for an effect. Most do a small amount, and none makes a person more or less human.';
+
+export const ARCHAIC_INTROGRESSED_GENES: ArchaicIntrogressedGene[] = [
+  {
+    id: 'gene-epas1',
+    gene: 'EPAS1',
+    title: 'Breathing thin air in Tibet',
+    source: 'denisovan',
+    carriers: 'Tibetans, and a small share of Han Chinese',
+    color: '#A78BFA',
+    headline: 'A Denisovan-like gene keeps blood from thickening at high altitude',
+    summary:
+      'At high altitude, most people make more red blood cells. Over time that thickens the blood and strains the heart. Tibetans carry a version of EPAS1 that limits the rise in hemoglobin. In 2014, researchers found that the DNA around it matches the Denisovan genome so closely that only interbreeding explains it.',
+    keyFacts: [
+      'Much of the Tibetan Plateau stands more than 4,000 m above sea level, where the oxygen pressure is about 40% lower than at sea level.',
+      'One EPAS1 variant differs in frequency by 78 percentage points between Tibetans and Han Chinese, the fastest change reported for any human gene when it was found in 2010.',
+      'A worldwide search found the full haplotype only in Tibetans, in Denisovans, and at very low frequency in Han Chinese.',
+    ],
+    frequencies: [],
+    frequencyNote: null,
+    debate:
+      'The donors were Denisovans or close relatives of theirs. The one high-coverage Denisovan genome comes from Siberia, not Tibet, so the exact group is unknown.',
+    relatedHomininId: 'hominin-denisovan',
+    wikiLinks: [w('EPAS1'), w('High-altitude adaptation in humans'), w('Tibetan Plateau'), w('Tibetans'), w('Polycythemia')],
+    citations: [CITE.huerta2014, CITE.yi2010],
+  },
+  {
+    id: 'gene-tlr',
+    gene: 'TLR1 · TLR6 · TLR10',
+    title: 'Sensors for bacteria and fungi',
+    source: 'neanderthal',
+    carriers: 'People across Eurasia and the Americas',
+    color: '#5CE1E6',
+    headline: 'Three archaic versions of one immune cluster entered our genome',
+    summary:
+      'Toll-like receptors sit on immune cells and recognize bacteria, fungi, and parasites. Three neighboring genes, TLR1, TLR6, and TLR10, carry two Neanderthal-like versions and one Denisovan-like version in living people. Neanderthals had faced Eurasian germs for hundreds of thousands of years before modern humans arrived.',
+    keyFacts: [
+      'The archaic versions change how strongly immune cells switch these genes on.',
+      'The same variants are associated with greater resistance to microbes and with more allergic disease.',
+      'Innate immunity genes as a group carry more Neanderthal ancestry than other protein-coding genes.',
+    ],
+    frequencies: [
+      { label: 'Populations in Asia', lowPct: 21.7, highPct: 53.5 },
+      { label: 'Populations in Europe', lowPct: 14.8, highPct: 39.3 },
+    ],
+    frequencyNote:
+      'Share of chromosomes with any of the three archaic versions, across 1000 Genomes populations (Dannemann et al. 2016). In Europe, the highest values are in Tuscany and Iberia.',
+    debate:
+      'High frequencies suggest natural selection, but researchers can’t name the disease that drove it.',
+    relatedHomininId: 'hominin-neanderthal',
+    wikiLinks: [w('Toll-like receptor'), w('TLR1', 'Toll-like_receptor_1'), w('TLR6', 'Toll-like_receptor_6'), w('TLR10', 'Toll-like_receptor_10'), w('Innate immune system')],
+    citations: [CITE.dannemann2016, CITE.deschamps2016],
+  },
+  {
+    id: 'gene-oas1',
+    gene: 'OAS1 · OAS2 · OAS3',
+    title: 'An alarm for RNA viruses',
+    source: 'neanderthal',
+    carriers: 'Most populations outside sub-Saharan Africa',
+    color: '#38BDF8',
+    headline: 'Neanderthals returned a virus defense that our ancestors had lost',
+    summary:
+      'OAS proteins detect the RNA of invading viruses and help cells destroy it. The Neanderthal version of this cluster includes a form of OAS1 that encodes a more active protein. That form is ancient and still exists in Africa, but the people who left Africa had lost it. Interbreeding brought it back.',
+    keyFacts: [
+      'Its frequency in Europe rose faster than chance predicts, which points to natural selection.',
+      'In a 2021 study of people with European ancestry, the Neanderthal form of OAS1 was linked to milder COVID-19.',
+      'A different Neanderthal segment, on chromosome 3, has the opposite effect and raises the risk of severe COVID-19.',
+    ],
+    frequencies: [{ label: 'Europeans', lowPct: 38, highPct: 38 }],
+    frequencyNote: 'Approximate share of chromosomes with the Neanderthal haplotype (Sams et al. 2016).',
+    debate:
+      'Nobody knows which past epidemics favored this haplotype. COVID-19 is far too recent to explain its spread.',
+    relatedHomininId: 'hominin-neanderthal',
+    wikiLinks: [w('OAS1'), w('Innate immune system'), w('Neanderthal genetics'), w('Interbreeding between archaic and modern humans')],
+    citations: [CITE.sams2016, CITE.zhou2021, CITE.zeberg2020],
+  },
+  {
+    id: 'gene-skin-keratin',
+    gene: 'BNC2 · OCA2 · keratin genes',
+    title: 'Skin, hair, and northern light',
+    source: 'neanderthal',
+    carriers: 'BNC2 mostly in Europe, OCA2 mostly in East Asia',
+    color: '#FBBF24',
+    headline: 'Neanderthal DNA is concentrated near genes for skin and hair',
+    summary:
+      'Two 2014 studies found unusually high Neanderthal ancestry near genes that build skin and hair, including those for keratin filaments. Around BNC2, which is associated with skin pigmentation and freckling, about 70% of European chromosomes carry a Neanderthal haplotype. Around OCA2, which affects skin, hair, and eye color, East Asians carry one most often.',
+    keyFacts: [
+      'Keratin toughens skin, hair, and nails, so these variants may have helped with cold, sunlight, water loss, or germs.',
+      'Neanderthal ancestry doesn’t mean pale skin. Inherited variants include some linked to lighter skin and others linked to darker skin.',
+      'Most of the variation in human skin color comes from other genes. Light skin became common in Europe long after Neanderthals disappeared.',
+    ],
+    frequencies: [
+      { label: 'BNC2 in Europeans', lowPct: 70, highPct: 70 },
+      { label: 'OCA2 in East Asians', lowPct: 60, highPct: 60 },
+      { label: 'OCA2 in Europeans, South Asians, and Melanesians', lowPct: 20, highPct: 30 },
+    ],
+    frequencyNote: 'Approximate share of chromosomes with the Neanderthal haplotype (reviewed in Reilly et al. 2022).',
+    debate:
+      'The link to northern sunlight is a hypothesis. The studies show that these segments spread, not which advantage spread them.',
+    relatedHomininId: 'hominin-neanderthal',
+    wikiLinks: [w('BNC2', 'Zinc_finger_protein_basonuclin-2'), w('OCA2', 'P_protein'), w('Keratin'), w('Human skin color'), w('Neanderthal genetics')],
+    citations: [CITE.sankararaman2014, CITE.vernot2014, CITE.dannemannKelso2017, CITE.reilly2022],
+  },
+  {
+    id: 'gene-tbx15-wars2',
+    gene: 'TBX15 · WARS2',
+    title: 'Body fat and Arctic cold',
+    source: 'denisovan',
+    carriers: 'Inuit in Greenland, Indigenous Americans, and many East Asians',
+    color: '#818CF8',
+    headline: 'A Denisovan-like segment is very common in Indigenous Americans',
+    summary:
+      'This segment shows the second-strongest signal of natural selection found in Greenlandic Inuit. It closely resembles the Denisovan genome, and it affects how fat is distributed around the body. TBX15 also helps form brown fat, which burns energy to make heat.',
+    keyFacts: [
+      'It is common well beyond the Arctic, so selection may have begun in Asia or Beringia, before people spread through the Americas.',
+      'In a Lima sample chosen for high Indigenous ancestry, 98% of chromosomes carry it.',
+      'The segment changes how active both genes are in several tissues, including fat under the skin.',
+    ],
+    frequencies: [
+      { label: 'Indigenous Americans', lowPct: 89.1, highPct: 89.1 },
+      { label: 'Central Asia and Siberia', lowPct: 64.8, highPct: 64.8 },
+      { label: 'East Asia', lowPct: 46.4, highPct: 46.4 },
+      { label: 'Oceania', lowPct: 20.4, highPct: 20.4 },
+      { label: 'Africa', lowPct: 1.1, highPct: 1.1 },
+    ],
+    frequencyNote: 'Frequency of the marker rs2298080 in the Simons Genome Diversity Project (Racimo et al. 2017).',
+    debate:
+      'Cold adaptation is a strong candidate explanation, not a proven one. Nobody has shown that carriers produce more heat.',
+    relatedHomininId: 'hominin-denisovan',
+    wikiLinks: [w('TBX15'), w('WARS2', 'Tryptophan–tRNA_ligase,_mitochondrial'), w('Brown adipose tissue'), w('Thermogenesis'), w('Greenlandic Inuit'), w('Beringia')],
+    citations: [CITE.racimo2017],
+  },
+  {
+    id: 'gene-slc16a11',
+    gene: 'SLC16A11',
+    title: 'From Neanderthals to Mexico and the Andes',
+    source: 'neanderthal',
+    carriers: 'Indigenous Americans and Latin Americans',
+    color: '#FF7B39',
+    headline: 'A Neanderthal haplotype crossed Beringia and is now common in Latin America',
+    summary:
+      'This gene is active in the liver and affects how cells handle fat. A study of 8,214 Mexicans and other Latin Americans found a version with four changes to the protein. It matches a Neanderthal genome from the Altai Mountains. The ancestors of Indigenous Americans carried it from Asia, and their descendants passed it to Mestizo families across Spanish America.',
+    keyFacts: [
+      'Each copy is associated with about a 20% higher risk of type 2 diabetes. Many other genes, diet, income, and access to care also shape that risk.',
+      'It is rare or absent in European and African samples, so earlier studies of mostly European volunteers missed it.',
+      'Latin Americans don’t have more Neanderthal ancestry overall. They carry about 2%, like other people outside Africa.',
+    ],
+    frequencies: [
+      { label: 'Indigenous American samples', lowPct: 50, highPct: 50 },
+      { label: 'Mexican Americans', lowPct: 26, highPct: 26 },
+      { label: 'East Asian samples', lowPct: 10, highPct: 10 },
+      { label: 'European Americans', lowPct: 2, highPct: 2 },
+    ],
+    frequencyNote: 'Approximate share of chromosomes with the haplotype. For Indigenous American samples, 50% is the upper end (SIGMA Consortium 2014).',
+    debate:
+      'Why it became so common is unknown. It might have helped people survive scarce food, or it might have spread by chance in a small founding population.',
+    relatedHomininId: 'hominin-neanderthal',
+    wikiLinks: [w('SLC16A11', 'Monocarboxylate_transporter_11'), w('Type 2 diabetes'), w('Beringia'), w('Genetic history of the Indigenous peoples of the Americas'), w('Mestizo')],
+    citations: [CITE.sigma2014],
+  },
+  {
+    id: 'gene-archaic-deserts',
+    gene: 'FOXP2 region · X chromosome',
+    title: 'The archaic “deserts”',
+    source: 'desert',
+    carriers: 'Everyone, in the same places',
+    color: '#94A3B8',
+    headline: 'Some parts of our genome have almost no archaic DNA',
+    summary:
+      'Archaic DNA isn’t spread evenly. Long stretches called deserts have almost none in any population studied. Natural selection probably removed archaic variants that worked poorly in modern human bodies. One of the largest deserts, on chromosome 7, contains FOXP2, a gene tied to speech and language.',
+    keyFacts: [
+      'Four stretches of at least 10 million DNA letters lack both Neanderthal and Denisovan ancestry. The one with FOXP2 spans 108–128 million on chromosome 7.',
+      'The X chromosome has about one-fifth of the Neanderthal ancestry found on other chromosomes.',
+      'Genes most active in the testes have less archaic DNA, a sign that some sons of mixed parents may have been less fertile.',
+      'Deserts also hold more genes active in the developing cortex and the adult striatum than chance predicts.',
+    ],
+    frequencies: [],
+    frequencyNote: null,
+    debate:
+      'This doesn’t show that Neanderthals couldn’t speak. They had the same two protein changes in FOXP2 that we do, and a 2018 study found no recent selection on the gene. The desert holds many other genes, and changes in chromosome structure could explain part of the pattern.',
+    relatedHomininId: 'hominin-neanderthal',
+    wikiLinks: [w('FOXP2'), w('X chromosome'), w('Origin of language'), w('Introgression'), w('Interbreeding between archaic and modern humans')],
+    citations: [CITE.sankararaman2014, CITE.vernot2016, CITE.sankararaman2016, CITE.atkinson2018],
   },
 ];
 
@@ -1640,6 +1950,162 @@ export const IBERIAN_ANCESTRAL_LAYERS: IberianAncestralLayer[] = [
   },
 ];
 
+/* ----------------------------------------------------------------------------
+ * Regions of Iberia and the Canary Islands
+ * -------------------------------------------------------------------------- */
+
+/** Simplified from the public domain Natural Earth 1:50m coastline. */
+export const IBERIA_MAP_OUTLINE: LngLat[] = [
+  [-1.79, 43.41], [-2.34, 43.33], [-2.88, 43.45], [-3.05, 43.37], [-3.6, 43.52], [-4.52, 43.42], [-5.85, 43.65], [-7.06, 43.55],
+  [-7.7, 43.76], [-8.26, 43.58], [-8.25, 43.44], [-8.36, 43.4], [-8.87, 43.33], [-9.18, 43.17], [-9.24, 42.98], [-8.93, 42.8],
+  [-9.03, 42.59], [-8.81, 42.64], [-8.73, 42.41], [-8.82, 42.29], [-8.69, 42.27], [-8.89, 42.11], [-8.88, 41.95], [-8.78, 41.94],
+  [-8.89, 41.76], [-8.76, 41.7], [-8.68, 40.75], [-8.84, 40.12], [-9.15, 39.54], [-9.37, 39.34], [-9.48, 38.8], [-9.36, 38.7],
+  [-9.14, 38.74], [-8.79, 39.08], [-8.94, 39], [-9.02, 38.75], [-9.25, 38.66], [-9.21, 38.45], [-8.8, 38.52], [-8.67, 38.42],
+  [-8.88, 38.45], [-8.81, 37.43], [-9, 37.03], [-8.6, 37.12], [-7.83, 37.01], [-6.86, 37.28], [-6.88, 37.19], [-6.4, 36.83],
+  [-6.22, 36.91], [-6.41, 36.73], [-6.38, 36.64], [-6.04, 36.19], [-5.63, 36.03], [-5.36, 36.13], [-5.17, 36.42], [-4.67, 36.51],
+  [-4.37, 36.72], [-2.79, 36.71], [-2.45, 36.83], [-2.19, 36.75], [-1.64, 37.39], [-1.33, 37.56], [-0.72, 37.63], [-0.81, 37.77],
+  [-0.52, 38.32], [0.2, 38.76], [-0.13, 38.97], [-0.33, 39.42], [-0.08, 39.88], [0.6, 40.61], [0.86, 40.69], [0.71, 40.82],
+  [1.03, 41.06], [2.08, 41.29], [3.15, 41.86], [3.25, 41.94], [3.17, 42.26], [3.31, 42.29], [3.21, 42.43], [2.5, 42.35],
+  [1.95, 42.4], [1.45, 42.6], [0.7, 42.8], [0, 42.7], [-0.55, 42.8], [-1.3, 43.05], [-1.55, 43.28],
+];
+
+export const IBERIAN_REGIONS_NOTE =
+  'Four regions that shaped the Americas. Differences between them are small. People from any two parts of Iberia share almost all of their ancestry.';
+
+export const IBERIAN_REGIONAL_PROFILES: IberianRegionalProfile[] = [
+  {
+    id: 'region-western-iberia',
+    name: 'Galicia & Portugal',
+    subtitle: 'The Atlantic west',
+    color: '#34D399',
+    headline: 'Up to about 11% North African ancestry, the highest in Iberia',
+    measure:
+      'Northwest African share of the genome in Bycroft et al. 2019, which measured 0–11% across 1,413 people from Spain.',
+    summary:
+      'Galicians and Portuguese form one genetic group in the largest study of the peninsula. Its main divisions run from north to south, like the languages and kingdoms of about 1300 CE, and they ignore the modern border between Spain and Portugal. Christian kingdoms expanded southward in parallel strips, and each strip kept its own speech and its own ancestry.',
+    keyFacts: [
+      'Galicia’s North African share is a surprise, because most of Galicia spent little or no time under Muslim rule. Movement between Portugal and Galicia in later centuries is the likely explanation.',
+      'Genetic dating puts most of the mixing between 860 and 1120 CE, in the first half of Muslim rule.',
+      'Families in Galicia differ over very short distances. The study could separate some groups that live less than 10 km apart.',
+    ],
+    americasLink:
+      'Portuguese settlers from Minho, the Azores, and Madeira founded colonial Brazil. Galicians emigrated later, and in very large numbers, to Argentina, Uruguay, Cuba, and Brazil between about 1850 and 1960. In much of Latin America, “gallego” became a word for any Spaniard.',
+    destinations: [],
+    debate:
+      'The Suebi ruled this area from 409 to 585 CE, but no study has isolated a Suebi share in people today.',
+    haplogroups: ['Y: R1b-DF27, E-M81 (Amazigh)', 'mtDNA: H, U6 (North African, uncommon)'],
+    area: [
+      [[-7.03, 44.5], [-7.03, 43.55], [-7, 43], [-6.8, 42.5], [-6.9, 41.95], [-6.55, 41.95], [-6.2, 41.6], [-6.5, 41.2], [-6.9, 41], [-6.8, 40.4], [-7, 40.2], [-6.95, 39.7], [-7.5, 39.65], [-7.3, 39.2], [-7, 38.9], [-7.25, 38.6], [-7.3, 38.4], [-7, 38.1], [-7.4, 37.8], [-7.5, 37.5], [-7.4, 37.1], [-7.4, 36.3], [-10.6, 36.3], [-10.6, 44.5]],
+    ],
+    labelAt: [-8.15, 40.9],
+    relatedRouteId: 'amazigh-arab-al-andalus',
+    wikiLinks: [w('Galicia (Spain)'), w('Portugal'), w('Galician–Portuguese'), w('Kingdom of the Suebi'), w('Kingdom of Galicia'), w('Castro culture'), w('Genetic history of the Iberian Peninsula')],
+    citations: [CITE.bycroft2019, CITE.olalde2019],
+  },
+  {
+    id: 'region-basque-navarre',
+    name: 'Basque Country & Navarre',
+    subtitle: 'The western Pyrenees',
+    color: '#F87171',
+    headline: 'The closest living match to Iron Age Iberians',
+    measure:
+      'Comparison with 271 ancient Iberian genomes (Olalde et al. 2019). North African ancestry here is among the lowest in Spain.',
+    summary:
+      'Basques aren’t a relic of the Ice Age. They carry the same three ancestries as other Iberians: hunter-gatherers, Anatolian farmers, and Steppe newcomers. What sets them apart is what came later. They took in little of the Roman-era and North African ancestry that reached the rest of the peninsula.',
+    keyFacts: [
+      'Up to 70% of Basque men carry the paternal line R1b-DF27, which arrived with Steppe ancestry in the Bronze Age.',
+      'Their language, Euskara, has no known living relative and was spoken before Latin and probably before Celtic reached the area.',
+      'Basque-like ancestry spread south into the rest of Spain between about 1190 and 1514 CE, during the Reconquista.',
+    ],
+    americasLink:
+      'Basques were a small share of emigrants but an influential one. They worked as sailors, shipbuilders, miners, and merchants, and their surnames are common in Chile, Argentina, Colombia, and northern Mexico. From 1728, a Basque company controlled Venezuela’s cacao trade.',
+    destinations: [],
+    debate:
+      'Steppe ancestry and Indo-European languages usually spread together, but the Basques have one without the other. Nobody has a full explanation.',
+    haplogroups: ['Y: R1b-DF27 (up to 70% of men)', 'mtDNA: H, U5b, J1c'],
+    area: [
+      [[-3.4, 44], [-3.4, 43.2], [-3, 42.9], [-2.9, 42.5], [-2.5, 42.5], [-2.3, 42.4], [-1.9, 42.2], [-1.7, 41.95], [-1.3, 41.95], [-1.3, 42.4], [-0.75, 42.8], [-0.7, 43.1], [-1.3, 43.3], [-1.6, 44]],
+    ],
+    labelAt: [-2.1, 42.92],
+    relatedRouteId: 'yamnaya-steppe-pastoralists',
+    wikiLinks: [w('Basque Country (greater region)'), w('Navarre'), w('Origin of the Basques'), w('Basque language'), w('Haplogroup R-DF27'), w('Vasconic languages'), w('Guipuzcoan Company of Caracas')],
+    citations: [CITE.olalde2019, CITE.bycroft2019, CITE.soleMorata2017],
+  },
+  {
+    id: 'region-western-andalusia-extremadura',
+    name: 'Western Andalusia & Extremadura',
+    subtitle: 'Seville, Huelva, Cádiz, Badajoz & Cáceres',
+    color: '#F4C430',
+    headline: 'A leading source of early settlers and conquistadors',
+    measure:
+      'Based on emigration records, not DNA. Passenger lists are incomplete, so the shares are approximate.',
+    summary:
+      'Columbus sailed from Palos de la Frontera in Huelva, and for more than 200 years ships for the Indies cleared through Seville or Cádiz. Andalusia sent more of the earliest settlers than any other region. Extremadura, a thinly settled frontier, sent many conquistadors, including Hernán Cortés from Medellín and Francisco Pizarro from Trujillo.',
+    keyFacts: [
+      'In a 2025 count by economic historians Leticia Arroyo Abad and José-Antonio Espín-Sánchez, the provinces of Seville, Cádiz, and Badajoz supplied more than 40% of colonial-era emigrants with a known origin.',
+      'After Granada fell in 1492 and the Moriscos were expelled from 1609, settlers from the north moved in. People in southern Spain today carry less North African ancestry than people buried there in the Muslim period.',
+      'A genetic cluster that spans Portugal and Andalusia shows Iberia’s strongest trace of sub-Saharan African ancestry. Seville and Lisbon both had large African communities by the 1500s.',
+    ],
+    americasLink:
+      'Early Andalusian settlers shaped Caribbean and coastal Spanish, including the use of “s” where northern Spain says “th”. Their mix of Iberian, Roman-era, North African, and some Sephardic ancestry is the main European source in the oldest colonial populations.',
+    destinations: [],
+    debate:
+      'Many people traveled without a license, or gave Seville as home because they had lived there while they waited for a ship.',
+    haplogroups: ['Y: R1b-DF27, J2, E-M81', 'mtDNA: H, U6 and L (uncommon)'],
+    area: [
+      [[-7, 40.2], [-6, 40.25], [-5.4, 40.1], [-5.35, 39.6], [-5, 39.3], [-4.7, 39], [-5.1, 38.6], [-5.5, 38.2], [-5.4, 38], [-5.1, 37.6], [-4.7, 37.3], [-5, 37], [-5.4, 36.9], [-5.3, 36.5], [-5.3, 35.8], [-7.4, 35.8], [-7.4, 37.1], [-7.5, 37.5], [-7.4, 37.8], [-7, 38.1], [-7.3, 38.4], [-7.25, 38.6], [-7, 38.9], [-7.3, 39.2], [-7.5, 39.65], [-6.95, 39.7]],
+    ],
+    labelAt: [-6.1, 38.45],
+    relatedRouteId: 'iberian-atlantic-migration',
+    wikiLinks: [w('Andalusia'), w('Extremadura'), w('Casa de Contratación'), w('Seville'), w('Palos de la Frontera'), w('Trujillo, Spain'), w('Andalusian Spanish'), w('Spanish diaspora')],
+    citations: [CITE.boydBowman1956, CITE.boydBowman1976, CITE.bycroft2019, CITE.olalde2019],
+  },
+  {
+    id: 'region-canary-islands',
+    name: 'Canary Islands',
+    subtitle: 'Guanches, Castilians & Portuguese',
+    color: '#5CE1E6',
+    headline: '16–31% Indigenous Canarian ancestry, across the genome',
+    measure:
+      'Estimated from two present-day people from Gran Canaria (Rodríguez-Varela et al. 2017), so read it as a rough guide.',
+    summary:
+      'The islands’ first people, often called Guanches, came from North Africa and were related to the Amazigh. Castile conquered the islands between 1402 and 1496. War, disease, and enslavement killed many, but Indigenous women in particular have descendants throughout the islands. The Canaries then became the last stop before the Americas, and Canarian families became some of Spain’s most important colonists.',
+    keyFacts: [
+      'Mother’s line: a 2023 study of 896 islanders traced more than 60% of maternal lines to the Indigenous people. An earlier estimate was 42%.',
+      'The Canarian maternal line U6b1a occurs in about 10% of islanders, and in 44% of people on La Gomera.',
+      'Father’s line: the Amazigh line E-M81 fell from about 27% of Indigenous remains to 8% of men today, because European men replaced most Indigenous men.',
+      'Among European maternal sources, Portugal and Galicia left the clearest mark.',
+    ],
+    americasLink:
+      'Canarian emigrants, called Isleños, often left as whole families, unlike most early Spanish settlers. Their DNA is traceable. In a study of 245 Cubans, most of the North African (U6) maternal lines belonged to the Canarian branch U6b1.',
+    destinations: [
+      { place: 'Cuba', detail: 'Arrivals from the 1500s into the 1900s, many to grow tobacco', wikiSlug: 'Canary_Islanders' },
+      { place: 'Dominican Republic', detail: '97 families founded San Carlos de Tenerife, now part of Santo Domingo, in 1684', wikiSlug: 'San_Carlos,_Distrito_Nacional' },
+      { place: 'Puerto Rico', detail: 'Family settlement through the 1700s and 1800s', wikiSlug: 'Isleños' },
+      { place: 'Venezuela', detail: 'Colonial settlers, then a large wave in the 1900s', wikiSlug: 'Spanish_immigration_to_Venezuela' },
+      { place: 'Montevideo, Uruguay', detail: 'Among the first families to settle the city, in the 1720s', wikiSlug: 'Montevideo' },
+      { place: 'San Antonio, Texas', detail: '16 families founded the town’s first civil government in 1731', wikiSlug: 'History_of_San_Antonio' },
+      { place: 'St. Bernard Parish, Louisiana', detail: 'About 2,000 people settled in Louisiana between 1778 and 1783', wikiSlug: 'Isleños_(Louisiana)' },
+    ],
+    debate:
+      'Estimates of Indigenous ancestry vary by method and by island. “Guanche” strictly means the people of Tenerife, though many writers use it for all the islands.',
+    haplogroups: ['Y: E-M81 (Amazigh), R1b (European)', 'mtDNA: U6b1a, H1cf, T2c1d2, L3b1a (Indigenous Canarian)'],
+    area: [
+      [[-16.33, 28.38], [-16.42, 28.15], [-16.54, 28.03], [-16.66, 28.01], [-16.91, 28.34], [-16.52, 28.41], [-16.32, 28.56], [-16.12, 28.58], [-16.12, 28.53]],
+      [[-13.72, 28.91], [-13.78, 28.85], [-13.86, 28.87], [-13.82, 29.01], [-13.54, 29.14], [-13.46, 29.24], [-13.42, 29.2], [-13.48, 29.01], [-13.55, 28.96]],
+      [[-14.2, 28.17], [-14.33, 28.06], [-14.49, 28.1], [-14.23, 28.22], [-13.95, 28.74], [-13.86, 28.74], [-13.83, 28.69], [-13.93, 28.25]],
+      [[-15.4, 28.15], [-15.39, 27.87], [-15.44, 27.81], [-15.56, 27.75], [-15.71, 27.78], [-15.81, 27.89], [-15.81, 27.99], [-15.68, 28.15], [-15.42, 28.16]],
+      [[-17.18, 28.02], [-17.27, 28.04], [-17.32, 28.12], [-17.26, 28.2], [-17.13, 28.16], [-17.1, 28.08]],
+      [[-17.89, 27.81], [-17.98, 27.65], [-18.14, 27.73], [-18.16, 27.76], [-18.04, 27.77], [-17.92, 27.85]],
+      [[-17.83, 28.49], [-18, 28.76], [-17.93, 28.84], [-17.8, 28.85], [-17.74, 28.79], [-17.76, 28.57]],
+    ],
+    labelAt: [-15.8, 28.4],
+    relatedRouteId: 'iberian-atlantic-migration',
+    wikiLinks: [w('Canary Islands'), w('Guanches'), w('Canary Islanders'), w('Isleños'), w('Isleños (Louisiana)'), w('Conquest of the Canary Islands'), w('La Gomera'), w('Silbo Gomero'), w('Haplogroup U')],
+    citations: [CITE.rodriguezVarela2017, CITE.serrano2023, CITE.garciaOlivares2023, CITE.fregel2015, CITE.fregel2009, CITE.mendizabal2008],
+  },
+];
+
 export const AMERICAS_ADMIXTURE_NOTE =
   'Each bar shows the average of one group of volunteers. Within every country, individuals range from almost entirely one ancestry to almost entirely another, and cities, regions, and studies differ.';
 
@@ -1803,6 +2269,199 @@ export const AMERICAS_ADMIXTURE_PROFILES: AmericasAdmixtureProfile[] = [
     wikiLinks: [w('Demographics of Brazil'), w('Afro-Brazilians'), w('Tupi people'), w('Indigenous peoples in Brazil'), w('Japanese Brazilians'), w('Italian Brazilians'), w('Lebanese Brazilians'), w('Candomblé'), w('Pardo Brazilians'), w('Quilombo')],
     citations: [CITE.pena2011, CITE.nunes2025, CITE.ruizLinares2014],
   },
+  {
+    id: 'admixture-dominican-republic',
+    name: 'Dominican Republic & Hispaniola',
+    subtitle: 'The first Spanish colony in the Americas',
+    color: '#2DD4BF',
+    samples: [
+      { label: 'Dominicans in a New York asthma study (47 people)', shares: { european: 52, african: 38, indigenous: 9 }, source: CITE.mathias2016 },
+    ],
+    highlight:
+      'Santo Domingo, settled in 1496, is where the mixing of the Indigenous, European, and African peoples of the Americas began.',
+    narrative: [
+      'Taíno people met the first Spanish colonists here, and the first enslaved Africans in Spanish America arrived in the early 1500s. The first sugar mill in the Americas opened on the island in 1516. An uprising of enslaved Wolof people followed in 1522.',
+      'Hispaniola then split. France built a plantation colony in the west, which became Haiti, while the Spanish east stayed poor, rural, and more mixed. In one study, Haitians averaged 84% West African ancestry. Up to 22% of Dominicans carry an Indigenous maternal line, but almost no Haitians do.',
+      'These 47 people may not represent the whole country, but an earlier study found a similar African average of 41.8%. African ancestry arrived in at least two waves. The older segments resemble coastal West Africa, and the longer, younger ones resemble West-Central Africa. Canary Islanders joined in the 1680s, and one of the 47 people carries a Canarian maternal line.',
+    ],
+    foundingPeoples: ['Taíno', 'Andalusians', 'Canary Islanders', 'Wolof', 'Kongo', 'Mandinka', 'Haitians'],
+    flyTarget: { lng: -70.4, lat: 18.9, zoom: 6.4 },
+    relatedRouteId: 'african-diaspora-forced-migration',
+    wikiLinks: [w('Dominican Republic'), w('Hispaniola'), w('Mixed-race Dominicans'), w('Afro-Dominicans'), w('Captaincy General of Santo Domingo'), w('Taíno'), w('Maroons'), w('Haiti')],
+    citations: [CITE.mathias2016, CITE.dAtanasio2020, CITE.morenoEstrada2013, CITE.bryc2010],
+  },
+  {
+    id: 'admixture-chile',
+    name: 'Chile',
+    subtitle: 'Mapuche, Diaguita, Aymara & Spanish roots',
+    color: '#F472B6',
+    samples: [
+      { label: 'Chileans, north to south (313 people)', shares: { european: 54.4, indigenous: 43.2, african: 2.4 }, source: CITE.eyheramendy2015 },
+      { label: 'Chile (CANDELA, 1,561 people)', shares: { european: 49, indigenous: 48, african: 5 }, source: CITE.ruizLinares2014 },
+      { label: 'Santiago (27 people)', shares: { european: 57.2, indigenous: 38.7, african: 2.5, asian: 1.7 }, source: CITE.homburger2015 },
+    ],
+    highlight:
+      '88% of 659 newborns in three regions of Chile carry an Indigenous maternal line. In the 2017 census, about one Chilean in eight identified as Indigenous.',
+    narrative: [
+      'Spanish settlers and soldiers mixed with Indigenous families in the central valley from the 1540s. South of the Biobío River, the Mapuche stayed independent until the 1880s.',
+      'Indigenous ancestry reflects local peoples: Aymara in the far north, Diaguita in the near north, and Mapuche and Huilliche in the south. European ancestry peaks in the central regions. African ancestry falls steadily from 3.9% in the north to 1.3% in the far south.',
+      'Later immigrants included Basques in the 1700s, Germans around Valdivia and Osorno from the 1850s, and Croatians, Italians, and Palestinians after about 1880. Immigration to Chile was much smaller than immigration to Argentina.',
+    ],
+    foundingPeoples: ['Mapuche', 'Huilliche', 'Diaguita', 'Aymara', 'Castilians', 'Andalusians', 'Extremadurans', 'Basques', 'Germans', 'Croatians', 'Palestinians'],
+    flyTarget: { lng: -71.5, lat: -36, zoom: 4 },
+    relatedRouteId: 'iberian-atlantic-migration',
+    wikiLinks: [w('Chileans'), w('Mapuche'), w('Huilliche people'), w('Diaguita'), w('Arauco War'), w('Afro-Chileans'), w('German Chileans'), w('Aymara people')],
+    citations: [CITE.eyheramendy2015, CITE.homburger2015, CITE.ruizLinares2014, CITE.vieiraMachado2016],
+  },
+  {
+    id: 'admixture-venezuela-caribbean',
+    name: 'Venezuela & the Caribbean coast',
+    subtitle: 'Cacao coast, Caracas & the Falcón hills',
+    color: '#F97316',
+    samples: [
+      { label: 'North-central coast (106 people)', shares: { european: 38, african: 38, indigenous: 24 }, source: CITE.salzanoSans2014 },
+      { label: 'Caracas, public maternity clinic (50 people)', shares: { european: 42, indigenous: 36, african: 21 }, source: CITE.martinez2007 },
+      { label: 'Churuguara, Falcón (60 people)', shares: { european: 52, african: 28, indigenous: 20 }, source: CITE.salzanoSans2014 },
+      { label: 'Isla de Toas, Zulia (232 people)', shares: { european: 63, indigenous: 26, african: 11 }, source: CITE.salzanoSans2014 },
+    ],
+    highlight:
+      'About 80% of maternal lines are Indigenous in a study of Caracas and an Andean town. In a separate survey of 13 towns, almost all paternal lines are European.',
+    narrative: [
+      'Cacao plantations around Caracas and Barlovento depended on enslaved Africans, and the coast is still the center of Afro-Venezuelan culture. Carib- and Arawakan-speaking peoples, including the Caquetío, lived along the shore when the Spanish arrived.',
+      'Ancestry follows social class as well as place. At a private clinic in Caracas, volunteers averaged 78% European and 6% African ancestry. At a public clinic in the same city, they averaged 42% and 21%.',
+      'Canary Islanders came throughout the colonial period. After 1945, hundreds of thousands of Spaniards, Portuguese, and Italians arrived. These samples are small and use few genetic markers, so treat the numbers as approximate.',
+    ],
+    foundingPeoples: ['Caquetío', 'Carib-speaking peoples', 'Wayuu', 'Warao', 'Canary Islanders', 'Andalusians', 'Basques', 'Kongo', 'Portuguese', 'Italians'],
+    flyTarget: { lng: -67.5, lat: 10.2, zoom: 5.8 },
+    relatedRouteId: 'african-diaspora-forced-migration',
+    wikiLinks: [w('Venezuelans'), w('Afro-Venezuelans'), w('Caquetio'), w('Warao people'), w('Yukpa people'), w('Guipuzcoan Company of Caracas'), w('Spanish immigration to Venezuela'), w('Caracas')],
+    citations: [CITE.salzanoSans2014, CITE.martinez2007, CITE.gomezCarballa2012, CITE.castroGuerra2011, CITE.morenoEstrada2013],
+  },
+];
+
+export const AMERICAS_LINEAGE_NOTE =
+  'Mitochondrial DNA follows only your mother’s mother’s line, and the Y chromosome follows only your father’s father’s line. Each is one ancestor among thousands, so these bars show who the founders were, not how much ancestry people carry today.';
+
+export const COLONIAL_SEX_BIAS_TEXT =
+  'Across colonial Latin America, European ancestry came mostly from men, and Indigenous and African ancestry came mostly from women. Early ships from Spain and Portugal carried few women. Some couples married, but conquest, slavery, and the encomienda also gave colonists power over women who could not refuse. War, epidemics, and forced labor killed many Indigenous and African men. Most Iberian men carried the paternal line R1b, so it is the most common one in many Latin American countries today.';
+
+const VENEZUELA_LINEAGES: Omit<AmericasLineageRecord, 'profileId'> = {
+  maternal: { label: '350 people, Caracas and Pueblo Llano', shares: { indigenous: 80, african: 10, european: 10 }, source: CITE.gomezCarballa2012 },
+  paternal: null,
+  summary:
+    'About 80% of maternal lines are Indigenous. A survey of 13 towns found that paternal lines are almost all European, with African ones concentrated in African-founded towns and almost no Indigenous ones, but its abstract gives no percentages.',
+  summarySources: [CITE.castroGuerra2011],
+};
+
+/**
+ * Published mtDNA and Y-DNA surveys, by profile. `null` means that no survey
+ * with comparable percentages was found, not that the lineages are absent.
+ */
+export const AMERICAS_LINEAGES: AmericasLineageRecord[] = [
+  {
+    profileId: 'admixture-mexico',
+    maternal: { label: '2,021 people across Mexico', shares: { indigenous: 89.9, european: 8, african: 2.1 }, source: CITE.bodner2021 },
+    paternal: { label: '659 Mestizo men, 10 populations', shares: { european: 64.9, indigenous: 30.8, african: 4.2 }, source: CITE.martinezCortes2012 },
+    summary:
+      'Nine in ten maternal lines are Indigenous, and about two in three paternal lines are European. European paternal lines reach 95% in parts of the north and west, while Indigenous ones rise to 37–50% in the center and southeast.',
+  },
+  {
+    profileId: 'admixture-new-mexico',
+    maternal: { label: '450 Hispanic people, San Luis Valley, Colorado', shares: { indigenous: 85.1 }, source: CITE.merriwether1997 },
+    maternalGap: 'other origins, not itemized',
+    paternal: null,
+    summary:
+      'The San Luis Valley was settled from New Mexico in the 1800s. Its Hispanic families carry 85% Indigenous maternal lines but only about 33% Indigenous ancestry across the genome, a wide gap that points to Spanish fathers and Indigenous mothers.',
+  },
+  {
+    profileId: 'admixture-caribbean',
+    sampleLabel: 'Puerto Rico',
+    maternal: { label: '800 people across the island', shares: { indigenous: 61.3, african: 27.2, european: 11.5 }, source: CITE.martinezCruzado2005 },
+    paternal: { label: '121 men, southeast and Vieques', shares: { european: 85, african: 15 }, source: CITE.vilar2014 },
+    summary:
+      'Most Puerto Rican maternal lines are Taíno or other Indigenous lines, yet the study of men found no Indigenous paternal line at all.',
+  },
+  {
+    profileId: 'admixture-caribbean',
+    sampleLabel: 'Cuba',
+    maternal: { label: '245 people', shares: { african: 45, indigenous: 33, european: 22 }, source: CITE.mendizabal2008 },
+    paternal: { label: '132 men', shares: { european: 80, african: 20 }, source: CITE.mendizabal2008 },
+    summary:
+      'About 78% of Cuban maternal lines are African or Indigenous, while about 80% of paternal lines are European. The study found no Indigenous paternal lines.',
+  },
+  {
+    profileId: 'admixture-colombia-venezuela',
+    sampleLabel: 'Colombia (CANDELA)',
+    maternal: { label: 'Antioquia', shares: { indigenous: 90 }, source: CITE.carvajal2000 },
+    maternalGap: 'other origins, not itemized',
+    paternal: { label: 'Antioquia', shares: { european: 94, african: 5, indigenous: 1 }, source: CITE.carvajal2000 },
+    summary:
+      'Antioquia shows one of the strongest contrasts ever measured: about 90% Indigenous maternal lines and 94% European paternal lines. Other parts of Colombia differ.',
+  },
+  {
+    profileId: 'admixture-colombia-venezuela',
+    sampleLabel: 'Chocó, Pacific Colombia',
+    maternal: { label: 'Chocó', shares: { african: 81, indigenous: 19 }, source: CITE.conley2017 },
+    paternal: { label: 'Chocó', shares: { african: 74, european: 21 }, source: CITE.conley2017 },
+    paternalGap: 'Middle Eastern or North African, 5%',
+    summary:
+      'Chocó breaks the pattern. African lines dominate on both sides, because enslaved women and men were brought there in similar numbers and few Europeans settled.',
+  },
+  {
+    profileId: 'admixture-andes',
+    maternal: null,
+    paternal: null,
+    summary:
+      'No national survey with comparable percentages turned up for Peru, Ecuador, or Bolivia. Smaller studies point the same way but less sharply. One reported Indigenous paternal lines in 44% of men in Pasco and Lima, far more than in most of Latin America.',
+    summarySources: [CITE.vieiraMachado2016],
+  },
+  {
+    profileId: 'admixture-southern-cone',
+    maternal: { label: '246 men, 8 provinces of Argentina', shares: { indigenous: 53.7 }, source: CITE.corach2010 },
+    maternalGap: 'mostly European, with less than 4% African',
+    paternal: { label: '246 men, 8 provinces of Argentina', shares: { european: 94.1 }, source: CITE.corach2010 },
+    paternalGap: 'Indigenous and African',
+    summary:
+      'More than half of Argentine maternal lines are Indigenous, even though 94% of paternal lines are European. Later immigration from Italy and Spain, also mostly male, probably widened the gap.',
+  },
+  {
+    profileId: 'admixture-southern-cone',
+    sampleLabel: 'Chile',
+    maternal: { label: '659 newborns, 3 regions', shares: { indigenous: 88.2 }, source: CITE.vieiraMachado2016 },
+    maternalGap: 'other origins, not itemized',
+    paternal: { label: 'Newborn boys, 3 regions', shares: { indigenous: 8.5 }, source: CITE.vieiraMachado2016 },
+    paternalGap: 'not Indigenous, and mostly European',
+    summary:
+      'Indigenous lines make up 88% of the maternal side and 8.5% of the paternal side, a tenfold difference in the same hospitals.',
+  },
+  {
+    profileId: 'admixture-chile',
+    maternal: { label: '659 newborns, 3 regions', shares: { indigenous: 88.2 }, source: CITE.vieiraMachado2016 },
+    maternalGap: 'other origins, not itemized',
+    paternal: { label: 'Newborn boys, 3 regions', shares: { indigenous: 8.5 }, source: CITE.vieiraMachado2016 },
+    paternalGap: 'not Indigenous, and mostly European',
+    summary:
+      'Indigenous lines make up 88% of the maternal side and 8.5% of the paternal side, a tenfold difference in the same hospitals.',
+  },
+  {
+    profileId: 'admixture-brazil',
+    maternal: { label: '247 white Brazilians, 4 regions', shares: { european: 39, indigenous: 33, african: 28 }, source: CITE.alvesSilva2000 },
+    paternal: { label: '200 white Brazilian men, 4 regions', shares: { african: 2.5 }, source: CITE.carvalhoSilva2001 },
+    paternalGap: 'almost all European, none Indigenous',
+    summary:
+      'About 61% of maternal lines in white Brazilians are Indigenous or African. On the paternal side, only 2.5% are African and none are Indigenous. The mix varies by region: Indigenous maternal lines reach 54% in the North, and African ones reach 44% in the Northeast.',
+  },
+  {
+    profileId: 'admixture-dominican-republic',
+    maternal: { label: '47 Dominicans in New York', shares: { african: 64, indigenous: 21, european: 13 }, source: CITE.mathias2016 },
+    maternalGap: 'Canarian, 2%',
+    paternal: { label: '182 men in the Dominican Republic', shares: { european: 59, african: 38, indigenous: 3 }, source: CITE.dAtanasio2020 },
+    summary:
+      'Dominican maternal lines are mostly African, and paternal lines are mostly European. The European paternal share includes some North African lines, which could have come through Spain.',
+  },
+  { profileId: 'admixture-venezuela-caribbean', ...VENEZUELA_LINEAGES },
+  { profileId: 'admixture-colombia-venezuela', sampleLabel: 'Central-western Venezuela', ...VENEZUELA_LINEAGES },
+  { profileId: 'admixture-colombia-venezuela', sampleLabel: 'North-central Venezuela', ...VENEZUELA_LINEAGES },
 ];
 
 /* ============================================================================

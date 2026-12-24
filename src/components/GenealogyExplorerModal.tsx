@@ -13,22 +13,35 @@ import {
   ADAPTIVE_TRAITS,
   AMERICAS_ADMIXTURE_NOTE,
   AMERICAS_ADMIXTURE_PROFILES,
+  AMERICAS_LINEAGE_NOTE,
+  AMERICAS_LINEAGES,
   ANCESTRY_META,
+  ARCHAIC_GENES_NOTE,
+  ARCHAIC_INTROGRESSED_GENES,
+  ARCHAIC_SOURCE_META,
+  COLONIAL_SEX_BIAS_TEXT,
   GENETIC_PRINCIPLES,
   HOMININ_SPECIES,
   HUMAN_MIGRATION_ROUTES,
+  IBERIA_MAP_OUTLINE,
   IBERIAN_ANCESTRAL_LAYERS,
   IBERIAN_LAYERS_NOTE,
+  IBERIAN_REGIONAL_PROFILES,
+  IBERIAN_REGIONS_NOTE,
   MIGRATION_ERA_META,
   REGIONAL_ANCESTRIES,
   type AdmixtureSample,
   type AmericasAdmixtureProfile,
+  type AmericasLineageRecord,
   type AncestryKey,
+  type ArchaicIntrogressedGene,
+  type ArchaicSource,
   type Citation,
   type FlyTarget,
   type HomininSpecies,
   type HumanMigrationRoute,
   type IberianAncestralLayer,
+  type IberianRegionalProfile,
   type LngLat,
   type MigrationEra,
 } from '../data/humanGenealogyData';
@@ -98,6 +111,10 @@ const WikiChips: React.FC<{
   </ul>
 );
 
+/** Older DOIs contain `<`, `>`, and `#`, which would otherwise cut the link short. */
+const doiUrl = (doi: string) =>
+  `https://doi.org/${encodeURI(doi).replace(/#/g, '%23')}`;
+
 const Sources: React.FC<{ citations: Citation[] }> = ({ citations }) => (
   <p className="font-sans text-[12.5px] leading-relaxed text-[#E8DFCA]/60">
     Sources:{' '}
@@ -105,7 +122,7 @@ const Sources: React.FC<{ citations: Citation[] }> = ({ citations }) => (
       <React.Fragment key={c.doi}>
         {i > 0 && ' · '}
         <a
-          href={`https://doi.org/${c.doi}`}
+          href={doiUrl(c.doi)}
           target="_blank"
           rel="noopener noreferrer"
           className="underline decoration-white/25 underline-offset-2 transition hover:text-[#5CE1E6]"
@@ -209,6 +226,71 @@ const DetailHeading: React.FC<{
     </p>
     {children}
   </header>
+);
+
+/** Switches between the views inside one tab. */
+function ViewToggle<T extends string>({
+  label,
+  views,
+  value,
+  onChange,
+  isHiddenOnPhone,
+}: {
+  label: string;
+  views: { id: T; label: string }[];
+  value: T;
+  onChange: (view: T) => void;
+  isHiddenOnPhone: boolean;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={`${
+        isHiddenOnPhone ? 'hidden md:flex' : 'grid grid-cols-2 md:flex'
+      } shrink-0 gap-1 border-b border-white/[0.08] px-3 py-2`}
+    >
+      {views.map((view) => (
+        <button
+          key={view.id}
+          type="button"
+          aria-pressed={value === view.id}
+          onClick={() => onChange(view.id)}
+          className={`min-h-[44px] rounded-lg px-2 font-sans text-[14px] font-semibold leading-tight transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5CE1E6] md:min-h-[36px] md:px-4 ${
+            value === view.id
+              ? 'bg-white/[0.12] text-white'
+              : 'text-[#E8DFCA]/70 hover:text-white'
+          }`}
+        >
+          {view.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const FactList: React.FC<{
+  facts: string[];
+  color: string;
+  onOpenWikiSlug: OpenWikiSlug;
+}> = ({ facts, color, onOpenWikiSlug }) => (
+  <ul className="mt-2.5 max-w-[72ch] space-y-2">
+    {facts.map((fact) => (
+      <li
+        key={fact}
+        className="flex gap-3 font-sans text-[14.5px] leading-relaxed text-[#E8DFCA]/90"
+      >
+        <span
+          aria-hidden="true"
+          className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full"
+          style={{ backgroundColor: color }}
+        />
+        <span className="min-w-0">
+          <WikiRichText text={fact} onOpenWikiSlug={onOpenWikiSlug} />
+        </span>
+      </li>
+    ))}
+  </ul>
 );
 
 const Prose: React.FC<{
@@ -637,23 +719,11 @@ const HomininDetail: React.FC<{
     </section>
     <section>
       <SectionTitle>What the evidence shows</SectionTitle>
-      <ul className="mt-2.5 max-w-[72ch] space-y-2">
-        {hominin.keyFacts.map((fact) => (
-          <li
-            key={fact}
-            className="flex gap-3 font-sans text-[14.5px] leading-relaxed text-[#E8DFCA]/90"
-          >
-            <span
-              aria-hidden="true"
-              className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full"
-              style={{ backgroundColor: hominin.color }}
-            />
-            <span>
-              <WikiRichText text={fact} onOpenWikiSlug={onOpenWikiSlug} />
-            </span>
-          </li>
-        ))}
-      </ul>
+      <FactList
+        facts={hominin.keyFacts}
+        color={hominin.color}
+        onOpenWikiSlug={onOpenWikiSlug}
+      />
     </section>
     {hominin.debate && (
       <DebateNote onOpenWikiSlug={onOpenWikiSlug}>{hominin.debate}</DebateNote>
@@ -669,6 +739,158 @@ const HomininDetail: React.FC<{
     </section>
   </>
 );
+
+type HomininView = 'species' | 'genes';
+
+const HOMININ_VIEWS: { id: HomininView; label: string }[] = [
+  { id: 'species', label: 'Hominin species' },
+  { id: 'genes', label: 'Their genes in us' },
+];
+
+const SOURCE_ORDER = Object.keys(ARCHAIC_SOURCE_META) as ArchaicSource[];
+
+const GeneList: React.FC<{
+  selectedId: string;
+  onSelect: (id: string) => void;
+}> = ({ selectedId, onSelect }) => (
+  <>
+    <p className="px-3 pb-2 pt-1 font-sans text-[13px] leading-relaxed text-[#E8DFCA]/70">
+      {ARCHAIC_GENES_NOTE}
+    </p>
+    <div className="space-y-4">
+      {SOURCE_ORDER.map((source) => (
+        <section key={source}>
+          <h4 className="px-3 pb-1 pt-1 font-serif text-[15px] font-semibold text-[#F4C430]">
+            {ARCHAIC_SOURCE_META[source].label}
+          </h4>
+          <ul className="space-y-0.5">
+            {ARCHAIC_INTROGRESSED_GENES.filter((g) => g.source === source).map(
+              (gene) => (
+                <li key={gene.id}>
+                  <ListRow
+                    isSelected={gene.id === selectedId}
+                    color={gene.color}
+                    onClick={() => onSelect(gene.id)}
+                  >
+                    <span className="flex gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="mt-[7px] h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: gene.color }}
+                      />
+                      <span className="min-w-0">
+                        <span className="block font-sans text-[14.5px] font-semibold leading-snug text-[#F5EFE0]">
+                          {gene.title}
+                        </span>
+                        <span className="block font-sans text-[13px] italic leading-snug text-[#E8DFCA]/65">
+                          {gene.gene}
+                        </span>
+                      </span>
+                    </span>
+                  </ListRow>
+                </li>
+              )
+            )}
+          </ul>
+        </section>
+      ))}
+    </div>
+  </>
+);
+
+const formatRange = (low: number, high: number) =>
+  low === high ? `${low}%` : `${low}–${high}%`;
+
+/** One bar per population on a shared 0–100% scale. A range fades to its upper end. */
+const FrequencyBars: React.FC<{ gene: ArchaicIntrogressedGene }> = ({ gene }) => (
+  <figure>
+    <ul className="space-y-3">
+      {gene.frequencies.map(({ label, lowPct, highPct }) => (
+        <li key={label} title={`${label}: ${formatRange(lowPct, highPct)}`}>
+          <p className="flex items-baseline justify-between gap-3 font-sans text-[14px] leading-snug text-[#E8DFCA]/90">
+            <span>{label}</span>
+            <strong className="shrink-0 font-semibold text-[#FBF6E9]">
+              {formatRange(lowPct, highPct)}
+            </strong>
+          </p>
+          <div className="relative mt-1.5 h-2.5 overflow-hidden rounded-[4px] bg-white/[0.06]">
+            <span
+              className="absolute inset-y-0 left-0 rounded-[4px] opacity-40"
+              style={{ width: `${highPct}%`, backgroundColor: gene.color }}
+            />
+            <span
+              className="absolute inset-y-0 left-0 rounded-[4px]"
+              style={{ width: `${lowPct}%`, backgroundColor: gene.color }}
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
+    <figcaption className="mt-3 max-w-[68ch] font-sans text-[13px] leading-relaxed text-[#E8DFCA]/65">
+      {gene.frequencyNote}
+    </figcaption>
+  </figure>
+);
+
+const GeneDetail: React.FC<{
+  gene: ArchaicIntrogressedGene;
+  onOpenHominin: (id: string) => void;
+  onOpenWikiSlug: OpenWikiSlug;
+}> = ({ gene, onOpenHominin, onOpenWikiSlug }) => {
+  const hominin = HOMININ_SPECIES.find((h) => h.id === gene.relatedHomininId);
+  return (
+    <>
+      <DetailHeading title={gene.title} lead={gene.carriers} color={gene.color}>
+        <p className="mt-1 font-sans text-[14px] italic text-[#5CE1E6]">
+          {gene.gene}
+        </p>
+      </DetailHeading>
+      <section
+        className="rounded-2xl border p-4 md:p-5"
+        style={{
+          borderColor: `${gene.color}55`,
+          backgroundColor: `${gene.color}12`,
+        }}
+      >
+        <h4 className="font-sans text-[18px] font-semibold leading-snug text-[#FBF6E9]">
+          {gene.headline}
+        </h4>
+        <div className="mt-2">
+          <Prose text={gene.summary} onOpenWikiSlug={onOpenWikiSlug} />
+        </div>
+      </section>
+      {gene.frequencies.length > 0 && (
+        <section className="space-y-3">
+          <SectionTitle>How common it is</SectionTitle>
+          <FrequencyBars gene={gene} />
+        </section>
+      )}
+      <section>
+        <SectionTitle>What the evidence shows</SectionTitle>
+        <FactList
+          facts={gene.keyFacts}
+          color={gene.color}
+          onOpenWikiSlug={onOpenWikiSlug}
+        />
+      </section>
+      <DebateNote onOpenWikiSlug={onOpenWikiSlug}>{gene.debate}</DebateNote>
+      {hominin && (
+        <button
+          type="button"
+          onClick={() => onOpenHominin(hominin.id)}
+          className={`${NAVIGATION_BUTTON} py-2 text-left`}
+        >
+          Meet the {hominin.nickname === 'Neanderthals' ? 'Neanderthals' : hominin.name}
+        </button>
+      )}
+      <section className="space-y-3">
+        <SectionTitle>Read more on Wikipedia</SectionTitle>
+        <WikiChips links={gene.wikiLinks} onOpenWikiSlug={onOpenWikiSlug} />
+        <Sources citations={gene.citations} />
+      </section>
+    </>
+  );
+};
 
 /* -------------------------------------------------------------------------- */
 /* Tab 2. Migration routes                                                    */
@@ -920,6 +1142,224 @@ const LayerDetail: React.FC<{
   </>
 );
 
+/** Longitude scale that keeps shapes in proportion near 40°N. */
+const LNG_SCALE = 0.77;
+const mapPoints = (ring: LngLat[]) =>
+  ring.map(([lng, lat]) => `${(lng * LNG_SCALE).toFixed(3)},${-lat}`).join(' ');
+
+const CANARY_REGION_ID = 'region-canary-islands';
+
+/** Clickable map of the regions. The list below it offers the same choices to the keyboard. */
+const IberiaMap: React.FC<{
+  selectedId: string;
+  onSelect: (id: string) => void;
+}> = ({ selectedId, onSelect }) => {
+  const clipId = useId();
+  const canaries = IBERIAN_REGIONAL_PROFILES.find((r) => r.id === CANARY_REGION_ID);
+  const mainland = IBERIAN_REGIONAL_PROFILES.filter((r) => r.id !== CANARY_REGION_ID);
+  const regionProps = (region: IberianRegionalProfile) => ({
+    fill: region.color,
+    fillOpacity: region.id === selectedId ? 0.85 : 0.35,
+    onClick: () => onSelect(region.id),
+    className: 'cursor-pointer transition-[fill-opacity] hover:[fill-opacity:0.65]',
+  });
+  const numberLabel = (region: IberianRegionalProfile, x: number, y: number) => (
+    <g pointerEvents="none">
+      <circle cx={x} cy={y} r={0.36} fill="#FBF6E9" stroke="#050A14" strokeWidth={0.07} />
+      <text
+        x={x}
+        y={y + 0.155}
+        textAnchor="middle"
+        fill="#0A101C"
+        className="font-sans font-bold"
+        style={{ fontSize: 0.46 }}
+      >
+        {IBERIAN_REGIONAL_PROFILES.indexOf(region) + 1}
+      </text>
+    </g>
+  );
+  return (
+    <figure className="mx-3 mb-3 mt-2">
+      <svg
+        viewBox="-7.75 -44.15 10.75 10.15"
+        role="img"
+        aria-label="Map of four regions: Galicia and Portugal, the Basque Country and Navarre, western Andalusia and Extremadura, and the Canary Islands"
+        className="block w-full rounded-2xl border border-white/[0.1] bg-[#050A14]"
+      >
+        <clipPath id={clipId}>
+          <polygon points={mapPoints(IBERIA_MAP_OUTLINE)} />
+        </clipPath>
+        <polygon points={mapPoints(IBERIA_MAP_OUTLINE)} fill="#1C2A44" />
+        <g clipPath={`url(#${clipId})`}>
+          {mainland.map((region) =>
+            region.area.map((ring, i) => (
+              <polygon key={`${region.id}-${i}`} points={mapPoints(ring)} {...regionProps(region)}>
+                <title>{region.name}</title>
+              </polygon>
+            ))
+          )}
+        </g>
+        <polygon
+          points={mapPoints(IBERIA_MAP_OUTLINE)}
+          fill="none"
+          stroke="#5B7299"
+          strokeWidth={1}
+          vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
+        />
+        {mainland.map((region) => (
+          <React.Fragment key={region.id}>
+            {numberLabel(region, region.labelAt[0] * LNG_SCALE, -region.labelAt[1])}
+          </React.Fragment>
+        ))}
+        {canaries && (
+          // The islands lie about 1,000 km southwest, so they go in an inset.
+          <g transform="translate(-1.6 -36.1)">
+            <rect
+              x={-0.15}
+              y={-0.2}
+              width={4.4}
+              height={2.1}
+              rx={0.15}
+              fill="#0A1322"
+              stroke="#33486B"
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+              className="cursor-pointer"
+              onClick={() => onSelect(canaries.id)}
+            />
+            <g transform="translate(14.2 29.35)">
+              {canaries.area.map((ring, i) => (
+                <polygon key={i} points={mapPoints(ring)} {...regionProps(canaries)}>
+                  <title>{canaries.name}</title>
+                </polygon>
+              ))}
+            </g>
+            {numberLabel(canaries, 2.15, 0.45)}
+          </g>
+        )}
+      </svg>
+      <figcaption className="mt-2 font-sans text-[12.5px] leading-relaxed text-[#E8DFCA]/60">
+        Approximate areas. The Canary Islands are shown closer than they are.
+      </figcaption>
+    </figure>
+  );
+};
+
+const RegionList: React.FC<{
+  selectedId: string;
+  onSelect: (id: string) => void;
+}> = ({ selectedId, onSelect }) => (
+  <>
+    <p className="px-3 pt-1 font-sans text-[13px] leading-relaxed text-[#E8DFCA]/70">
+      {IBERIAN_REGIONS_NOTE}
+    </p>
+    <IberiaMap selectedId={selectedId} onSelect={onSelect} />
+    <ol className="space-y-1">
+      {IBERIAN_REGIONAL_PROFILES.map((region, i) => (
+        <li key={region.id}>
+          <ListRow
+            isSelected={region.id === selectedId}
+            color={region.color}
+            onClick={() => onSelect(region.id)}
+          >
+            <span className="flex gap-3">
+              <span
+                aria-hidden="true"
+                className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full font-sans font-bold leading-none text-[#0A101C]"
+                style={{ fontSize: 11, backgroundColor: region.color }}
+              >
+                {i + 1}
+              </span>
+              <span className="min-w-0">
+                <span className="block font-sans text-[14.5px] font-semibold leading-snug text-[#F5EFE0]">
+                  {region.name}
+                </span>
+                <span className="block font-sans text-[13px] leading-snug text-[#E8DFCA]/65">
+                  {region.subtitle}
+                </span>
+                <span className="mt-1 block font-sans text-[13px] leading-snug text-[#F5EFE0]/90">
+                  {region.headline}
+                </span>
+              </span>
+            </span>
+          </ListRow>
+        </li>
+      ))}
+    </ol>
+  </>
+);
+
+const RegionDetail: React.FC<{
+  region: IberianRegionalProfile;
+  onOpenRoute: (id: string) => void;
+  onOpenWikiSlug: OpenWikiSlug;
+}> = ({ region, onOpenRoute, onOpenWikiSlug }) => (
+  <>
+    <DetailHeading title={region.name} lead={region.subtitle} color={region.color} />
+    <div
+      className="rounded-2xl border p-4 md:p-5"
+      style={{
+        borderColor: `${region.color}55`,
+        backgroundColor: `${region.color}12`,
+      }}
+    >
+      <p className="font-sans text-[20px] font-semibold leading-snug text-[#FBF6E9]">
+        {region.headline}
+      </p>
+      <p className="mt-1.5 max-w-[68ch] font-sans text-[14px] leading-relaxed text-[#E8DFCA]/80">
+        {region.measure}
+      </p>
+    </div>
+    <Prose text={region.summary} onOpenWikiSlug={onOpenWikiSlug} />
+    <section>
+      <SectionTitle>What the evidence shows</SectionTitle>
+      <FactList
+        facts={region.keyFacts}
+        color={region.color}
+        onOpenWikiSlug={onOpenWikiSlug}
+      />
+    </section>
+    <section>
+      <SectionTitle>The link to the Americas</SectionTitle>
+      <div className="mt-1.5">
+        <Prose text={region.americasLink} onOpenWikiSlug={onOpenWikiSlug} />
+      </div>
+      {region.destinations.length > 0 && (
+        <ul className="mt-3 grid gap-x-6 sm:grid-cols-2">
+          {region.destinations.map((destination) => (
+            <li
+              key={destination.place}
+              className="border-t border-white/[0.08] py-2.5 font-sans leading-snug"
+            >
+              <p className="text-[14.5px]">
+                <WikiInlineLink
+                  slug={destination.wikiSlug}
+                  title={destination.wikiSlug.replace(/_/g, ' ')}
+                  onOpenWikiSlug={onOpenWikiSlug}
+                >
+                  {destination.place}
+                </WikiInlineLink>
+              </p>
+              <p className="mt-0.5 text-[13px] text-[#E8DFCA]/75">
+                {destination.detail}.
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+    <DebateNote onOpenWikiSlug={onOpenWikiSlug}>{region.debate}</DebateNote>
+    <LineageList title="Associated lineages" items={region.haplogroups} />
+    <RelatedRouteButton routeId={region.relatedRouteId} onOpenRoute={onOpenRoute} />
+    <section className="space-y-3">
+      <SectionTitle>Read more on Wikipedia</SectionTitle>
+      <WikiChips links={region.wikiLinks} onOpenWikiSlug={onOpenWikiSlug} />
+      <Sources citations={region.citations} />
+    </section>
+  </>
+);
+
 const ANCESTRY_ORDER: AncestryKey[] = ['european', 'indigenous', 'african', 'asian'];
 
 const AncestryLegend: React.FC = () => (
@@ -1001,9 +1441,10 @@ const ProfileList: React.FC<{
 
 const ProfileDetail: React.FC<{
   profile: AmericasAdmixtureProfile;
+  onCompare: (profileId: string) => void;
   onOpenRoute: (id: string) => void;
   onOpenWikiSlug: OpenWikiSlug;
-}> = ({ profile, onOpenRoute, onOpenWikiSlug }) => (
+}> = ({ profile, onCompare, onOpenRoute, onOpenWikiSlug }) => (
   <>
     <DetailHeading
       title={profile.name}
@@ -1019,7 +1460,7 @@ const ProfileDetail: React.FC<{
               {sample.label}
             </span>
             <a
-              href={`https://doi.org/${sample.source.doi}`}
+              href={doiUrl(sample.source.doi)}
               target="_blank"
               rel="noopener noreferrer"
               className="text-[12.5px] text-[#E8DFCA]/60 underline decoration-white/25 underline-offset-2 hover:text-[#5CE1E6]"
@@ -1065,10 +1506,19 @@ const ProfileDetail: React.FC<{
         />
       </div>
     </section>
-    <RelatedRouteButton
-      routeId={profile.relatedRouteId}
-      onOpenRoute={onOpenRoute}
-    />
+    <div className="flex flex-wrap gap-2">
+      <button
+        type="button"
+        onClick={() => onCompare(profile.id)}
+        className={`${NAVIGATION_BUTTON} py-2 text-left`}
+      >
+        <span aria-hidden="true">⚖️</span> Compare with another region
+      </button>
+      <RelatedRouteButton
+        routeId={profile.relatedRouteId}
+        onOpenRoute={onOpenRoute}
+      />
+    </div>
     <section className="space-y-3">
       <SectionTitle>Read more on Wikipedia</SectionTitle>
       <WikiChips links={profile.wikiLinks} onOpenWikiSlug={onOpenWikiSlug} />
@@ -1077,11 +1527,308 @@ const ProfileDetail: React.FC<{
   </>
 );
 
-type DescentView = 'iberia' | 'americas';
+/* Comparator --------------------------------------------------------------- */
+
+/** One selectable sample: a profile plus the index of one of its samples. */
+interface CompareChoice {
+  profileId: string;
+  sampleIndex: number;
+}
+
+const choiceKey = ({ profileId, sampleIndex }: CompareChoice) =>
+  `${profileId}|${sampleIndex}`;
+
+const parseChoice = (key: string): CompareChoice => {
+  const [profileId, index] = key.split('|');
+  return { profileId, sampleIndex: Number(index) };
+};
+
+const DEFAULT_COMPARISON: [CompareChoice, CompareChoice] = [
+  { profileId: 'admixture-mexico', sampleIndex: 0 },
+  { profileId: 'admixture-caribbean', sampleIndex: 0 },
+];
+
+const resolveChoice = ({ profileId, sampleIndex }: CompareChoice) => {
+  const profile = findById(AMERICAS_ADMIXTURE_PROFILES, profileId);
+  const sample = profile.samples[sampleIndex] ?? profile.samples[0];
+  const records = AMERICAS_LINEAGES.filter((r) => r.profileId === profile.id);
+  const lineage: AmericasLineageRecord | undefined =
+    records.find((r) => r.sampleLabel === sample.label) ??
+    records.find((r) => r.sampleLabel === undefined);
+  return { profile, sample, lineage };
+};
+
+type ComparedSide = ReturnType<typeof resolveChoice>;
+
+const CompareSelect: React.FC<{
+  label: string;
+  value: CompareChoice;
+  other: CompareChoice;
+  onChange: (choice: CompareChoice) => void;
+}> = ({ label, value, other, onChange }) => (
+  <label className="block min-w-0 flex-1 font-sans text-[13px] font-semibold text-[#E8DFCA]/75">
+    {label}
+    <select
+      value={choiceKey(value)}
+      onChange={(e) => onChange(parseChoice(e.target.value))}
+      className="mt-1 block h-12 w-full min-w-0 truncate rounded-xl border border-white/20 bg-[#101B30] px-3 font-sans text-[16px] font-semibold text-[#FBF6E9] transition hover:border-[#5CE1E6]/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5CE1E6] md:text-[15px]"
+    >
+      {AMERICAS_ADMIXTURE_PROFILES.map((profile) => (
+        <optgroup key={profile.id} label={profile.name}>
+          {profile.samples.map((sample, sampleIndex) => {
+            const key = choiceKey({ profileId: profile.id, sampleIndex });
+            return (
+              <option key={key} value={key} disabled={key === choiceKey(other)}>
+                {sample.label}
+              </option>
+            );
+          })}
+        </optgroup>
+      ))}
+    </select>
+  </label>
+);
+
+const SourceLink: React.FC<{ source: Citation }> = ({ source }) => (
+  <a
+    href={doiUrl(source.doi)}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="underline decoration-white/25 underline-offset-2 transition hover:text-[#5CE1E6]"
+  >
+    {source.label}
+  </a>
+);
+
+const LineageBar: React.FC<{
+  title: string;
+  sample: AdmixtureSample | null | undefined;
+  gap?: string;
+}> = ({ title, sample, gap }) => (
+  <div>
+    <h5 className="font-sans text-[14.5px] font-semibold text-[#F5EFE0]">
+      {title}
+    </h5>
+    {sample ? (
+      <>
+        <div className="mt-1.5">
+          <AdmixtureBar sample={sample} height={18} />
+        </div>
+        <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 font-sans text-[13.5px] text-[#E8DFCA]/85">
+          {presentShares(sample)
+            .sort((a, b) => b.value - a.value)
+            .map(({ key, value }) => (
+              <span key={key}>
+                {LINEAGE_LABEL[key]}{' '}
+                <strong className="font-semibold text-[#FBF6E9]">{value}%</strong>
+              </span>
+            ))}
+          {gap && <span className="text-[#E8DFCA]/65">Rest: {gap}</span>}
+        </p>
+        <p className="mt-0.5 font-sans text-[12.5px] leading-snug text-[#E8DFCA]/60">
+          {sample.label}. <SourceLink source={sample.source} />
+        </p>
+      </>
+    ) : (
+      <p className="mt-1.5 rounded-lg border border-dashed border-white/20 px-3 py-2 font-sans text-[13px] leading-snug text-[#E8DFCA]/70">
+        No comparable published percentages found.
+      </p>
+    )}
+  </div>
+);
+
+const LINEAGE_LABEL: Record<AncestryKey, string> = {
+  european: 'European',
+  indigenous: 'Indigenous',
+  african: 'African',
+  asian: 'East Asian',
+};
+
+const shareText = (sample: AdmixtureSample, key: AncestryKey) => {
+  const value = sample.shares[key];
+  return value === undefined ? 'Not reported' : `${value}%`;
+};
+
+const CompareTable: React.FC<{ sides: [ComparedSide, ComparedSide] }> = ({
+  sides: [a, b],
+}) => (
+  <table className="w-full table-fixed border-collapse font-sans text-[14px] text-[#E8DFCA]/90">
+    <caption className="sr-only">Genome-wide ancestry in both samples</caption>
+    <thead>
+      <tr className="align-bottom text-[13px] leading-snug text-[#E8DFCA]/70">
+        <th scope="col" className="w-[31%] pb-2 pr-2 text-left font-semibold">
+          Ancestry
+        </th>
+        {[a, b].map((side, i) => (
+          <th key={i} scope="col" className="break-words px-1 pb-2 text-right font-semibold">
+            {side.sample.label}
+          </th>
+        ))}
+        <th scope="col" className="w-[21%] pb-2 pl-1 text-right font-semibold">
+          Difference
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {ANCESTRY_ORDER.filter(
+        (key) =>
+          a.sample.shares[key] !== undefined || b.sample.shares[key] !== undefined
+      ).map((key) => {
+        const x = a.sample.shares[key];
+        const y = b.sample.shares[key];
+        return (
+          <tr key={key} className="border-t border-white/[0.08]">
+            <th scope="row" className="py-2 pr-2 text-left font-normal leading-snug">
+              <span className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
+                  style={{ backgroundColor: ANCESTRY_META[key].color }}
+                />
+                {LINEAGE_LABEL[key]}
+              </span>
+            </th>
+            <td className="px-1 text-right font-semibold tabular-nums text-[#FBF6E9]">
+              {shareText(a.sample, key)}
+            </td>
+            <td className="px-1 text-right font-semibold tabular-nums text-[#FBF6E9]">
+              {shareText(b.sample, key)}
+            </td>
+            <td className="pl-1 text-right tabular-nums">
+              {x !== undefined && y !== undefined
+                ? `${Math.abs(x - y).toFixed(1).replace(/\.0$/, '')} pts`
+                : '–'}
+            </td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+);
+
+const CompareView: React.FC<{
+  choices: [CompareChoice, CompareChoice];
+  onChange: (choices: [CompareChoice, CompareChoice]) => void;
+  onOpenProfile: (id: string) => void;
+  onOpenWikiSlug: OpenWikiSlug;
+}> = ({ choices, onChange, onOpenProfile, onOpenWikiSlug }) => {
+  const sides: [ComparedSide, ComparedSide] = [
+    resolveChoice(choices[0]),
+    resolveChoice(choices[1]),
+  ];
+  return (
+    <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="mx-auto max-w-[980px] space-y-8 px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-5 md:px-8 md:pt-7">
+        <section>
+          <h3 className="font-serif text-[25px] font-semibold leading-tight text-[#FBF6E9] md:text-[30px]">
+            Compare two regions side by side
+          </h3>
+          <div className="mt-4 flex flex-col gap-3 md:flex-row md:items-end">
+            <CompareSelect
+              label="First region"
+              value={choices[0]}
+              other={choices[1]}
+              onChange={(next) => onChange([next, choices[1]])}
+            />
+            <button
+              type="button"
+              onClick={() => onChange([choices[1], choices[0]])}
+              className={`${NAVIGATION_BUTTON} self-start md:h-12 md:self-auto`}
+            >
+              <span aria-hidden="true">⇄</span> Swap
+            </button>
+            <CompareSelect
+              label="Second region"
+              value={choices[1]}
+              other={choices[0]}
+              onChange={(next) => onChange([choices[0], next])}
+            />
+          </div>
+        </section>
+
+        <section className="space-y-4">
+          <SectionTitle>Ancestry across the whole genome</SectionTitle>
+          <AncestryLegend />
+          <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+            {sides.map(({ profile, sample }, i) => (
+              <div key={i}>
+                <p className="font-sans text-[15px] font-semibold leading-snug text-[#F5EFE0]">
+                  {sample.label}
+                </p>
+                <p className="font-sans text-[12.5px] leading-snug text-[#E8DFCA]/60">
+                  {profile.name}. <SourceLink source={sample.source} />
+                </p>
+                <div className="mt-2">
+                  <AdmixtureBar sample={sample} height={26} />
+                </div>
+              </div>
+            ))}
+          </div>
+          <CompareTable sides={sides} />
+          <p className="max-w-[68ch] font-sans text-[13px] leading-relaxed text-[#E8DFCA]/65">
+            {AMERICAS_ADMIXTURE_NOTE}
+          </p>
+        </section>
+
+        <section className="space-y-4">
+          <SectionTitle>Mothers’ lines and fathers’ lines</SectionTitle>
+          <Prose text={COLONIAL_SEX_BIAS_TEXT} onOpenWikiSlug={onOpenWikiSlug} />
+          <div className="grid gap-4 md:grid-cols-2">
+            {sides.map(({ profile, sample, lineage }, i) => (
+              <article
+                key={i}
+                className="space-y-4 rounded-2xl border border-white/[0.1] bg-white/[0.03] p-4"
+              >
+                <h4 className="font-sans text-[16px] font-semibold leading-snug text-[#FBF6E9]">
+                  {sample.label}
+                </h4>
+                <LineageBar
+                  title="Mother’s line (mtDNA)"
+                  sample={lineage?.maternal}
+                  gap={lineage?.maternalGap}
+                />
+                <LineageBar
+                  title="Father’s line (Y-DNA)"
+                  sample={lineage?.paternal}
+                  gap={lineage?.paternalGap}
+                />
+                {lineage && (
+                  <p className="font-sans text-[14.5px] leading-relaxed text-[#E8DFCA]/95">
+                    <WikiRichText
+                      text={lineage.summary}
+                      onOpenWikiSlug={onOpenWikiSlug}
+                    />
+                  </p>
+                )}
+                {lineage?.summarySources && (
+                  <Sources citations={lineage.summarySources} />
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenProfile(profile.id)}
+                  className={`${NAVIGATION_BUTTON} py-2 text-left`}
+                >
+                  Read about {profile.name}
+                </button>
+              </article>
+            ))}
+          </div>
+          <p className="max-w-[68ch] font-sans text-[13px] leading-relaxed text-[#E8DFCA]/65">
+            {AMERICAS_LINEAGE_NOTE}
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+};
+
+type DescentView = 'iberia' | 'regions' | 'americas' | 'compare';
 
 const DESCENT_VIEWS: { id: DescentView; label: string }[] = [
   { id: 'iberia', label: 'Layers of Iberia' },
+  { id: 'regions', label: 'Regions of Iberia' },
   { id: 'americas', label: 'The Americas' },
+  { id: 'compare', label: '⚖️ Compare regions' },
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -1251,10 +1998,14 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
 }) => {
   // This state outlives the panel, so reopening returns to the same page.
   const [tab, setTab] = useState<TabId>('hominins');
+  const [homininView, setHomininView] = useState<HomininView>('species');
   const [descentView, setDescentView] = useState<DescentView>('iberia');
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [homininId, setHomininId] = useState('hominin-neanderthal');
   const [routeId, setRouteId] = useState(HUMAN_MIGRATION_ROUTES[0].id);
+  const [geneId, setGeneId] = useState(ARCHAIC_INTROGRESSED_GENES[0].id);
+  const [regionId, setRegionId] = useState(IBERIAN_REGIONAL_PROFILES[0].id);
+  const [comparison, setComparison] = useState(DEFAULT_COMPARISON);
   const [layerId, setLayerId] = useState(IBERIAN_ANCESTRAL_LAYERS[0].id);
   const [profileId, setProfileId] = useState(AMERICAS_ADMIXTURE_PROFILES[0].id);
 
@@ -1263,6 +2014,24 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
     setTab('routes');
     setIsDetailOpen(true);
   };
+  const openHominin = (id: string) => {
+    setHomininId(id);
+    setHomininView('species');
+    setTab('hominins');
+    setIsDetailOpen(true);
+  };
+  const openProfile = (id: string) => {
+    setProfileId(id);
+    setDescentView('americas');
+    setIsDetailOpen(true);
+  };
+  /** Puts a profile on the left and keeps the right side, unless both would match. */
+  const compareProfile = (id: string) => {
+    const first = { profileId: id, sampleIndex: 0 };
+    setComparison(([a, b]) => [first, b.profileId === id ? a : b]);
+    setDescentView('compare');
+    setIsDetailOpen(false);
+  };
 
   // Opening the modal while an item is on the globe opens that item.
   useEffect(() => {
@@ -1270,9 +2039,7 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
     if (HUMAN_MIGRATION_ROUTES.some((r) => r.id === activeMigrationRouteId)) {
       openRoute(activeMigrationRouteId);
     } else if (HOMININ_SPECIES.some((h) => h.id === activeMigrationRouteId)) {
-      setHomininId(activeMigrationRouteId);
-      setTab('hominins');
-      setIsDetailOpen(true);
+      openHominin(activeMigrationRouteId);
     }
   }, [isOpen, activeMigrationRouteId]);
 
@@ -1302,25 +2069,56 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
       onClose={onClose}
     >
       {tab === 'hominins' && (
-        <ListDetail
-          list={
-            <HomininList
-              selectedId={homininId}
-              onSelect={selectWith(setHomininId)}
+        <>
+          <ViewToggle
+            label="Choose a view"
+            views={HOMININ_VIEWS}
+            value={homininView}
+            onChange={(view) => {
+              setHomininView(view);
+              setIsDetailOpen(false);
+            }}
+            isHiddenOnPhone={isDetailOpen}
+          />
+          {homininView === 'species' ? (
+            <ListDetail
+              list={
+                <HomininList
+                  selectedId={homininId}
+                  onSelect={selectWith(setHomininId)}
+                />
+              }
+              detail={
+                <HomininDetail
+                  hominin={findById(HOMININ_SPECIES, homininId)}
+                  globe={globe}
+                  onOpenWikiSlug={onOpenWikiSlug}
+                />
+              }
+              detailKey={homininId}
+              isDetailOpen={isDetailOpen}
+              onBack={closeDetail}
+              backLabel="All ancient humans"
             />
-          }
-          detail={
-            <HomininDetail
-              hominin={findById(HOMININ_SPECIES, homininId)}
-              globe={globe}
-              onOpenWikiSlug={onOpenWikiSlug}
+          ) : (
+            <ListDetail
+              list={
+                <GeneList selectedId={geneId} onSelect={selectWith(setGeneId)} />
+              }
+              detail={
+                <GeneDetail
+                  gene={findById(ARCHAIC_INTROGRESSED_GENES, geneId)}
+                  onOpenHominin={openHominin}
+                  onOpenWikiSlug={onOpenWikiSlug}
+                />
+              }
+              detailKey={geneId}
+              isDetailOpen={isDetailOpen}
+              onBack={closeDetail}
+              backLabel="All genes"
             />
-          }
-          detailKey={homininId}
-          isDetailOpen={isDetailOpen}
-          onBack={closeDetail}
-          backLabel="All ancient humans"
-        />
+          )}
+        </>
       )}
       {tab === 'routes' && (
         <ListDetail
@@ -1346,33 +2144,17 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
       )}
       {tab === 'descent' && (
         <>
-          <div
-            role="group"
-            aria-label="Choose a region"
-            className={`${
-              isDetailOpen ? 'hidden md:flex' : 'flex'
-            } shrink-0 gap-1 border-b border-white/[0.08] px-3 py-2`}
-          >
-            {DESCENT_VIEWS.map((view) => (
-              <button
-                key={view.id}
-                type="button"
-                aria-pressed={descentView === view.id}
-                onClick={() => {
-                  setDescentView(view.id);
-                  setIsDetailOpen(false);
-                }}
-                className={`min-h-[44px] flex-1 rounded-lg px-4 font-sans text-[14px] font-semibold transition md:min-h-[36px] md:flex-none ${
-                  descentView === view.id
-                    ? 'bg-white/[0.12] text-white'
-                    : 'text-[#E8DFCA]/70 hover:text-white'
-                }`}
-              >
-                {view.label}
-              </button>
-            ))}
-          </div>
-          {descentView === 'iberia' ? (
+          <ViewToggle
+            label="Choose a view"
+            views={DESCENT_VIEWS}
+            value={descentView}
+            onChange={(view) => {
+              setDescentView(view);
+              setIsDetailOpen(false);
+            }}
+            isHiddenOnPhone={isDetailOpen}
+          />
+          {descentView === 'iberia' && (
             <ListDetail
               list={
                 <LayerList
@@ -1392,7 +2174,37 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
               onBack={closeDetail}
               backLabel="All layers"
             />
-          ) : (
+          )}
+          {descentView === 'regions' && (
+            <ListDetail
+              list={
+                <RegionList
+                  selectedId={regionId}
+                  onSelect={selectWith(setRegionId)}
+                />
+              }
+              detail={
+                <RegionDetail
+                  region={findById(IBERIAN_REGIONAL_PROFILES, regionId)}
+                  onOpenRoute={openRoute}
+                  onOpenWikiSlug={onOpenWikiSlug}
+                />
+              }
+              detailKey={regionId}
+              isDetailOpen={isDetailOpen}
+              onBack={closeDetail}
+              backLabel="All regions of Iberia"
+            />
+          )}
+          {descentView === 'compare' && (
+            <CompareView
+              choices={comparison}
+              onChange={setComparison}
+              onOpenProfile={openProfile}
+              onOpenWikiSlug={onOpenWikiSlug}
+            />
+          )}
+          {descentView === 'americas' && (
             <ListDetail
               list={
                 <ProfileList
@@ -1403,6 +2215,7 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
               detail={
                 <ProfileDetail
                   profile={findById(AMERICAS_ADMIXTURE_PROFILES, profileId)}
+                  onCompare={compareProfile}
                   onOpenRoute={openRoute}
                   onOpenWikiSlug={onOpenWikiSlug}
                 />
