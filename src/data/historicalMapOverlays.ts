@@ -20,9 +20,9 @@ import type { HistoricalOverlayId } from './historicalOverlayEras';
  *
  * Territory shapes are generalized for zoom levels 1–6. Modern-unit shapes
  * (USSR, NATO, Warsaw Pact, viceroyalties, Brazil, Axis, 19th-century republics,
- * decolonization) derive from Natural Earth borders (public domain). Hominin,
- * ancient, medieval, and pre-Columbian extents are approximate scholarly ranges
- * clipped to the same coastline. Every chord in `SEA_LANES` was tested against
+ * decolonization) derive from Natural Earth borders (public domain). Hominin, early
+ * farming and writing, ancient, medieval, and pre-Columbian extents are approximate
+ * scholarly ranges clipped to the same coastline. Every chord in `SEA_LANES` was tested against
  * the 1:50m coastline and stays in open water.
  * ========================================================================== */
 
@@ -77,6 +77,28 @@ export const HISTORICAL_OVERLAY_META: HistoricalOverlayMeta[] = [
       { label: 'Pacific Kelp Highway', color: '#2DD4BF', kind: 'line' },
     ],
     defaultCamera: { lng: 62, lat: 26, zoom: 2, pitch: 14, bearing: 0 },
+  },
+  {
+    id: 'cradles-of-writing-agriculture',
+    title: 'Cradles of Agriculture, Megaliths & the Invention of Writing',
+    eraLabel: 'c. 9600 – 500 BCE',
+    icon: '🌾',
+    color: '#F4C430',
+    description:
+      'Where farming, megaliths, and writing began, and the routes that carried the alphabet from Sinai to Rome and Taxila. Zones are approximate and span several millennia, so not all of them coexisted. Scholars still debate whether Egypt’s script arose independently and how far Aramaic shaped Brahmi.',
+    wikiSlug: 'History_of_writing',
+    legendItems: [
+      { label: 'Crop Cradles: Africa, Asia & New Guinea', color: '#10B981', kind: 'fill' },
+      { label: 'Crop Cradles: the Americas', color: '#D97706', kind: 'fill' },
+      { label: 'Megalith Builders', color: '#818CF8', kind: 'fill' },
+      { label: 'Megalith Sites', color: '#CBD5E1', kind: 'fill' },
+      { label: 'Cradles of Writing', color: '#F4C430', kind: 'fill' },
+      { label: 'Undeciphered Seals & Quipus', color: '#5CE1E6', kind: 'fill' },
+      { label: 'First Alphabet: Sinai to Phoenicia', color: '#FFFDF7', kind: 'line' },
+      { label: 'Phoenician, Greek & Latin Alphabets', color: '#E879F9', kind: 'line' },
+      { label: 'Aramaic Script Road', color: '#F87171', kind: 'line' },
+    ],
+    defaultCamera: { lng: 42, lat: 30, zoom: 2.2, pitch: 14, bearing: 0 },
   },
   {
     id: 'ancient-empires',
@@ -578,6 +600,102 @@ function buildHomininRanges(): HistoricalOverlayGeoJSON {
     .label('line', [-133.8, 49.4], 'PACIFIC KELP HIGHWAY', kelp)
     .label('place', [-73.2, -41.5], 'Monte Verde', kelp)
     .build();
+}
+
+/** The four regions where writing arose, each marked at its key early find. */
+const WRITING_CRADLES: OverlaySite[] = [
+  { name: 'SUMER · URUK', at: [45.64, 31.32], note: 'Proto-cuneiform, c. 3300 BCE' },
+  { name: 'NILE · ABYDOS', at: [31.92, 26.19], note: 'Egyptian hieroglyphs, c. 3250 BCE' },
+  { name: 'YELLOW RIVER · ANYANG', at: [114.32, 36.12], note: 'Oracle-bone script, c. 1250 BCE' },
+  { name: 'MESOAMERICA · MONTE ALBÁN', at: [-96.77, 17.04], note: 'Zapotec script, c. 500 BCE' },
+];
+
+const MEGALITH_SITES: OverlaySite[] = [
+  { name: 'Antequera', at: [-4.55, 37.02], note: 'c. 3700 BCE' },
+  { name: 'Los Millares', at: [-2.52, 36.96], note: 'From c. 3200 BCE' },
+  { name: 'Carnac', at: [-3.06, 47.6], note: 'From c. 4500 BCE' },
+  { name: 'Stonehenge', at: [-1.83, 51.18], note: 'From c. 3000 BCE' },
+  { name: 'Newgrange', at: [-6.48, 53.69], note: 'c. 3200 BCE' },
+  { name: 'Ġgantija, Malta', at: [14.27, 36.05], note: 'c. 3600 BCE' },
+];
+
+function buildCradles(): HistoricalOverlayGeoJSON {
+  const crops = '#10B981';
+  const americanCrops = '#D97706';
+  const megaliths = '#818CF8';
+  const stone = '#CBD5E1';
+  const writing = '#F4C430';
+  const undeciphered = '#5CE1E6';
+  const sinai = '#FFFDF7';
+  const phoenician = '#E879F9';
+  const aramaic = '#F87171';
+  const trunk = { width: 2.8, glow: true };
+
+  const builder = new OverlayBuilder('cradles-of-writing-agriculture')
+    .territory('megalithic', 'Megalith builders of the Atlantic and western Mediterranean', megaliths, 0.2)
+    .territory('cropFertileCrescent', 'Fertile Crescent: wheat, barley, sheep, and cattle', crops, 0.3)
+    .territory('cropYangtze', 'Yangtze basin: rice', crops, 0.3)
+    .territory('cropYellowRiver', 'Yellow River basin: millet', crops, 0.3)
+    .territory('cropNewGuinea', 'New Guinea Highlands: taro and banana', crops, 0.34)
+    .territory('cropSahel', 'West African Sahel: pearl millet', crops, 0.28)
+    .territory('cropMesoamerica', 'Balsas valley and Oaxaca: maize, squash, and beans', americanCrops, 0.34)
+    .territory('cropAndes', 'Central Andes: potato, quinoa, and llama', americanCrops, 0.34)
+    .territory('cropEasternWoodlands', 'Eastern North America: squash and sunflower', americanCrops, 0.3)
+    .territory('scriptIndus', 'Indus Valley: undeciphered seals', undeciphered, 0.24)
+    .territory('quipuAndes', 'Andean quipu zone: records on knotted cords', undeciphered, 0.24)
+    .territory('writingSumer', 'Sumer: cuneiform', writing, 0.42)
+    .territory('writingEgypt', 'Nile valley and delta: Egyptian hieroglyphs', writing, 0.42)
+    .territory('writingAnyang', 'Shang heartland: oracle-bone script', writing, 0.42)
+    .territory('writingMesoamerica', 'Oaxaca, Veracruz, and the Maya lowlands: Mesoamerican scripts', writing, 0.34)
+    .line('alphabet-sinai-phoenicia', 'First alphabet: Serabit el-Khadem to Tyre and Byblos', sinai, [
+      [33.46, 29.04], [33.9, 30.2], [34.5, 31.1], [34.85, 31.56], [35.1, 32.4], [35.35, 33.2],
+      [35.5, 33.6], [35.72, 34.12],
+    ], trunk)
+    .lane('alphabet-tyre-crete', 'Phoenician alphabet: Tyre to Cyprus and Crete', phoenician, trunk)
+    .lane('alphabet-crete-athens', 'Greek alphabet: Crete to Athens', phoenician, trunk)
+    .lane('alphabet-athens-rome', 'Latin alphabet: Greek letters to Cumae and Rome', phoenician, trunk)
+    .lane('alphabet-crete-carthage', 'Phoenician alphabet: Crete to Carthage', phoenician, trunk)
+    .lane('alphabet-carthage-gades', 'Phoenician alphabet: Carthage to Gades', phoenician, trunk)
+    .line('aramaic-script-road', 'Aramaic script: Damascus to Babylon, Persia, and Taxila', aramaic, [
+      [36.3, 33.5], [38.27, 34.55], [40.9, 34.5], [42.8, 33.6], [44.42, 32.54], [46.4, 32.6],
+      [48.25, 32.19], [50.4, 31], [52.89, 29.93], [57, 30.3], [61.5, 31], [65.7, 31.6],
+      [67.8, 33.4], [69.2, 34.5], [71.7, 34.15], [72.79, 33.75],
+    ], trunk);
+
+  // Labels placed first win when two collide, so the cradles of writing lead.
+  for (const cradle of WRITING_CRADLES) builder.site(cradle, writing, 90, 'region');
+  builder
+    .label('region', [43.2, 36.9], 'FERTILE CRESCENT\nWheat, barley, sheep & cattle, c. 9500 BCE', crops)
+    .label('region', [115.6, 30.4], 'YANGTZE BASIN\nRice, c. 7000 BCE', crops)
+    .label('region', [107.8, 35.6], 'YELLOW RIVER BASIN\nMillet, c. 6500 BCE', crops)
+    .label('region', [141.6, -4.2], 'NEW GUINEA HIGHLANDS\nTaro & banana, c. 7000 BCE', crops)
+    .label('region', [-4.2, 15.2], 'WEST AFRICAN SAHEL\nPearl millet, c. 2500 BCE', crops)
+    .label('region', [-101.4, 19], 'BALSAS & OAXACA\nMaize, squash & beans, c. 7000 BCE', americanCrops)
+    .label('region', [-68.4, -18], 'CENTRAL ANDES\nPotato, quinoa & llama, c. 6000 BCE', americanCrops)
+    .label('region', [-87, 37.4], 'EASTERN NORTH AMERICA\nSquash & sunflower, c. 3000 BCE', americanCrops)
+    .label('region', [-13.6, 46.4], 'ATLANTIC & MEDITERRANEAN MEGALITHS\nc. 4500–2000 BCE', megaliths)
+    .label('region', [70.4, 28.2], 'INDUS VALLEY\nUndeciphered seals, c. 2600 BCE', undeciphered)
+    .label('region', [-75.4, -12.6], 'ANDEAN QUIPU ZONE\nFirmly dated from the first millennium CE', undeciphered)
+    .label('line', [19.4, 34.4], 'PHOENICIAN ALPHABET SEAWAY\nc. 1050–600 BCE', phoenician)
+    .label('line', [58.6, 31.4], 'ARAMAIC SCRIPT ROAD\nParent of Kharosthi, probable model for Brahmi', aramaic)
+    .label('place', [33.46, 29.04], 'Serabit el-Khadem\nFirst alphabet, c. 1850 BCE', sinai)
+    .label('place', [35.65, 34.12], 'Byblos', phoenician)
+    .label('place', [35.2, 33.27], 'Tyre\n22 letters, c. 1050 BCE', phoenician)
+    .label('place', [23.73, 37.98], 'Athens\nGreek vowels, c. 750 BCE', phoenician)
+    .label('place', [14.05, 40.85], 'Cumae', phoenician)
+    .label('place', [12.48, 41.89], 'Rome\nLatin alphabet, from c. 600 BCE', phoenician)
+    .label('place', [10.32, 36.85], 'Carthage', phoenician)
+    .label('place', [-6.3, 36.53], 'Gades (Cádiz)', phoenician)
+    .label('place', [36.3, 33.5], 'Damascus', aramaic)
+    .label('place', [44.42, 32.54], 'Babylon', aramaic)
+    .label('place', [52.89, 29.93], 'Persepolis', aramaic)
+    .label('place', [72.79, 33.75], 'Taxila, Gandhara', aramaic)
+    .label('place', [-94.7, 17.8], 'Cascajal Block\nOlmec, c. 900 BCE (debated)', writing)
+    .label('place', [-89.35, 17.53], 'San Bartolo\nMaya, c. 300 BCE', writing)
+    .label('place', [144.33, -5.78], 'Kuk Swamp', crops)
+    .label('place', [38.92, 37.22], 'Göbekli Tepe\nFrom c. 9500 BCE', stone);
+  for (const site of MEGALITH_SITES) builder.site(site, stone, 45);
+  return builder.build();
 }
 
 function buildAncientEmpires(): HistoricalOverlayGeoJSON {
@@ -1364,6 +1482,7 @@ function buildDecolonization(): HistoricalOverlayGeoJSON {
 
 const OVERLAY_BUILDERS: Record<HistoricalOverlayId, () => HistoricalOverlayGeoJSON> = {
   'hominin-ranges': buildHomininRanges,
+  'cradles-of-writing-agriculture': buildCradles,
   'ancient-empires': buildAncientEmpires,
   'medieval-trade-networks': buildMedievalTrade,
   'pre-columbian-americas': buildPreColumbianAmericas,
@@ -1464,6 +1583,43 @@ function commonsImage(path: string, highResWidth: 1920 | 3840 = 3840) {
 }
 
 export const ARCHIVAL_HISTORICAL_MAPS: ArchivalHistoricalMap[] = [
+  {
+    id: 'turin-papyrus-map-1150bce',
+    title: 'Turin Papyrus Map',
+    year: -1150,
+    yearLabel: 'c. 1150 BCE',
+    creator: 'Probably Amennakhte, scribe of Deir el-Medina',
+    summary: 'The oldest surviving topographical map from ancient Egypt and the oldest known geological map.',
+    notes: [
+      'The map covers the Wadi Hammamat in Egypt’s Eastern Desert. Pink and black areas mark hills of different rock.',
+      'It is linked to an expedition under Ramesses IV that quarried bekhen-stone for royal statues.',
+      'This detail shows the best-preserved fragments. The papyrus is in the Museo Egizio, Turin.',
+    ],
+    wikiSlug: 'Turin_Papyrus_Map',
+    // The scan is 3,086 px wide.
+    ...commonsImage(
+      '6/60/Turin_Papyrus_%28geological_map%29_-_Museo_Egizio_Turin_C_1879_1969_1899_p01_%28detail%29.jpg',
+      1920
+    ),
+    camera: { lng: 33.6, lat: 25.95, zoom: 7.4, pitch: 45, bearing: 0 },
+  },
+  {
+    id: 'babylonian-map-of-the-world-600bce',
+    title: 'Babylonian Map of the World (Imago Mundi)',
+    year: -600,
+    yearLabel: 'c. 6th century BCE',
+    creator: 'Unknown Babylonian scribe',
+    summary: 'A clay tablet with the oldest known depiction of the whole world, centered on the Euphrates and Babylon.',
+    notes: [
+      'The Euphrates runs from top to bottom through Babylon, and a circular “bitter river” surrounds the land.',
+      'Triangles beyond the ocean stand for distant regions, which the cuneiform text describes.',
+      'The British Museum dates the tablet to the 6th century BCE. It was made no earlier than the 9th.',
+    ],
+    wikiSlug: 'Babylonian_Map_of_the_World',
+    // The scan is 2,857 px wide.
+    ...commonsImage('9/9e/Babylonian_Map_of_the_World%2C_700-500_BC.jpg', 1920),
+    camera: { lng: 44.42, lat: 32.54, zoom: 4.6, pitch: 30, bearing: 0 },
+  },
   {
     id: 'tabula-rogeriana-1154',
     title: 'Tabula Rogeriana',
@@ -1770,6 +1926,61 @@ export const ARCHIVAL_HISTORICAL_MAPS: ArchivalHistoricalMap[] = [
  * ========================================================================== */
 
 const TERRITORY_SHAPES = {
+  cropFertileCrescent: [
+    '34.18,31.3 34.68,31.9 35.11,33.08 35.61,34.03 35.65,34.25 35.98,34.55 35.89,34.95 35.9,35.42 35.76,35.57 35.96,36 35.81,36.31 36.19,36.66 36.19,36.74 36.05,36.91 35.75,36.77 36.3,37.5 38.2,38.4 40.6,38.7 43,38.1 45.1,37.1 46.7,35.6 49.7,32.4 49,31.7 47,32.9 45.4,34.2 43.8,35.3 41.6,36 39.4,35.6 37.9,34.6 37,33.2 35.7,30.2 35,30 34.1,30.9 34.04,31.24 34.18,31.3',
+  ],
+  cropYangtze: [
+    '121.4,32.21 121.83,31.9 121.87,31.7 121.35,31.86 120.97,31.87 120.79,32.03 120.52,32.11 120.04,31.94 120.19,31.91 120.5,32.02 120.72,31.98 120.79,31.82 121.2,31.63 121.79,31.16 121.88,30.92 121.42,30.79 121,30.56 120.82,30.35 120.45,30.39 120.19,30.24 120.49,30.3 120.63,30.13 121.26,30.3 121.68,29.98 122.08,29.87 121.51,29.48 121.89,29.63 121.97,29.49 121.94,29.27 121.83,29.16 121.72,29.26 121.49,29.19 121.45,29.13 121.66,29.01 121.62,28.92 121.54,28.93 121.59,28.9 118.8,28.8 116,28.2 113.2,27.4 111.4,27.9 110.7,29.1 111,30.9 113,31.9 116,32.2 118.5,32.7 120.5,32.7 121.4,32.37 121.4,32.21',
+    '121.23,31.76 121.46,31.76 121.86,31.49 121.52,31.55 121.23,31.76',
+  ],
+  cropYellowRiver: [
+    '117.84,39.17 117.55,38.69 117.66,38.42 118.01,38.18 118.54,38.09 118.8,38.13 118.94,38.04 119.09,37.7 118.99,37.64 118.95,37.49 118.95,37.33 119.05,37.24 118.8,36.7 117.7,35.1 115.6,34 112.6,33.6 106.5,34.1 104.5,34.7 105.5,36.4 110.6,38 113,38.5 115.6,39.6 117.4,39.5 117.84,39.17',
+  ],
+  cropMesoamerica: [
+    '-95.96,15.8 -96.51,15.65 -97.18,15.91 -97.75,15.97 -98.14,16.21 -98.52,16.3 -98.76,16.53 -99.69,16.72 -100.02,16.92 -100.85,17.2 -101.6,17.65 -101.92,17.96 -102.77,18.09 -101.6,19.6 -99.8,19.5 -98,19.6 -96.8,18.8 -95.8,17.5 -95.5,16.5 -95.96,15.8',
+  ],
+  cropAndes: [
+    '-77.3,-7.6 -75.4,-10.3 -73.1,-12.4 -70.6,-13.6 -68.2,-15.2 -66.4,-17.2 -65.8,-20 -67.6,-21 -69.2,-18.9 -71.4,-16.3 -74.4,-14.6 -76.3,-12.2 -77.8,-9.6 -78.8,-6.9 -77.3,-7.6',
+  ],
+  cropNewGuinea: [
+    '146.95,-6.83 147.17,-7.34 146.2,-7.5 138,-4.7 137.6,-3.5 141,-4.5 144.4,-5 146.4,-6 147.01,-6.79 146.95,-6.83',
+  ],
+  cropSahel: [
+    '-11,15.4 -7,17.3 -1.4,18.7 2.4,18.2 3.4,15.6 1.5,13.5 -3,12.4 -7.5,11.8 -11.4,13 -11,15.4',
+  ],
+  cropEasternWoodlands: [
+    '-91.6,38.6 -88.2,40 -83.8,39.7 -81.7,38.2 -83.4,35.8 -87,34.6 -90,34.2 -92.6,35 -91.6,38.6',
+  ],
+  megalithic: [
+    '-1.45,37.49 -2.19,36.75 -2.45,36.83 -2.79,36.71 -4.37,36.72 -4.67,36.51 -5.17,36.42 -5.36,36.13 -5.63,36.03 -6.04,36.19 -6.38,36.64 -6.41,36.73 -6.22,36.91 -6.4,36.83 -6.88,37.19 -6.86,37.28 -7.83,37.01 -8.6,37.12 -9,37.03 -8.81,37.43 -8.88,38.45 -8.67,38.42 -8.8,38.52 -9.21,38.45 -9.25,38.66 -9.02,38.75 -8.94,39 -8.79,39.08 -8.95,39.02 -9.14,38.74 -9.36,38.7 -9.48,38.8 -9.37,39.34 -9.15,39.54 -8.84,40.12 -8.68,40.75 -8.76,41.7 -8.89,41.76 -8.78,41.94 -8.88,41.95 -8.89,42.11 -8.69,42.27 -8.82,42.29 -8.73,42.41 -8.81,42.64 -9.03,42.59 -8.93,42.8 -9.24,42.98 -9.18,43.17 -8.87,43.33 -8.36,43.4 -8.25,43.44 -8.26,43.58 -7.7,43.76 -7.06,43.55 -6.27,43.6 -6.2,42 -6.4,40 -5.8,38.8 -3.6,38.2 -1.6,37.9 -1.45,37.49',
+    '-1.08,45.53 -0.83,45.38 -0.69,45.09 -0.55,45 -0.79,45.47 -1.2,45.71 -1.03,45.74 -1.15,46.31 -1.79,46.51 -2.09,46.87 -2.02,47.04 -2.2,47.16 -2.15,47.22 -1.74,47.22 -2.5,47.31 -2.43,47.47 -2.77,47.51 -2.79,47.63 -4.31,47.82 -4.68,48.04 -4.33,48.17 -4.58,48.29 -4.24,48.3 -4.72,48.36 -4.72,48.54 -3.23,48.84 -2.69,48.54 -2.45,48.65 -2,48.58 -1.91,48.7 -1.38,48.65 -1.57,48.81 -1.58,49.2 -1.86,49.68 -1.37,49.71 -1.26,49.68 -1.14,49.39 -0.02,49.33 0.2,49.2 1.4,45.6 -0.2,44.6 -1.23,44.83 -1.08,45.53',
+    '-7.18,55.06 -6.13,55.22 -5.72,54.82 -5.88,54.64 -5.58,54.66 -5.47,54.5 -5.67,54.55 -5.61,54.27 -6.35,53.99 -6.14,53.58 -6.03,52.93 -6.22,52.54 -6.46,52.35 -6.33,52.25 -6.89,52.16 -6.97,52.25 -8.06,51.83 -8.41,51.89 -8.34,51.79 -8.41,51.71 -9.3,51.5 -9.84,51.48 -9.58,51.69 -10.12,51.6 -9.6,51.87 -10.34,51.8 -10.38,51.87 -9.91,52.12 -10.39,52.13 -10.36,52.21 -9.77,52.25 -9.91,52.4 -9.63,52.55 -8.78,52.68 -8.99,52.76 -9.18,52.63 -9.92,52.57 -9.46,52.82 -9.3,53.1 -8.93,53.21 -9.51,53.24 -10.09,53.41 -10.12,53.55 -9.72,53.6 -9.9,53.73 -9.58,53.81 -9.58,53.88 -9.91,53.86 -9.86,54.1 -10.09,54.16 -10.06,54.26 -8.55,54.24 -8.62,54.35 -8.13,54.64 -8.76,54.68 -8.38,54.89 -8.27,55.15 -7.67,55.26 -7.56,55.12 -7.66,54.97 -7.48,55.05 -7.52,55.25 -7.31,55.37 -6.96,55.24 -7.18,55.06',
+    '-1.33,50.82 -2.03,50.73 -1.96,50.63 -2.04,50.6 -3,50.72 -3.4,50.63 -3.68,50.24 -4.19,50.39 -4.73,50.29 -5.12,50.04 -5.66,50.08 -4.89,50.53 -4.58,50.78 -4.52,50.98 -4.3,51.03 -4.19,51.19 -3.14,51.21 -2.43,51.74 -3.29,51.39 -3.89,51.59 -4.23,51.57 -4.09,51.66 -4.39,51.74 -4.9,51.63 -5.26,51.88 -4.15,52.33 -3.98,52.54 -4.08,52.61 -4.1,52.92 -4.68,52.81 -4.27,53.14 -3.76,53.31 -3.33,53.35 -3.1,53.26 -3.17,53.39 -3.06,53.43 -2.92,53.31 -2.75,53.31 -3.06,53.51 -2.93,53.73 -3.05,53.84 -2.9,53.96 -2.87,54.18 -3.17,54.13 -3.57,54.47 -3.56,54.62 -2.8,54.2 -2.6,53 -1,52 -0.85,50.77 -1.42,50.9 -1.33,50.82',
+    '-3.14,58.38 -3.99,57.96 -4.04,57.85 -3.86,57.82 -4.13,57.58 -3.4,57.71 -2.06,57.7 -3.2,56.4 -3.61,56.05 -3.79,56.1 -3.64,56.02 -4.6,55.2 -3.89,54.81 -4.52,54.76 -4.82,54.85 -4.91,54.69 -5.17,54.99 -5.06,54.99 -4.68,55.5 -4.89,55.7 -4.87,55.87 -4.58,55.94 -4.84,56.05 -4.8,56.16 -5.23,55.89 -5.22,56.07 -5,56.23 -5.08,56.2 -5.41,56 -5.39,55.77 -5.56,55.39 -5.77,55.36 -5.5,55.8 -5.62,55.81 -5.53,56.25 -5.19,56.76 -5.65,56.53 -6.13,56.71 -5.73,56.85 -5.86,56.9 -5.59,57.1 -5.56,57.23 -5.82,57.44 -5.58,57.55 -5.74,57.67 -5.61,57.88 -5.16,57.88 -5.41,58.07 -5.34,58.24 -5.01,58.26 -5.09,58.38 -4.98,58.58 -4.43,58.51 -3.05,58.63 -3.14,58.38',
+    '9.81,40.5 9.64,40.27 9.71,40.02 9.56,39.17 9.06,39.24 8.97,38.96 8.6,38.96 8.42,39.21 8.4,39.48 8.55,39.84 8.41,39.92 8.47,40.29 8.19,40.65 8.22,40.91 8.57,40.85 9.23,41.26 9.62,41.02 9.55,40.93 9.81,40.5',
+    '9.46,42.98 9.55,42.13 9.19,41.38 8.81,41.59 8.89,41.7 8.72,41.76 8.74,41.93 8.62,41.93 8.7,42.1 8.59,42.16 8.68,42.28 8.57,42.36 8.81,42.61 9.31,42.71 9.36,43.02 9.46,42.98',
+    '-6.44,58.09 -6.96,57.75 -7.08,57.81 -6.86,57.92 -7.06,58 -6.99,58.05 -7.09,58.18 -6.73,58.19 -6.78,58.3 -6.24,58.5 -6.2,58.36 -6.33,58.19 -6.55,58.09 -6.44,58.09',
+    '-6.07,57.28 -5.67,57.23 -5.99,57.04 -6.03,57.2 -6.32,57.2 -6.76,57.44 -6.31,57.67 -6.17,57.59 -6.07,57.28',
+    '-6.14,56.49 -6.31,56.6 -6.1,56.65 -5.76,56.49 -5.78,56.34 -6.31,56.29 -6.14,56.49',
+  ],
+  writingSumer: [
+    '45.4,33.1 46.6,32.4 47.7,31.4 48.2,30.5 47,30.4 45.6,30.8 44.4,31.6 44,32.9 45.4,33.1',
+  ],
+  writingEgypt: [
+    '29.87,31.19 30.22,31.26 30.4,31.46 30.92,31.57 30.56,31.42 31,31.46 31.08,31.6 31.52,31.46 31.89,31.54 32.14,31.34 31.89,31.48 31.77,31.29 32.01,31.22 32.1,31.09 32.28,31.2 32.22,31.29 32.33,31.25 31.9,30.6 31.5,29.8 31.2,28.4 32,26.9 33,26.2 33,25 33.2,24 32.6,24 32.2,25.2 31.4,26 30.4,27.4 30.6,29 30.9,29.9 29.87,31.19',
+  ],
+  writingAnyang: [
+    '112.6,35.8 113.6,36.9 115,37.1 116,36.4 116,35.2 114.8,34.4 113.2,34.2 112,34.6 112.6,35.8',
+  ],
+  writingMesoamerica: [
+    '-95.58,18.69 -95.71,18.76 -95.18,18.7 -94.8,18.51 -94.55,18.17 -94.39,18.17 -93.55,18.43 -92.88,18.47 -92.71,18.61 -92.44,18.68 -91.97,18.72 -91.88,18.64 -91.91,18.53 -91.53,18.46 -91.28,18.62 -91.34,18.9 -91.47,18.83 -91.44,18.89 -91,19.13 -90.4,19.3 -88.4,19 -88.21,18.62 -88.35,18.36 -88.13,18.35 -88.09,18.23 -88.27,17.61 -88.2,17.52 -88.29,17.31 -88.31,16.63 -88.91,15.93 -90.4,15.6 -92,16.6 -93.8,17 -95.4,16.7 -96.4,16.2 -97.6,16.6 -97.3,17.8 -96.2,18.6 -95.78,18.74 -95.58,18.69',
+  ],
+  scriptIndus: [
+    '72.6,22.28 72.18,22.27 72.31,22.19 72.27,22.09 72.04,21.82 72.21,21.73 70.79,20.73 70.49,20.84 70.03,21.18 68.97,22.29 69.05,22.44 69.28,22.29 70.18,22.57 70.51,23 70.49,23.09 70.34,22.94 70.12,22.95 69.66,22.76 68.82,23.05 68.42,23.57 68.78,23.85 68.23,23.6 68.17,23.86 68.12,23.75 67.86,23.9 67.67,23.81 67.65,23.92 67.56,23.88 67.31,24.17 67.17,24.76 66.7,24.86 66.7,25.23 66.61,25.34 67.2,27.2 69.2,29.4 71.4,31.4 73.6,31.8 76.4,30.8 77,29.2 72.4,27 71.4,25 72.6,23.6 72.6,22.28',
+  ],
+  quipuAndes: [
+    '-75.02,-15.46 -75.53,-14.9 -75.93,-14.63 -76.29,-14.13 -76.38,-13.86 -76.26,-13.8 -76.18,-13.52 -76.22,-13.37 -76.83,-12.35 -77.15,-12.06 -77.22,-11.66 -77.63,-11.29 -77.74,-10.84 -78.19,-10.09 -78.75,-8.75 -78.6,-8.6 -77.2,-9.4 -75,-11.6 -72.4,-12.6 -71,-13.6 -71.6,-14.8 -73.8,-15 -75.02,-15.46',
+  ],
   neanderthal: [
     '34.16,31.3 34.1,30.6 36.6,30.6 39,33 43.5,34 47,32 50.5,31.5 54,33.5 60,36 67.5,37.5 70.5,40 74,44 80,47.5 87,49 89.5,52 86,54.3 75,54 65,53 55,51 47,50.5 40,51.5 30,52 22,53 15.14,54.1 13.87,53.85 13.72,54.15 12.27,54.27 11.4,53.95 10.66,54.32 8.91,54.26 8.9,53.84 8.54,53.56 7.29,53.68 6.82,53.44 6.06,53.41 4.68,52.81 4.48,52.31 3.59,51.45 1.58,50.74 1.55,50.29 1.25,50 0.19,49.7 -0.16,49.3 -1.14,49.39 -1.26,49.68 -1.86,49.68 -1.44,48.64 -2.45,48.65 -3.23,48.84 -4.72,48.54 -4.63,48.09 -4.31,47.82 -3.16,47.7 -2.02,47.04 -1.79,46.52 -1.15,46.31 -1.07,45.81 -1.35,44.02 -1.48,43.56 -2.34,43.33 -3.6,43.52 -4.52,43.42 -5.67,43.58 -7.26,43.6 -7.7,43.77 -8.87,43.33 -9.23,42.98 -8.69,42.27 -8.89,42.11 -8.66,41.03 -9.15,39.54 -9.37,39.34 -9.47,38.73 -8.91,38.51 -8.81,37.43 -8.6,37.12 -7.83,37.01 -6.88,37.19 -6.49,36.96 -6.04,36.19 -5.62,36.03 -5.17,36.42 -4.37,36.72 -2.24,36.78 -1.33,37.56 -0.9,37.58 -0.65,38.15 0.16,38.79 -0.2,39.06 -0.33,39.52 1.03,41.06 2.08,41.29 3.25,41.94 3.05,42.92 3.26,43.19 4.05,43.59 4.63,43.39 6.12,43.07 6.49,43.17 7.18,43.66 8.08,43.92 8.77,44.42 10.05,44.02 10.71,42.94 12.63,41.47 13.09,41.24 13.73,41.24 14.1,40.83 14.77,40.67 14.95,40.24 15.69,39.99 16.2,38.76 15.8,38.29 16.07,37.96 16.55,38.41 16.56,38.72 17.18,39 17.11,39.38 16.53,39.86 16.93,40.46 17.86,40.28 18.08,39.94 18.49,40.1 17.95,40.66 17.1,41.06 16.01,41.44 15.96,41.94 15.17,41.93 14.01,42.69 13.56,43.57 12.4,44.22 12.25,44.72 12.52,44.97 12.27,45.45 13.03,45.64 13.52,45.48 13.97,44.84 14.39,45.34 14.86,45.08 15.12,44.26 15.94,43.66 16.9,43.39 17.59,42.94 18.89,42.25 19.58,41.79 19.44,41.43 19.4,40.28 19.85,40.04 20.3,39.33 20.78,39.01 21.11,38.39 21.15,37.92 21.57,37.54 21.58,37.08 22.08,37.03 22.61,36.78 23.07,36.78 23.19,37.96 23.97,38.28 23.25,38.66 22.97,39.03 22.92,39.63 22.59,40.04 22.63,40.5 23.31,40.22 23.67,40.22 24.38,40.91 25.1,41 25.86,40.84 26.11,40.61 27.26,40.69 27.5,40.97 28.17,41.08 28.78,40.97 29.06,41.23 28.35,41.47 27.71,42.35 27.93,43.19 28.47,43.39 28.65,44.3 29.05,44.76 29.56,44.84 29.6,45.68 30.22,45.87 30.8,46.55 31.97,46.71 32.04,46.26 32.48,46.08 33.2,46.18 33.67,45.95 32.51,45.4 33.56,45.1 33.45,44.55 33.91,44.39 35.47,45.1 36.39,45.07 36.17,45.45 35.37,45.35 35,45.73 34.85,46.19 35.83,46.62 37.34,46.92 37.54,47.08 38.49,47.18 39.29,47.11 37.97,46.62 37.93,46 37.65,45.38 36.94,45.29 37.41,44.74 38.72,44.29 39.98,43.42 40.84,43.06 41.49,42.66 41.76,41.97 41.41,41.42 40.27,40.96 39.43,41.11 38.38,40.92 36.51,41.26 36.05,41.68 35.3,41.73 34.75,41.96 33.38,42.02 32.31,41.73 31.26,41.11 29.32,41.23 29.37,40.81 28.29,40.4 27.48,40.32 26.74,40.4 26.18,39.99 26.11,39.47 26.83,39.56 26.68,38.2 27.23,37.98 27.08,37.69 27.35,37.02 28.13,37.03 29.04,36.69 29.14,36.4 29.69,36.16 30.48,36.31 30.64,36.87 31.35,36.8 32.02,36.53 32.38,36.18 32.8,36.04 33.7,36.18 34.6,36.78 35.54,36.6 35.96,36 35.76,35.57 35.94,35.22 35.98,34.63 35.11,33.08 34.68,31.9 34.16,31.3/53.91,37.34 54.02,36.95 52.19,36.62 51.12,36.74 50.53,37.01 50.13,37.41 49.47,37.5 48.96,37.89 48.85,38.82 49.36,39.35 49.55,40.19 50.31,40.41 49.56,40.72 48.82,41.63 48.38,41.95 47.46,43.04 47.51,43.51 47.23,44.19 46.75,44.42 47.52,45.6 48.16,45.74 49.08,46.19 49.35,46.52 50,46.63 51.18,47.11 52.19,46.84 52.92,46.95 53.17,46.67 53.14,46.19 52.53,45.4 51.42,45.36 50.86,44.63 50.83,44.19 51.3,43.48 51.84,42.91 52.6,42.76 52.46,42.1 52.61,41.53 53.16,42.09 53.85,42.09 54.1,41.52 54.59,41.19 54.71,40.89 53.87,40.65 53.15,40.83 52.73,40.4 52.99,39.99 53.47,39.67 53.13,39.43 53.87,38.95 53.82,37.93 53.91,37.34',
     '-2.67,51.62 -3.14,51.21 -4.19,51.19 -5.34,50.25 -4.17,50.39 -3.79,50.23 -3.4,50.63 -2.55,50.62 -1.52,50.75 0.21,50.76 0.96,50.93 1.42,51.36 0.69,51.39 0.96,51.81 1.56,52.09 1.66,52.75 0.56,52.97 0.07,53.6 -2.99,53.6 -3.98,53.26 -3.98,52.54 -4.38,52.2 -5.09,52 -4.9,51.63 -4.39,51.74 -3.29,51.39 -2.67,51.62',
@@ -2173,6 +2384,16 @@ const TERRITORY_SHAPES = {
  * ========================================================================== */
 
 const SEA_LANES = {
+  'alphabet-tyre-crete':
+    '35,33.3 34.3,34.4 33.7,34.75 33,34.4 32.2,34.5 30,35.2 28,35.45 27.4,35.3 26.7,35.6 25.2,35.5',
+  'alphabet-crete-athens':
+    '25.2,35.5 24.6,36 24.1,36.9 23.75,37.4 23.55,37.75',
+  'alphabet-athens-rome':
+    '23.55,37.75 23.65,37.2 23.5,36.6 23.4,36 22.6,35.95 21.4,36.5 19,37.4 16.2,37.4 15.55,37.95 15.65,38.2 15.7,38.32 15.6,38.5 14.6,39.6 13.8,40.6 13,41.1 12.15,41.65',
+  'alphabet-crete-carthage':
+    '25.2,35.5 23.9,35.8 22.9,35.7 20,35.6 16,35.5 14.4,35.6 12.4,36.4 11.4,37.2 10.5,37',
+  'alphabet-carthage-gades':
+    '10.5,37 10.3,37.45 8,37.6 4,37.4 0,36.5 -2.4,36.3 -4.4,36.1 -5.6,35.95 -6.2,36.15 -6.5,36.5',
   'carreira-outbound':
     '-9.6,38.5 -13.6,35 -16.4,31.54 -19,29.6 -20.6,26 -21.42,18.98 -20.84,10.01 -21.77,7.01 -27.01,-0.64 -31,-6 -33.03,-10.98 -33.5,-15.33 -32.6,-20 -30.03,-24.63 -26.2,-28.68 -20.42,-32.19 -12.78,-34.97 -1.08,-36.9 9.83,-37.11 24.9,-35.72 28.73,-34.01 32.73,-30.65 39.34,-20.52 41.3,-15.6 42.31,-10.44 46.31,-2.93 51.36,2.54 60.11,9.43 68,13.6 73.4,15.4',
   'carreira-return':

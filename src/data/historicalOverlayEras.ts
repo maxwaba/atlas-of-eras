@@ -5,6 +5,7 @@
 
 export type HistoricalOverlayId =
   | 'hominin-ranges'
+  | 'cradles-of-writing-agriculture'
   | 'ancient-empires'
   | 'medieval-trade-networks'
   | 'pre-columbian-americas'
@@ -38,6 +39,30 @@ const MODERN_INFRA_EVENT_TOKENS = new Set([
   'chatgpt',
   'semiconductor',
   'semiconductors',
+]);
+
+/**
+ * Chapters on early farming, megaliths, the first cities, and writing. They select the
+ * cradles map in any year, because the decipherment chapter falls in 1822.
+ */
+const CRADLES_CHAPTER_IDS = new Set([
+  'neolithic-agricultural-revolution',
+  'global-crop-domestication-cradles-7500bce',
+  'chalcolithic-varna-gold-otzi-iceman-4500bce',
+  'fertile-crescent-sumer-3500bce',
+  'clay-tokens-uruk-invention-of-cuneiform-3300bce',
+  'egyptian-hieroglyphs-abydos-papyrus-3250bce',
+  'megalithic-europe-antequera-newgrange-stonehenge-3200bce',
+  'ancient-egypt-nile-3100bce',
+  'americas-first-civilizations-3000bce',
+  'indus-valley-harappa-2600bce',
+  'undeciphered-scripts-indus-linear-a-2400bce',
+  'ancient-china-yellow-river-2070bce',
+  'proto-sinaitic-invention-of-the-alphabet-1850bce',
+  'shang-oracle-bones-paper-east-asian-writing-1250bce',
+  'bronze-age-collapse-phoenicians',
+  'mesoamerican-writing-olmec-zapotec-maya-quipus-900bce',
+  'deciphering-lost-scripts-rosetta-behistun-knorosov-1822',
 ]);
 
 interface ChapterRule {
@@ -112,15 +137,19 @@ const CHAPTER_RULES: ChapterRule[] = [
 /**
  * Picks the overlays that suit a timeline year.
  *
- * A space, internet, or AI chapter always selects the infrastructure map. Otherwise, a
- * chapter that matches a rule in `CHAPTER_RULES` selects that rule's overlays, and the
- * year decides for the rest. Without a matching chapter, returns `[]` for years that no
- * overlay depicts: 9999–207 BCE and 1914–1936.
+ * A chapter in `CRADLES_CHAPTER_IDS` always selects the cradles map, and a space,
+ * internet, or AI chapter always selects the infrastructure map. Otherwise, a chapter
+ * that matches a rule in `CHAPTER_RULES` selects that rule's overlays, and the year
+ * decides for the rest. Without a matching chapter, returns `[]` for years that no
+ * overlay depicts: 499–207 BCE and 1914–1936.
  */
 export function resolveAutoEraOverlays(
   year: number,
   eventId?: string
 ): HistoricalOverlayId[] {
+  if (eventId && CRADLES_CHAPTER_IDS.has(eventId)) {
+    return ['cradles-of-writing-agriculture'];
+  }
   const tokens = eventId?.toLowerCase().split('-') ?? [];
   if (tokens.some((token) => MODERN_INFRA_EVENT_TOKENS.has(token))) {
     return ['space-internet-ai-infra'];
@@ -141,5 +170,6 @@ export function resolveAutoEraOverlays(
   if (year >= 750) return ['medieval-trade-networks'];
   if (year >= -206) return ['ancient-empires'];
   if (year <= -10000) return ['hominin-ranges'];
+  if (year <= -500) return ['cradles-of-writing-agriculture'];
   return [];
 }
