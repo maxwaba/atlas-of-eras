@@ -49,7 +49,7 @@ export const WORLD_CHAPTER_GALLERIES: Record<string, ArchivalImage[]> = {
     },
     {
       url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Triticum_turgidum_illustration_%2802c%29.png/330px-Triticum_turgidum_illustration_%2802c%29.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
-      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Triticum_turgidum_illustration_%2802c%29.png/1920px-Triticum_turgidum_illustration_%2802c%29.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
+      highResUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Triticum_turgidum_illustration_%2802c%29.png/3840px-Triticum_turgidum_illustration_%2802c%29.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail',
       title: 'Emmer Wheat (Botanical Plate)',
       caption: 'One of the founder crops domesticated in the Fertile Crescent',
     },
