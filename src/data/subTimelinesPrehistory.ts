@@ -95,7 +95,7 @@ export const PREHISTORY_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
         location: 'Blombos Cave ➔ Klasies River · Sulawesi',
         statBadge: '51,200+ Years · Oldest Story in Paint',
         color: '#E76F51',
-        summary: 'On the South African coast, people at Blombos Cave engrave crosshatched lines in ochre and string shell beads by about 75,000 years ago. About 10,500 km away in Indonesia, artists on Sulawesi blow pigment around their hands at least 67,800 years ago. At Leang Karampuang, at least 51,200 years ago, they paint humanlike figures around a wild pig. The two traditions show that symbols and stories were not a European invention.',
+        summary: 'On the South African coast, people at Blombos Cave engrave crosshatched lines in ochre and string shell beads by about 75,000 years ago. About 10,500 km away in Indonesia, someone on Muna Island, off Sulawesi, blows pigment around a hand at least 67,800 years ago. At Leang Karampuang on Sulawesi, at least 51,200 years ago, artists paint humanlike figures around a wild pig. The two traditions show that symbols and stories were not a European invention.',
         tacticalNote: 'The dated layer is the mineral crust that grew over the paint, so the picture beneath it must be older than the number.',
         camera: { lat: -20, lng: 68, zoom: 2.1, pitch: 28, bearing: 0 },
         pathCoordinates: [
