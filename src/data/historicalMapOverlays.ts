@@ -4,8 +4,8 @@ import type { HistoricalOverlayId } from './historicalOverlayEras';
 /* ============================================================================
  * TOGGLEABLE HISTORICAL MAP OVERLAYS FOR THE 3D GLOBE
  *
- * `buildCombinedHistoricalOverlaysGeoJSON(activeIds)` returns three feature
- * collections. Load each into one GeoJSON source and call `setData` when the
+ * `buildCombinedHistoricalOverlaysGeoJSON(activeIds, opacityScale)` returns three
+ * feature collections. Load each into one GeoJSON source and call `setData` when the
  * active overlays change. Every feature carries its own styling:
  *
  *   polygons  overlayId, id, name, color, opacity
@@ -19,9 +19,11 @@ import type { HistoricalOverlayId } from './historicalOverlayEras';
  * `applyDocumentaryMapStyle`, so basemap restyling leaves them alone.
  *
  * Territory shapes are generalized for zoom levels 1–6. Modern-unit shapes
- * (USSR, NATO, Warsaw Pact, viceroyalties, Brazil, Axis) derive from Natural
- * Earth 1:50m borders (public domain). Hominin and ancient extents are
- * approximate scholarly ranges clipped to the same coastline.
+ * (USSR, NATO, Warsaw Pact, viceroyalties, Brazil, Axis, 19th-century republics,
+ * decolonization) derive from Natural Earth borders (public domain). Hominin,
+ * ancient, medieval, and pre-Columbian extents are approximate scholarly ranges
+ * clipped to the same coastline. Every chord in `SEA_LANES` was tested against
+ * the 1:50m coastline and stays in open water.
  * ========================================================================== */
 
 export interface MapOverlayCamera {
@@ -95,6 +97,77 @@ export const HISTORICAL_OVERLAY_META: HistoricalOverlayMeta[] = [
     defaultCamera: { lng: 58, lat: 36, zoom: 2.2, pitch: 24, bearing: 0 },
   },
   {
+    id: 'medieval-trade-networks',
+    title: 'Silk Road, Islamic Golden Age & Saharan Gold Caravans',
+    eraLabel: '750 – 1450',
+    icon: '🐪',
+    color: '#F4C430',
+    description:
+      'The trading world that linked Baghdad, Cairo, Córdoba, Constantinople, Timbuktu, and Song China by caravan, monsoon, and river. Each realm appears at its own height, so not all of them coexisted.',
+    wikiSlug: 'Silk_Road',
+    legendItems: [
+      { label: 'Abbasid Caliphate', color: '#10B981', kind: 'fill' },
+      { label: 'Fatimid Caliphate', color: '#A3E635', kind: 'fill' },
+      { label: 'Al-Andalus', color: '#34D399', kind: 'fill' },
+      { label: 'Mali Empire', color: '#F4C430', kind: 'fill' },
+      { label: 'Tang & Song China', color: '#F87171', kind: 'fill' },
+      { label: 'Byzantine Empire', color: '#C084FC', kind: 'fill' },
+      { label: 'Overland Silk Road', color: '#FDE68A', kind: 'line' },
+      { label: 'Maritime Spice Route', color: '#5CE1E6', kind: 'line' },
+      { label: 'Saharan Gold & Salt', color: '#FB923C', kind: 'line' },
+      { label: 'Varangian Route', color: '#60A5FA', kind: 'line' },
+      { label: 'Mansa Musa’s Hajj', color: '#FFFDF7', kind: 'line' },
+    ],
+    defaultCamera: { lng: 46, lat: 29, zoom: 2, pitch: 16, bearing: 0 },
+  },
+  {
+    id: 'pre-columbian-americas',
+    title: 'Indigenous Civilizations of the Americas',
+    eraLabel: 'c. 1491',
+    icon: '🌽',
+    color: '#FB923C',
+    description:
+      'Approximate homelands and states on the eve of 1492, from the Haudenosaunee to the Mapuche, with the Inca road system. Most of the hemisphere outside the shaded areas was also inhabited. The dashed Plains outline marks the later Comanchería.',
+    wikiSlug: 'Pre-Columbian_era',
+    legendItems: [
+      { label: 'Aztec Triple Alliance', color: '#F59E0B', kind: 'fill' },
+      { label: 'Maya', color: '#10B981', kind: 'fill' },
+      { label: 'Purépecha', color: '#F87171', kind: 'fill' },
+      { label: 'Taíno', color: '#22D3EE', kind: 'fill' },
+      { label: 'Muisca', color: '#FDE047', kind: 'fill' },
+      { label: 'Inca Empire', color: '#FB923C', kind: 'fill' },
+      { label: 'Mapuche', color: '#60A5FA', kind: 'fill' },
+      { label: 'Tupi-Guarani', color: '#A3E635', kind: 'fill' },
+      { label: 'Mississippian', color: '#C084FC', kind: 'fill' },
+      { label: 'Puebloans', color: '#FDA4AF', kind: 'fill' },
+      { label: 'Haudenosaunee', color: '#F472B6', kind: 'fill' },
+      { label: 'Great Plains', color: '#D6B370', kind: 'fill' },
+      { label: 'Inca Roads', color: '#FFFDF7', kind: 'line' },
+      { label: 'Later Comanchería', color: '#D6B370', kind: 'line' },
+    ],
+    defaultCamera: { lng: -82, lat: 6, zoom: 1.9, pitch: 10, bearing: 0 },
+  },
+  {
+    id: 'portuguese-global-empire',
+    title: 'Portuguese Maritime Empire: Brazil & Estado da Índia',
+    eraLabel: '1415 – 1822',
+    icon: '⛵',
+    color: '#10B981',
+    description:
+      'Portugal’s ports and territories from Ceuta to Nagasaki, joined by the Carreira da Índia and the South Atlantic gyre that carried sugar, gold, and enslaved Africans. Dates show when each port was held, so not all of them overlapped.',
+    wikiSlug: 'Portuguese_Empire',
+    legendItems: [
+      { label: 'Portugal & Brazil', color: '#10B981', kind: 'fill' },
+      { label: 'Minas Gerais Gold', color: '#F4C430', kind: 'fill' },
+      { label: 'African Territories', color: '#FB923C', kind: 'fill' },
+      { label: 'Estado da Índia', color: '#F472B6', kind: 'fill' },
+      { label: 'Carreira da Índia', color: '#5CE1E6', kind: 'line' },
+      { label: 'South Atlantic Gyre', color: '#FDE68A', kind: 'line' },
+      { label: 'Inter-Asian Routes', color: '#C084FC', kind: 'line' },
+    ],
+    defaultCamera: { lng: 18, lat: 2, zoom: 1.7, pitch: 0, bearing: 0 },
+  },
+  {
     id: 'iberian-americas-viceroyalties',
     title: 'Spanish Viceroyalties & Portuguese Brazil',
     eraLabel: '1494 – 1821',
@@ -112,6 +185,28 @@ export const HISTORICAL_OVERLAY_META: HistoricalOverlayMeta[] = [
       { label: '1494 Tordesillas Line', color: '#FFFDF7', kind: 'line' },
     ],
     defaultCamera: { lng: -72, lat: 4, zoom: 2.1, pitch: 18, bearing: 0 },
+  },
+  {
+    id: 'age-of-revolutions-19c',
+    title: 'Age of Revolutions, New Republics & Industrial Canals',
+    eraLabel: '1776 – 1914',
+    icon: '🗽',
+    color: '#60A5FA',
+    description:
+      'The new states of the Americas and Napoleon’s Europe in 1812, with the first transcontinental railways and the Suez and Panama canals. South American republics use modern borders, which later wars and treaties set.',
+    wikiSlug: 'Age_of_Revolution',
+    legendItems: [
+      { label: 'United States', color: '#60A5FA', kind: 'fill' },
+      { label: 'Haiti (1804)', color: '#F43F5E', kind: 'fill' },
+      { label: 'Mexico & Central America', color: '#34D399', kind: 'fill' },
+      { label: 'Gran Colombia', color: '#FACC15', kind: 'fill' },
+      { label: 'Southern Republics', color: '#22D3EE', kind: 'fill' },
+      { label: 'Empire of Brazil', color: '#A3E635', kind: 'fill' },
+      { label: 'Napoleonic Europe', color: '#C084FC', kind: 'fill' },
+      { label: 'Transcontinental Railways', color: '#FDE047', kind: 'line' },
+      { label: 'Suez & Panama Canals', color: '#FFFDF7', kind: 'line' },
+    ],
+    defaultCamera: { lng: -56, lat: 18, zoom: 1.8, pitch: 10, bearing: 0 },
   },
   {
     id: 'ww2-theaters',
@@ -148,6 +243,27 @@ export const HISTORICAL_OVERLAY_META: HistoricalOverlayMeta[] = [
       { label: 'Trans-Siberian & Baikonur', color: '#FDE047', kind: 'line' },
     ],
     defaultCamera: { lng: 48, lat: 54, zoom: 2.3, pitch: 24, bearing: 0 },
+  },
+  {
+    id: 'decolonization-chokepoints',
+    title: 'Post-1945 Decolonization & Maritime Chokepoints',
+    eraLabel: '1945 – 1994',
+    icon: '⚓',
+    color: '#FBBF24',
+    description:
+      'Independence by wave across Asia and Africa, from Indonesia in 1945 to the end of apartheid in 1994, plus the seven straits and canals that world shipping depends on. Shapes use modern borders.',
+    wikiSlug: 'Decolonization',
+    legendItems: [
+      { label: 'Asia, 1945–1954', color: '#FBBF24', kind: 'fill' },
+      { label: 'Africa, 1951–1958', color: '#A3E635', kind: 'fill' },
+      { label: 'Year of Africa, 1960', color: '#10B981', kind: 'fill' },
+      { label: 'Africa, 1961–1968', color: '#2DD4BF', kind: 'fill' },
+      { label: 'Former Portuguese Africa, 1974–1975', color: '#F87171', kind: 'fill' },
+      { label: 'Southern Africa, 1980–1994', color: '#C084FC', kind: 'fill' },
+      { label: 'Chokepoints', color: '#FFFDF7', kind: 'fill' },
+      { label: 'Shipping Lanes', color: '#5CE1E6', kind: 'line' },
+    ],
+    defaultCamera: { lng: 58, lat: 10, zoom: 1.8, pitch: 6, bearing: 0 },
   },
   {
     id: 'space-internet-ai-infra',
@@ -254,16 +370,16 @@ function splitAtAntimeridian(coords: LngLat[]): LngLat[][] {
   );
 }
 
+/** Parses `"x,y x,y …"`. */
+const parsePoints = (encoded: string): LngLat[] =>
+  encoded.split(' ').map((pair) => {
+    const [x, y] = pair.split(',');
+    return [Number(x), Number(y)];
+  });
+
 /** Parses `"x,y x,y/x,y …"`: vertices split by spaces, holes split by `/`. */
 function parsePolygon(encoded: string): LngLat[][] {
-  return encoded.split('/').map((ring) =>
-    densify(
-      ring.split(' ').map((pair) => {
-        const [x, y] = pair.split(',');
-        return [Number(x), Number(y)] as LngLat;
-      })
-    )
-  );
+  return encoded.split('/').map((ring) => densify(parsePoints(ring)));
 }
 
 /** A closed circle of `radiusKm` around a site, sized to read at globe zoom. */
@@ -284,6 +400,21 @@ function buildSiteCircle([lng, lat]: LngLat, radiusKm: number): LngLat[] {
 }
 
 type LabelKind = 'region' | 'line' | 'place';
+
+interface LineStyle {
+  width?: number;
+  opacity?: number;
+  dashed?: boolean;
+  glow?: boolean;
+}
+
+/** A port, canal, or strait. */
+interface OverlaySite {
+  name: string;
+  at: LngLat;
+  /** Second line of the label. */
+  note?: string;
+}
 
 const LABEL_SIZE: Record<LabelKind, number> = { region: 13, line: 11, place: 10.5 };
 
@@ -317,7 +448,7 @@ class OverlayBuilder {
     name: string,
     color: string,
     coords: LngLat[],
-    style: { width?: number; opacity?: number; dashed?: boolean; glow?: boolean } = {}
+    style: LineStyle = {}
   ) {
     const { width = 2, opacity = 0.9, dashed = false, glow = false } = style;
     for (const part of splitAtAntimeridian(densify(coords))) {
@@ -337,6 +468,18 @@ class OverlayBuilder {
       });
     }
     return this;
+  }
+
+  /** Adds a sea route from `SEA_LANES`. */
+  lane(lane: keyof typeof SEA_LANES, name: string, color: string, style?: LineStyle) {
+    return this.line(lane, name, color, parsePoints(SEA_LANES[lane]), style);
+  }
+
+  /** Adds a circle with a label at its center. */
+  site({ name, at, note }: OverlaySite, color: string, radiusKm: number, kind: LabelKind = 'place') {
+    return this.polygon(`site-${slugify(name)}`, name, color, 0.5, [
+      buildSiteCircle(at, radiusKm),
+    ]).label(kind, at, note ? `${name}\n${note}` : name, color);
   }
 
   label(kind: LabelKind, at: LngLat, label: string, color: string) {
@@ -836,12 +979,400 @@ function buildGraticule(): HistoricalOverlayGeoJSON {
   return builder.label('line', [-30, 33], 'COMPASS ROSE', rhumb).build();
 }
 
+function buildPreColumbianAmericas(): HistoricalOverlayGeoJSON {
+  const aztec = '#F59E0B';
+  const purepecha = '#F87171';
+  const maya = '#10B981';
+  const taino = '#22D3EE';
+  const muisca = '#FDE047';
+  const inca = '#FB923C';
+  const mapuche = '#60A5FA';
+  const tupi = '#A3E635';
+  const mississippian = '#C084FC';
+  const pueblo = '#FDA4AF';
+  const haudenosaunee = '#F472B6';
+  const plains = '#D6B370';
+  const road = '#FFFDF7';
+
+  return new OverlayBuilder('pre-columbian-americas')
+    .territory('greatPlains', 'Great Plains bison hunters and river villages', plains, 0.18)
+    .territory('mississippian', 'Mississippian chiefdoms', mississippian, 0.24)
+    .territory('haudenosaunee', 'Haudenosaunee Confederacy', haudenosaunee, 0.36)
+    .territory('ancestralPuebloans', 'Ancestral Puebloan homeland (left by c. 1300)', pueblo, 0.14)
+    .territory('puebloans', 'Rio Grande, Acoma, Zuni, and Hopi pueblos', pueblo, 0.34)
+    .territory('aztec', 'Aztec Triple Alliance and tributary provinces', aztec, 0.34)
+    .territory('xoconochco', 'Xoconochco (Aztec tributary province)', aztec, 0.34)
+    .territory('purepecha', 'Purépecha state', purepecha, 0.36)
+    .territory('maya', 'Maya city-states and highland kingdoms', maya, 0.32)
+    .territory('taino', 'Taíno and Lucayan chiefdoms', taino, 0.34)
+    .territory('muisca', 'Muisca Confederation', muisca, 0.42)
+    .territory('inca', 'Inca Empire (Tawantinsuyu), greatest extent c. 1525', inca, 0.32)
+    .territory('mapuche', 'Mapuche Wallmapu', mapuche, 0.34)
+    .territory('tupiGuarani', 'Tupi-Guarani peoples', tupi, 0.24)
+    .line('qhapaq-nan', 'Qhapaq Ñan: Andean road', road, [
+      [-78.5, -0.2], [-79, -2.9], [-79.2, -4], [-78.5, -7.15], [-77, -10], [-75.2, -12.1],
+      [-74.2, -13.2], [-71.97, -13.52], [-70, -15.8], [-68.7, -16.6], [-67, -18.9], [-65.6, -22.1],
+      [-65.4, -24.8], [-67, -27.4], [-68.5, -30.2], [-69.3, -32.6], [-70.65, -33.45],
+    ], { width: 2.2, dashed: true, glow: true })
+    .line('qhapaq-nan-coast', 'Qhapaq Ñan: coastal road', road, [
+      [-80.4, -3.6], [-80.6, -5.2], [-79.6, -6.8], [-78.9, -8.1], [-77.5, -10.8], [-76.9, -12.2],
+      [-75.9, -13.7], [-74.2, -13.2],
+    ], { width: 1.6, dashed: true })
+    .line('comancheria', 'Later Comanchería, c. 1700–1875', plains, [
+      [-98.6, 30.2], [-97.9, 31.6], [-98, 33.9], [-98.6, 35.6], [-99.6, 37.2], [-101.4, 37.8],
+      [-103.4, 37.8], [-104.3, 36.4], [-104.4, 34.2], [-103.4, 32.2], [-101.8, 30.8],
+      [-100.2, 29.9], [-98.6, 30.2],
+    ], { width: 2, dashed: true })
+    .label('region', [-98.4, 17.9], 'AZTEC TRIPLE ALLIANCE\nTenochtitlan, Texcoco & Tlacopan', aztec)
+    .label('place', [-99.13, 19.43], 'Tenochtitlan', aztec)
+    .label('place', [-98.1, 19.4], 'Tlaxcala (independent)', road)
+    .label('region', [-102.4, 18.9], 'PURÉPECHA STATE', purepecha)
+    .label('place', [-101.58, 19.63], 'Tzintzuntzan', purepecha)
+    .label('region', [-89.6, 18.2], 'MAYA CITY-STATES\nYucatán & the highlands', maya)
+    .label('place', [-89.46, 20.63], 'Mayapán', maya)
+    .label('place', [-91.17, 15.02], 'Q’umarkaj (K’iche’)', maya)
+    .label('region', [-71.6, 21], 'TAÍNO CACICAZGOS\nGreater Antilles & the Bahamas', taino)
+    .label('region', [-73.4, 5.4], 'MUISCA CONFEDERATION\nBacatá & Hunza', muisca)
+    .label('region', [-68.4, -19.6], 'INCA EMPIRE · TAWANTINSUYU\nGreatest extent, c. 1525', inca)
+    .label('place', [-71.97, -13.52], 'Cusco', inca)
+    .label('place', [-78.5, -0.2], 'Quito', inca)
+    .label('line', [-76.6, -10.4], 'QHAPAQ ÑAN · INCA ROADS', road)
+    .label('region', [-72.6, -39.6], 'MAPUCHE · WALLMAPU\nSouth of the Biobío', mapuche)
+    .label('region', [-54, -26.4], 'TUPI-GUARANI PEOPLES\nAtlantic coast & Paraná basin', tupi)
+    .label('place', [-39.8, -12.9], 'Tupinambá', tupi)
+    .label('region', [-88, 34.2], 'MISSISSIPPIAN MOUND WORLD\nc. 800–1600', mississippian)
+    .label('place', [-90.06, 38.66], 'Cahokia (largest c. 1100)', mississippian)
+    .label('place', [-87.63, 33], 'Moundville', mississippian)
+    .label('region', [-107.4, 34.2], 'PUEBLOANS\nRio Grande, Acoma, Zuni & Hopi', pueblo)
+    .label('place', [-108.6, 37.4], 'Chaco & Mesa Verde (left by c. 1300)', pueblo)
+    .label('region', [-76.2, 42.9], 'HAUDENOSAUNEE CONFEDERACY\nFive Nations', haudenosaunee)
+    .label('region', [-101.2, 45.4], 'GREAT PLAINS PEOPLES\nBison hunters & river villages', plains)
+    .label('line', [-101.2, 33.6], 'LATER COMANCHERÍA\nc. 1700–1875', plains)
+    .build();
+}
+
+const PORTUGUESE_PORTS: OverlaySite[] = [
+  { name: 'Lisbon', at: [-9.14, 38.72] },
+  { name: 'Ceuta', at: [-5.32, 35.89], note: 'Taken 1415' },
+  { name: 'Madeira', at: [-16.95, 32.75], note: 'Settled c. 1420' },
+  { name: 'Azores', at: [-27.2, 38.65], note: 'Settled from 1439' },
+  { name: 'Cape Verde', at: [-23.6, 15.1], note: 'Settled 1462' },
+  { name: 'Elmina', at: [-1.35, 5.1], note: '1482–1637' },
+  { name: 'São Tomé', at: [6.6, 0.25], note: 'Settled 1493' },
+  { name: 'Luanda', at: [13.23, -8.84], note: 'Founded 1576' },
+  { name: 'Benguela', at: [13.4, -12.58], note: 'Founded 1617' },
+  { name: 'Belém', at: [-48.5, -1.45], note: 'Founded 1616' },
+  { name: 'Olinda & Recife', at: [-34.9, -8.03], note: 'Olinda founded 1535' },
+  { name: 'Salvador', at: [-38.5, -12.97], note: 'Founded 1549' },
+  { name: 'Rio de Janeiro', at: [-43.2, -22.9], note: 'Founded 1565' },
+  { name: 'Mozambique Island', at: [40.73, -15.03], note: 'From 1507' },
+  { name: 'Mombasa', at: [39.67, -4.05], note: 'Fort Jesus, 1593–1698' },
+  { name: 'Hormuz', at: [56.46, 27.06], note: '1515–1622' },
+  { name: 'Diu', at: [70.98, 20.71], note: '1535–1961' },
+  { name: 'Goa', at: [73.9, 15.5], note: '1510–1961' },
+  { name: 'Colombo', at: [79.86, 6.93], note: '1518–1656' },
+  { name: 'Malacca', at: [102.25, 2.2], note: '1511–1641' },
+  { name: 'Macau', at: [113.54, 22.2], note: '1557–1999' },
+  { name: 'Dili, Timor', at: [125.57, -8.55], note: 'Capital from 1769' },
+  { name: 'Nagasaki', at: [129.87, 32.75], note: '1571–1639' },
+];
+
+function buildPortugueseEmpire(): HistoricalOverlayGeoJSON {
+  const home = '#10B981';
+  const gold = '#F4C430';
+  const africa = '#FB923C';
+  const asia = '#F472B6';
+  const carreira = '#5CE1E6';
+  const atlantic = '#FDE68A';
+  const interAsia = '#C084FC';
+  const main = { width: 2.8, glow: true };
+  const feeder = { width: 1.8, dashed: true };
+
+  const builder = new OverlayBuilder('portuguese-global-empire')
+    .territory('portugal', 'Portugal', home, 0.42)
+    .territory('brazilCoast', 'Coastal Brazil and its captaincies', home, 0.34)
+    .territory('brazilInterior', 'Amazon and interior, recognized by the 1750 Treaty of Madrid', home, 0.16)
+    .territory('minasGerais', 'Minas Gerais gold district (modern state borders)', gold, 0.34)
+    .territory('portugueseAngola', 'Portuguese Angola: the Luanda and Benguela hinterlands', africa, 0.34)
+    .territory('portugueseMozambique', 'Mozambique coast and the Zambezi prazos', africa, 0.34)
+    .territory('portugueseCeylon', 'Portuguese Ceylon, outside the Kingdom of Kandy', asia, 0.36)
+    .territory('portugueseTimor', 'Portuguese Timor', asia, 0.4)
+    .lane('carreira-outbound', 'Carreira da Índia, outbound: Lisbon to Goa', carreira, main)
+    .lane('carreira-return', 'Carreira da Índia, homebound: Goa to Lisbon by way of St Helena and the Azores', carreira, { ...main, dashed: true })
+    .lane('lane-hormuz-goa', 'Hormuz to Goa', interAsia, feeder)
+    .lane('lane-mombasa-goa', 'Mombasa to Goa', interAsia, feeder)
+    .lane('lane-goa-malacca', 'Goa to Malacca', interAsia, { width: 2.2 })
+    .lane('lane-malacca-nagasaki', 'Malacca to Macau and Nagasaki', interAsia, { width: 2.2 })
+    .lane('lane-malacca-timor', 'Malacca to Timor, the sandalwood route', interAsia, feeder)
+    .lane('lane-lisbon-bahia', 'Lisbon to Salvador da Bahia', atlantic, { width: 2.2 })
+    .lane('lane-bahia-lisbon', 'Brazil fleet: Salvador to Lisbon with sugar and gold', atlantic, { width: 2.2, dashed: true })
+    .lane('gyre-rio-luanda', 'South Atlantic gyre: Rio de Janeiro to Luanda on the westerlies', atlantic, main)
+    .lane('gyre-luanda-bahia', 'South Atlantic slave trade: Luanda to Salvador on the trade winds', atlantic, main)
+    .lane('lane-mina-bahia', 'Slave trade: the Mina coast to Salvador', atlantic, feeder)
+    .label('region', [-8, 40.2], 'PORTUGAL', home)
+    .label('region', [-41.4, -9.4], 'ESTADO DO BRASIL\nCaptaincies from 1534', home)
+    .label('region', [-44.8, -18.4], 'MINAS GERAIS\nGold from the 1690s', gold)
+    .label('region', [-58, -6], 'AMAZON & INTERIOR\nTreaty of Madrid, 1750', home)
+    .label('region', [15.2, -10.8], 'ANGOLA', africa)
+    .label('region', [36.2, -18], 'MOZAMBIQUE', africa)
+    .label('region', [66, 11], 'ESTADO DA ÍNDIA\nGoverned from Goa', asia)
+    .label('line', [-29.4, -25], 'CARREIRA DA ÍNDIA · OUTBOUND', carreira)
+    .label('line', [57, -19], 'CARREIRA DA ÍNDIA · HOMEBOUND', carreira)
+    .label('line', [-12, -9.4], 'SOUTH ATLANTIC GYRE\nSugar, gold & the slave trade', atlantic)
+    .label('line', [119.6, 25], 'MACAU–NAGASAKI SILK & SILVER', interAsia);
+
+  for (const port of PORTUGUESE_PORTS) {
+    const [lng] = port.at;
+    builder.site(port, lng > 50 ? asia : lng > -2 && lng < 42 ? africa : home, 60);
+  }
+  return builder.build();
+}
+
+function buildMedievalTrade(): HistoricalOverlayGeoJSON {
+  const abbasid = '#10B981';
+  const fatimid = '#A3E635';
+  const andalus = '#34D399';
+  const mali = '#F4C430';
+  const china = '#F87171';
+  const byzantine = '#C084FC';
+  const silk = '#FDE68A';
+  const spice = '#5CE1E6';
+  const sahara = '#FB923C';
+  const varangian = '#60A5FA';
+  const hajj = '#FFFDF7';
+  const sea = { width: 2.4, glow: true };
+  const caravan = { width: 2.2, dashed: true, glow: true };
+
+  return new OverlayBuilder('medieval-trade-networks')
+    .territory('hanTang', 'Tang China at its widest, with the Western Regions', china, 0.13)
+    .territory('song', 'Northern Song China, c. 1100', china, 0.28)
+    .territory('abbasid', 'Abbasid Caliphate and its eastern emirates, c. 850', abbasid, 0.24)
+    .territory('fatimid', 'Fatimid Caliphate, c. 1000', fatimid, 0.28)
+    .territory('alAndalus', 'Al-Andalus: Caliphate of Córdoba, c. 1000', andalus, 0.32)
+    .territory('byzantine', 'Byzantine Empire, c. 1025', byzantine, 0.3)
+    .territory('mali', 'Mali Empire, c. 1337', mali, 0.32)
+    .line('silk-road-oasis', 'Overland Silk Road: Chang’an to Baghdad and Constantinople', silk, [
+      [108.94, 34.27], [103.8, 36.06], [98.5, 39.7], [94.66, 40.14], [89.2, 42.9], [82.9, 41.7],
+      [75.99, 39.47], [71.8, 40.4], [66.97, 39.65], [61.8, 37.66], [58.8, 36.2], [51.4, 35.6],
+      [48.5, 34.8], [44.4, 33.35], [41.4, 34.6], [38.3, 35.2], [36.7, 36.4], [36.4, 37.05],
+      [34.4, 37.5], [32.5, 37.9], [30.6, 39.7], [30.3, 40.72], [29.4, 40.95],
+    ], { width: 2.8, dashed: true, glow: true })
+    .line('silk-road-tarim-south', 'Silk Road: southern Tarim branch', silk, [
+      [94.66, 40.14], [88.2, 39], [82.7, 37.1], [79.9, 37.1], [77.2, 38.4], [75.99, 39.47],
+    ], { width: 1.8, dashed: true })
+    .lane('spice-quanzhou-calicut', 'Monsoon spice route: Quanzhou to Calicut', spice, sea)
+    .lane('spice-calicut-basra', 'Monsoon spice route: Calicut to Hormuz and Basra', spice, sea)
+    .lane('spice-calicut-red-sea', 'Monsoon spice route: Calicut to Aden and the Red Sea', spice, sea)
+    .lane('spice-swahili', 'Swahili coast route: Aden to Kilwa', spice, sea)
+    .lane('spice-venice', 'Spice route: Alexandria to Venice', spice, { width: 1.8 })
+    .line('sahara-west', 'Gold and salt road: Fez, Sijilmasa, Taghaza, Walata, and Niani', sahara, [
+      [-5, 34.05], [-4.28, 31.28], [-5, 23.6], [-7.03, 17.3], [-8.4, 11.4],
+    ], caravan)
+    .line('sahara-timbuktu', 'Gold and salt road: Taghaza to Timbuktu', sahara, [
+      [-5, 23.6], [-3.9, 20], [-3, 16.77],
+    ], caravan)
+    .line('sahara-tuat', 'Gold and salt road: Tlemcen, Tuat, Tadmekka, and Gao', sahara, [
+      [-1.3, 34.8], [-0.9, 31.4], [-0.2, 27.6], [0.6, 23], [1.1, 19.6], [-0.05, 16.27],
+    ], caravan)
+    .line('sahara-tripoli', 'Gold and salt road: Timbuktu, Gao, Takedda, Ghadames, and Tripoli', sahara, [
+      [-3, 16.77], [-0.05, 16.27], [6.5, 17.4], [8.4, 20.6], [10.2, 24.96], [9.6, 30.1], [12.8, 32.6],
+    ], caravan)
+    .line('musa-hajj', 'Mansa Musa’s pilgrimage to Mecca, 1324–1325 (approximate)', hajj, [
+      [-8.4, 11.4], [-7.03, 17.3], [-5, 23.6], [-0.2, 27.6], [9.6, 30.1], [15, 30.2], [21.3, 29.2],
+      [25.5, 29.3], [31.2, 30], [32.75, 30.1], [35.1, 29.7], [36.5, 27.6], [39.6, 24.5], [39.85, 21.4],
+    ], { width: 1.6 })
+    .lane('varangian-baltic', 'Varangian route: Birka to the Neva', varangian, sea)
+    .line('varangian-rivers', 'Varangian route: rivers and portages, Ladoga to the Dnieper mouth', varangian, [
+      [30.4, 59.85], [32.3, 60], [31.3, 58.5], [31, 57.2], [31.5, 56], [31.7, 54.8], [30.6, 53.4],
+      [30.7, 52], [30.5, 50.45], [32.2, 49.2], [35, 48.4], [35.1, 47.7], [33.5, 46.9], [32.65, 46.7],
+    ], { width: 2.4, glow: true })
+    .lane('varangian-black-sea', 'Varangian route: Black Sea to Constantinople', varangian, sea)
+    .label('region', [-3.8, 39.4], 'AL-ANDALUS\nCaliphate of Córdoba, 929–1031', andalus)
+    .label('region', [27.4, 30.6], 'FATIMID CALIPHATE\n909–1171', fatimid)
+    .label('region', [54, 32], 'ABBASID CALIPHATE\nIslamic Golden Age', abbasid)
+    .label('region', [-9.4, 14.4], 'MALI EMPIRE\nMansa Musa, r. c. 1312–1337', mali)
+    .label('region', [112.6, 29.4], 'SONG CHINA\n960–1279', china)
+    .label('region', [99, 38.4], 'TANG CHINA\n618–907', china)
+    .label('region', [34, 39.4], 'BYZANTINE EMPIRE\nc. 1025', byzantine)
+    .label('place', [-4.78, 37.88], 'Córdoba', andalus)
+    .label('place', [31.24, 30.04], 'Cairo', fatimid)
+    .label('place', [39.83, 21.42], 'Mecca', hajj)
+    .label('place', [44.4, 33.3], 'Baghdad', abbasid)
+    .label('place', [66.97, 39.65], 'Samarkand', silk)
+    .label('place', [75.99, 39.47], 'Kashgar', silk)
+    .label('place', [94.66, 40.14], 'Dunhuang', silk)
+    .label('place', [108.94, 34.27], 'Chang’an', china)
+    .label('place', [118.6, 24.9], 'Quanzhou', spice)
+    .label('place', [75.78, 11.25], 'Calicut', spice)
+    .label('place', [39.5, -8.96], 'Kilwa', spice)
+    .label('place', [12.34, 45.44], 'Venice', spice)
+    .label('place', [-3, 16.77], 'Timbuktu', mali)
+    .label('place', [-0.05, 16.27], 'Gao (Songhai)', mali)
+    .label('place', [-8.4, 11.4], 'Niani', mali)
+    .label('place', [-5, 23.6], 'Taghaza salt mines', sahara)
+    .label('place', [-4.28, 31.28], 'Sijilmasa', sahara)
+    .label('place', [28.98, 41.01], 'Constantinople', byzantine)
+    .label('place', [31.27, 58.52], 'Novgorod', varangian)
+    .label('place', [30.52, 50.45], 'Kyiv', varangian)
+    .label('line', [87, 42.6], 'OVERLAND SILK ROAD', silk)
+    .label('line', [88, 4.8], 'MARITIME SPICE ROUTE\nSailed on the monsoons', spice)
+    .label('line', [3.6, 21.4], 'TRANS-SAHARAN GOLD & SALT', sahara)
+    .label('line', [19, 31.2], 'MANSA MUSA’S HAJJ · 1324', hajj)
+    .label('line', [31.6, 54.6], 'VARANGIAN ROUTE\nBaltic to Constantinople', varangian)
+    .build();
+}
+
+/** Canal cuts. They cross land by design, so they stay out of `SEA_LANES`. */
+const SUEZ_CANAL: LngLat[] = [[32.35, 31.28], [32.32, 30.6], [32.35, 30.3], [32.55, 29.92]];
+const PANAMA_CANAL: LngLat[] = [[-79.92, 9.37], [-79.85, 9.2], [-79.6, 9.05], [-79.53, 8.9]];
+
+function buildAgeOfRevolutions(): HistoricalOverlayGeoJSON {
+  const unitedStates = '#60A5FA';
+  const haiti = '#F43F5E';
+  const mexico = '#34D399';
+  const granColombia = '#FACC15';
+  const southern = '#22D3EE';
+  const brazil = '#A3E635';
+  const napoleon = '#C084FC';
+  const rail = '#FDE047';
+  const canal = '#FFFDF7';
+
+  return new OverlayBuilder('age-of-revolutions-19c')
+    .territory('us1783', 'United States as recognized in 1783', unitedStates, 0.36)
+    .territory('usLouisiana', 'Louisiana Purchase, 1803 (southwestern limit fixed in 1819)', unitedStates, 0.24)
+    .territory('usExpansion', 'U.S. expansion, 1819–1853: Florida, Texas, Oregon, and the Mexican Cession', unitedStates, 0.14)
+    .territory('haiti', 'Haiti, independent 1804', haiti, 0.5)
+    .territory('mexico', 'Mexico, independent 1821 (borders after 1853)', mexico, 0.3)
+    .territory('centralAmerica', 'Central America, independent 1821', mexico, 0.2)
+    .territory('granColombia', 'Gran Colombia, 1819–1831 (modern borders)', granColombia, 0.32)
+    .territory('peruRepublic', 'Peru, independent 1821 (modern borders)', southern, 0.24)
+    .territory('bolivia', 'Bolivia, independent 1825 (modern borders)', southern, 0.18)
+    .territory('chile', 'Chile, independent 1818 (modern borders)', southern, 0.3)
+    .territory('argentina', 'Río de la Plata, independent 1816 (modern Argentina)', southern, 0.24)
+    .territory('paraguayUruguay', 'Paraguay, independent 1811, and Uruguay, 1828', southern, 0.18)
+    .territory('brazilEmpire', 'Empire of Brazil, 1822–1889 (modern borders)', brazil, 0.24)
+    .territory('napoleonicFrance', 'French Empire at its greatest extent, 1812', napoleon, 0.36)
+    .territory('napoleonicAllies', 'French satellites and allies, 1812 (Spain contested)', napoleon, 0.18)
+    .line('us-transcontinental-railroad', 'First U.S. transcontinental railroad, 1869', rail, [
+      [-95.95, 41.26], [-98.3, 40.9], [-100.8, 41.1], [-103, 41.15], [-104.8, 41.14], [-105.6, 41.3],
+      [-107.2, 41.8], [-109.2, 41.6], [-111, 41.27], [-112, 41.25], [-112.55, 41.62], [-114, 41.3],
+      [-115.8, 40.85], [-117.7, 40.97], [-119.8, 39.5], [-120.3, 39.3], [-121.5, 38.6],
+    ], { width: 2.8, glow: true })
+    .line('trans-siberian-1904', 'Trans-Siberian Railway by way of Manchuria, 1904', rail, [
+      [37.62, 55.76], [45, 53.2], [50.15, 53.2], [56, 54.75], [61.4, 55.16], [65.3, 55.45],
+      [73.37, 54.99], [82.92, 55.03], [92.87, 56.01], [98, 55.9], [104.28, 52.29], [104.6, 51.6],
+      [107.6, 51.83], [113.5, 52.03], [117.4, 49.6], [123.9, 47.3], [126.6, 45.75], [131.1, 44.4],
+      [131.95, 43.35],
+    ], { width: 2.8, glow: true })
+    .line('suez-canal', 'Suez Canal, 1869', canal, SUEZ_CANAL, { width: 4, glow: true })
+    .line('panama-canal', 'Panama Canal, 1914', canal, PANAMA_CANAL, { width: 4, glow: true })
+    .label('region', [-82.6, 37.4], 'UNITED STATES\nIndependence 1776', unitedStates)
+    .label('region', [-99, 44.8], 'LOUISIANA PURCHASE\n1803', unitedStates)
+    .label('region', [-114.4, 37.6], 'WESTWARD EXPANSION\n1819–1853', unitedStates)
+    .label('region', [-73, 18.4], 'HAITI\nIndependent 1804', haiti)
+    .label('region', [-102.6, 24.8], 'MEXICO\nIndependent 1821', mexico)
+    .label('place', [-86.4, 14.4], 'Central America · 1821', mexico)
+    .label('region', [-70.6, 5], 'GRAN COLOMBIA\n1819–1831', granColombia)
+    .label('region', [-75.4, -9.4], 'PERU\nIndependent 1821', southern)
+    .label('place', [-64.6, -17], 'Bolivia · 1825', southern)
+    .label('region', [-70.8, -29], 'CHILE\nIndependent 1818', southern)
+    .label('region', [-64.6, -35], 'RÍO DE LA PLATA\nIndependent 1816', southern)
+    .label('place', [-58.2, -23.2], 'Paraguay · 1811', southern)
+    .label('place', [-56, -32.8], 'Uruguay · 1828', southern)
+    .label('region', [-51.6, -10.6], 'EMPIRE OF BRAZIL\n1822–1889', brazil)
+    .label('region', [2.4, 47], 'NAPOLEONIC EMPIRE\nGreatest extent, 1812', napoleon)
+    .label('place', [20.6, 52.1], 'Duchy of Warsaw', napoleon)
+    .label('place', [-112.55, 41.62], 'Promontory Summit', rail)
+    .label('line', [-105, 42.4], 'TRANSCONTINENTAL RAILROAD\n1869', rail)
+    .label('line', [86, 56.4], 'TRANS-SIBERIAN RAILWAY\nBegun 1891', rail)
+    .site({ name: 'SUEZ CANAL', at: [32.4, 30.6], note: 'Opened 1869' }, canal, 90, 'line')
+    .site({ name: 'PANAMA CANAL', at: [-79.7, 9.15], note: 'Opened 1914' }, canal, 90, 'line')
+    .build();
+}
+
+/** Seven chokepoints. The Danish and Turkish Straits count as one pair. */
+const CHOKEPOINTS: OverlaySite[] = [
+  { name: 'STRAIT OF HORMUZ', at: [56.5, 26.5], note: 'Persian Gulf oil & gas' },
+  { name: 'BAB-EL-MANDEB', at: [43.4, 12.6], note: 'Gate to the Red Sea' },
+  { name: 'SUEZ CANAL', at: [32.4, 30.6], note: 'Nationalized 1956' },
+  { name: 'STRAIT OF MALACCA', at: [101.2, 2.8], note: 'Indian Ocean to Pacific' },
+  { name: 'PANAMA CANAL', at: [-79.7, 9.15], note: 'Under Panama since 1999' },
+  { name: 'DANISH STRAITS', at: [11.2, 55.6], note: 'Gate to the Baltic' },
+  { name: 'TURKISH STRAITS', at: [28.2, 40.7], note: 'Gate to the Black Sea' },
+  { name: 'TAIWAN STRAIT', at: [119.6, 24.4], note: 'East Asian shipping' },
+];
+
+function buildDecolonization(): HistoricalOverlayGeoJSON {
+  const asia = '#FBBF24';
+  const early = '#A3E635';
+  const year1960 = '#10B981';
+  const sixties = '#2DD4BF';
+  const lusophone = '#F87171';
+  const southern = '#C084FC';
+  const choke = '#FFFDF7';
+  const lane = '#5CE1E6';
+  const shipping = { width: 2, opacity: 0.8, glow: true };
+
+  const builder = new OverlayBuilder('decolonization-chokepoints')
+    .territory('indiaPakistan', 'India and Pakistan, 1947 (East Pakistan became Bangladesh in 1971)', asia, 0.32)
+    .territory('burmaCeylon', 'Burma and Ceylon, 1948', asia, 0.26)
+    .territory('philippines', 'Philippines, 1946', asia, 0.26)
+    .territory('indonesia', 'Indonesia, proclaimed 1945 and recognized 1949', asia, 0.32)
+    .territory('indochina', 'Vietnam, Laos, and Cambodia, 1945–1954', asia, 0.32)
+    .territory('africa1950s', 'African independence, 1951–1958', early, 0.28)
+    .territory('africa1960', 'Year of Africa: 17 nations, 1960', year1960, 0.32)
+    .territory('africa1960s', 'African independence, 1961–1968', sixties, 0.24)
+    .territory('africaLusophone', 'Former Portuguese colonies, 1974–1975', lusophone, 0.34)
+    .territory('africaSouthern', 'Zimbabwe, 1980, and Namibia, 1990', southern, 0.26)
+    .territory('southAfrica', 'South Africa: end of apartheid, 1994', southern, 0.38)
+    .lane('lane-gulf-east-asia', 'Shipping lane: Persian Gulf to East Asia', lane, shipping)
+    .lane('lane-gulf-suez', 'Shipping lane: Persian Gulf to Suez', lane, shipping)
+    .lane('lane-suez-rotterdam', 'Shipping lane: Port Said to Rotterdam', lane, shipping)
+    .lane('lane-danish-straits', 'Shipping lane: Baltic to the North Sea', lane, shipping)
+    .lane('lane-turkish-straits-north', 'Shipping lane: Black Sea to the Bosporus', lane, shipping)
+    .lane('lane-turkish-straits-south', 'Shipping lane: Sea of Marmara', lane, shipping)
+    .lane('lane-turkish-straits-aegean', 'Shipping lane: Dardanelles to the Mediterranean', lane, shipping)
+    .lane('lane-panama-atlantic', 'Shipping lane: New York to Colón', lane, shipping)
+    .lane('lane-panama-pacific', 'Shipping lane: Balboa to Los Angeles', lane, shipping)
+    .line('suez-canal', 'Suez Canal', choke, SUEZ_CANAL, { width: 4, glow: true })
+    .line('panama-canal', 'Panama Canal', choke, PANAMA_CANAL, { width: 4, glow: true })
+    .label('region', [79, 22.6], 'INDIA\n1947', asia)
+    .label('region', [68.6, 29.4], 'PAKISTAN\n1947', asia)
+    .label('place', [90.2, 24], 'East Pakistan (Bangladesh, 1971)', asia)
+    .label('place', [96, 21.4], 'Burma · 1948', asia)
+    .label('place', [80.7, 7.6], 'Ceylon · 1948', asia)
+    .label('place', [122.6, 12], 'Philippines · 1946', asia)
+    .label('region', [113.6, -1.2], 'INDONESIA\n1945–1949', asia)
+    .label('region', [106.4, 15.4], 'VIETNAM\n1945–1954', asia)
+    .label('region', [-1.2, 7.8], 'GHANA\n1957', early)
+    .label('place', [17.6, 27], 'Libya · 1951', early)
+    .label('place', [30, 15.4], 'Sudan · 1956', early)
+    .label('region', [9, 17.6], 'YEAR OF AFRICA\n17 nations, 1960', year1960)
+    .label('place', [8, 9.4], 'Nigeria · 1960', year1960)
+    .label('place', [23.4, -3], 'DR Congo · 1960', year1960)
+    .label('place', [2.6, 28.4], 'Algeria · 1962', sixties)
+    .label('place', [37.8, 0.6], 'Kenya · 1963', sixties)
+    .label('region', [17.8, -12.4], 'ANGOLA\n1975', lusophone)
+    .label('region', [38.4, -14.2], 'MOZAMBIQUE\n1975', lusophone)
+    .label('place', [29.8, -19], 'Zimbabwe · 1980', southern)
+    .label('place', [17, -21.8], 'Namibia · 1990', southern)
+    .label('region', [23.6, -30.6], 'SOUTH AFRICA\nFirst democratic vote, 1994', southern);
+
+  for (const point of CHOKEPOINTS) builder.site(point, choke, 130, 'line');
+  return builder.build();
+}
+
 const OVERLAY_BUILDERS: Record<HistoricalOverlayId, () => HistoricalOverlayGeoJSON> = {
   'hominin-ranges': buildHomininRanges,
   'ancient-empires': buildAncientEmpires,
+  'medieval-trade-networks': buildMedievalTrade,
+  'pre-columbian-americas': buildPreColumbianAmericas,
+  'portuguese-global-empire': buildPortugueseEmpire,
   'iberian-americas-viceroyalties': buildIberianAmericas,
+  'age-of-revolutions-19c': buildAgeOfRevolutions,
   'ww2-theaters': buildWorldWarTwo,
   'ussr-cold-war': buildColdWar,
+  'decolonization-chokepoints': buildDecolonization,
   'space-internet-ai-infra': buildModernInfrastructure,
   'cartographic-graticule': buildGraticule,
 };
@@ -857,14 +1388,44 @@ function getOverlayGeoJSON(id: HistoricalOverlayId): HistoricalOverlayGeoJSON {
   return built;
 }
 
-/** Merges the active overlays into one set of map sources. */
+const MIN_OPACITY_SCALE = 0.25;
+const MAX_OPACITY_SCALE = 1.4;
+
+/** Copies features with scaled opacity. The originals stay in `overlayCache`. */
+function scaleOpacity<G extends Polygon | LineString>(
+  features: Feature<G>[],
+  scale: number
+): Feature<G>[] {
+  if (scale === 1) return features;
+  return features.map((feature) => ({
+    ...feature,
+    properties: {
+      ...feature.properties,
+      opacity: Math.min(1, (feature.properties?.opacity ?? 1) * scale),
+    },
+  }));
+}
+
+/**
+ * Merges the active overlays into one set of map sources.
+ *
+ * `opacityScale` multiplies the opacity of polygons and lines, within 0.25–1.4.
+ */
 export function buildCombinedHistoricalOverlaysGeoJSON(
-  activeIds: HistoricalOverlayId[]
+  activeIds: HistoricalOverlayId[],
+  opacityScale = 1
 ): HistoricalOverlayGeoJSON {
   const parts = [...new Set(activeIds)].map(getOverlayGeoJSON);
+  const scale = Math.max(MIN_OPACITY_SCALE, Math.min(MAX_OPACITY_SCALE, opacityScale));
   return {
-    polygons: { type: 'FeatureCollection', features: parts.flatMap((p) => p.polygons.features) },
-    lines: { type: 'FeatureCollection', features: parts.flatMap((p) => p.lines.features) },
+    polygons: {
+      type: 'FeatureCollection',
+      features: scaleOpacity(parts.flatMap((p) => p.polygons.features), scale),
+    },
+    lines: {
+      type: 'FeatureCollection',
+      features: scaleOpacity(parts.flatMap((p) => p.lines.features), scale),
+    },
     labels: { type: 'FeatureCollection', features: parts.flatMap((p) => p.labels.features) },
   };
 }
@@ -891,12 +1452,15 @@ export interface ArchivalHistoricalMap {
   camera: MapOverlayCamera;
 }
 
-/** Wikimedia serves only fixed thumbnail widths; 500, 1280, and 3840 are valid. */
-function commonsImage(path: string) {
+/**
+ * Wikimedia serves only fixed thumbnail widths; 500, 1280, 1920, and 3840 are valid. It
+ * also throttles large original files, so a scan under 3,840 px wide needs 1920 here.
+ */
+function commonsImage(path: string, highResWidth: 1920 | 3840 = 3840) {
   const file = path.slice(path.lastIndexOf('/') + 1);
   const at = (width: number) =>
     `https://thumb.wikimedia.org/wikipedia/commons/thumb/${path}/${width}px-${file}`;
-  return { thumbUrl: at(500), imageUrl: at(1280), highResUrl: at(3840) };
+  return { thumbUrl: at(500), imageUrl: at(1280), highResUrl: at(highResWidth) };
 }
 
 export const ARCHIVAL_HISTORICAL_MAPS: ArchivalHistoricalMap[] = [
@@ -947,6 +1511,38 @@ export const ARCHIVAL_HISTORICAL_MAPS: ArchivalHistoricalMap[] = [
     wikiSlug: 'Fra_Mauro_map',
     ...commonsImage('9/97/Fra_Mauro_Map_FactumArte.jpg'),
     camera: { lng: 50, lat: 24, zoom: 2, pitch: 16, bearing: 0 },
+  },
+  {
+    id: 'ptolemy-geographia-1482',
+    title: 'Ptolemy’s World Map (Geographia)',
+    year: 1482,
+    yearLabel: '1482, after a text of c. 150',
+    creator: 'Claudius Ptolemy; edited by Nicolaus Germanus, cut by Johannes Schnitzer, Ulm',
+    summary: 'The Roman world of about 150 CE, redrawn from Ptolemy’s coordinates for a Renaissance atlas.',
+    notes: [
+      'Ptolemy’s Geography lists places by latitude and longitude, so later editors could rebuild its maps from the text.',
+      'Byzantine scholars revived the book around 1300, and a Latin translation of about 1406 carried it across Europe.',
+      'The Indian Ocean appears as an enclosed sea, an idea that the voyage of Bartolomeu Dias in 1488 undercut.',
+    ],
+    wikiSlug: 'Geography_(Ptolemy)',
+    ...commonsImage('f/f0/Claudius_Ptolemy-_The_World.jpg'),
+    camera: { lng: 52, lat: 26, zoom: 2.1, pitch: 14, bearing: 0 },
+  },
+  {
+    id: 'juan-de-la-cosa-1500',
+    title: 'Map of Juan de la Cosa',
+    year: 1500,
+    yearLabel: '1500',
+    creator: 'Juan de la Cosa, El Puerto de Santa María',
+    summary: 'The oldest surviving European map known to show the Americas.',
+    notes: [
+      'La Cosa owned and sailed on the Santa María on the 1492 voyage of Columbus.',
+      'The Americas appear in green at the left edge, with Cuba drawn as an island.',
+      'The original is held by the Naval Museum of Madrid.',
+    ],
+    wikiSlug: 'Map_of_Juan_de_la_Cosa',
+    ...commonsImage('4/4a/1500_map_by_Juan_de_la_Cosa_rotated.jpg', 1920), // 2,127 px scan
+    camera: { lng: -62, lat: 18, zoom: 2.6, pitch: 20, bearing: 0 },
   },
   {
     id: 'cantino-1502',
@@ -1093,6 +1689,42 @@ export const ARCHIVAL_HISTORICAL_MAPS: ArchivalHistoricalMap[] = [
       '7/71/Kunyu_Wanguo_Quantu_%28%E5%9D%A4%E8%BC%BF%E8%90%AC%E5%9C%8B%E5%85%A8%E5%9C%96%29.jpg'
     ),
     camera: { lng: 128, lat: 28, zoom: 2, pitch: 14, bearing: 0 },
+  },
+  {
+    id: 'albernaz-brasil-1640',
+    title: 'Bay of All Saints (Atlas of Brazil)',
+    year: 1640,
+    yearLabel: '1640',
+    creator: 'João Teixeira Albernaz I, Lisbon',
+    summary: 'A plate from a Portuguese atlas of the whole Brazilian coast, showing the bay around Salvador, the colonial capital.',
+    notes: [
+      'The labels marked “Engenho” name sugar mills, which ran on enslaved labor.',
+      'Albernaz drew the coast of Brazil, captaincy by captaincy, in several atlases for the Portuguese Crown.',
+      'The atlas is held by the Torre do Tombo, the national archive in Lisbon.',
+    ],
+    wikiSlug: 'João_Teixeira_Albernaz_I',
+    // 2,574 px scan
+    ...commonsImage(
+      '0/03/Atlas_de_Jo%C3%A3o_Teixeira_Albernaz%2C_1640_-_Bahia_de_Todos_os_Santos.jpg',
+      1920
+    ),
+    camera: { lng: -38.6, lat: -12.8, zoom: 7.6, pitch: 40, bearing: 0 },
+  },
+  {
+    id: 'john-snow-cholera-1854',
+    title: 'John Snow’s Cholera Map',
+    year: 1854,
+    yearLabel: '1854',
+    creator: 'John Snow; lithograph by C. F. Cheffins, London',
+    summary: 'The Broad Street outbreak plotted house by house, a founding work of epidemiology and data mapping.',
+    notes: [
+      'Each black bar marks a cholera death at that address. The bars cluster around the Broad Street pump.',
+      'Snow argued that cholera spread through water, not through bad air. The pump handle was removed on 8 September 1854.',
+      'He published the map in the second edition of his book on cholera, in 1855.',
+    ],
+    wikiSlug: '1854_Broad_Street_cholera_outbreak',
+    ...commonsImage('2/27/Snow-cholera-map-1.jpg'),
+    camera: { lng: -0.1367, lat: 51.5133, zoom: 13, pitch: 45, bearing: 0 },
   },
   {
     id: 'd-day-situation-1944',
@@ -1314,4 +1946,287 @@ const TERRITORY_SHAPES = {
     '41.51,41.52 40.96,41.21 40.27,40.96 39.43,41.11 38.38,40.92 36.51,41.26 36.18,41.43 36.05,41.68 35.3,41.73 35.01,42.06 34.75,41.96 33.38,42.02 32.31,41.73 31.46,41.32 31.25,41.11 30.81,41.08 30.34,41.2 29.92,41.15 29.32,41.23 29.05,41.01 29.36,40.81 28.79,40.53 28.29,40.4 27.48,40.32 27.28,40.46 26.74,40.4 26.18,39.99 26.11,39.47 26.83,39.56 26.68,39.29 27.01,38.89 26.76,38.71 26.86,38.37 26.68,38.2 27.23,37.98 27.08,37.69 27.35,37.02 28.13,37.03 28.48,36.8 29.04,36.69 29.14,36.4 29.69,36.16 30.48,36.31 30.64,36.87 31.35,36.8 32.02,36.54 32.38,36.18 32.79,36.04 33.69,36.18 34.02,36.34 34.6,36.78 35.54,36.6 36.05,36.91 36.19,36.66 35.81,36.31 36.13,35.83 36.54,36.46 36.66,36.8 37.44,36.64 38.19,36.9 38.77,36.69 39.36,36.68 40.02,36.83 40.71,37.1 41.52,37.09 42.27,37.28 42.46,37.13 42.77,37.37 43.52,37.24 44.21,37.2 44.28,36.98 44.79,37.29 44.57,37.44 44.56,37.74 44.21,37.91 44.43,38.36 44.02,39.38 44.39,39.42 44.82,39.65 44.77,39.7 44.29,40.04 43.79,40.07 43.57,40.48 43.72,40.72 43.44,41.11 42.79,41.56 42.47,41.44 41.51,41.52',
     '-15.54,66.23 -15.99,66.51 -16.54,66.45 -16.75,66.13 -18.78,66.17 -20.36,66.03 -20.36,65.72 -21.23,65.42 -21.3,65.88 -22.43,66.43 -23.53,66.16 -24.22,65.49 -23.9,65.41 -22.9,65.58 -22.01,65.49 -22.68,65.03 -21.95,64.51 -21.83,64.21 -22.61,63.84 -21.25,63.94 -20.2,63.56 -18.65,63.41 -17.82,63.71 -16.64,63.87 -16.06,64.11 -14.55,64.45 -13.57,65.07 -13.62,65.49 -14.76,65.76 -14.74,66.05 -15.54,66.23',
   ],
+  aztec: [
+    '-101.71,17.78 -101.6,17.65 -100.85,17.2 -100.02,16.92 -99.69,16.72 -98.76,16.53 -98.52,16.3 -98.25,16.3 -97.5,16.6 -96.9,16.1 -96.86,15.75 -96.51,15.65 -96.21,15.69 -95.77,15.89 -95.46,15.97 -94.84,16.41 -94.8,16.6 -95.4,17.6 -95.2,18.3 -95.05,18.6 -95.18,18.7 -95.82,18.75 -95.98,19.05 -96.29,19.34 -96.46,19.87 -97.12,20.61 -97.5,21.4 -98.4,21.4 -100.1,20.2 -100.63,18.6 -101.38,18.25 -101.71,17.78/-98.55,19.62 -98.1,19.75 -97.75,19.5 -97.8,19.2 -98.2,19.12 -98.5,19.3 -98.55,19.62',
+  ],
+  xoconochco: [
+    '-92,15.1 -92.9,16 -93.6,15.95 -93.56,15.76 -92.81,15.14 -92.19,14.51 -92,15.1',
+  ],
+  purepecha: [
+    '-101.68,17.82 -101.4,18.25 -100.65,18.6 -100.4,19.4 -100.4,20.2 -101.2,20.4 -102.2,20.4 -103,20 -103.3,19.3 -102.88,18.13 -102.22,17.96 -101.85,17.92 -101.71,17.78 -101.68,17.82',
+  ],
+  maya: [
+    '-92.19,14.51 -91.82,14.23 -91.38,13.99 -91.15,13.93 -90.61,13.93 -89.97,13.68 -89.8,13.56 -89.21,13.45 -88.4,14.8 -88.1,15.4 -88.15,15.71 -88.54,15.85 -88.6,15.76 -88.89,15.89 -88.7,16.25 -88.56,16.29 -88.31,16.63 -88.26,16.96 -88.29,17.19 -88.2,17.52 -88.27,17.61 -88.1,18.12 -88.13,18.35 -88.35,18.36 -88.07,18.83 -88.06,18.52 -87.85,18.27 -87.42,19.58 -87.69,19.64 -87.43,19.9 -87.47,20.1 -87.22,20.51 -86.86,20.89 -86.77,21.15 -86.82,21.42 -87.03,21.59 -87.25,21.45 -88.13,21.62 -88.47,21.57 -88.88,21.41 -89.82,21.27 -90.35,21.01 -90.48,20.56 -90.51,19.91 -90.69,19.73 -90.74,19.35 -91.34,18.9 -91.28,18.62 -91.53,18.46 -91.8,18.47 -91.97,18.72 -92.35,18.68 -92.6,17.6 -93.1,16.9 -92.75,16.1 -92,15.1 -92.19,14.51',
+  ],
+  taino: [
+    '-83.3,22.3 -82.74,22.69 -81.9,22.68 -81.76,22.47 -82.08,22.39 -81.82,22.2 -81.44,22.18 -80.96,22.05 -80.5,22.06 -80.23,21.87 -79.27,21.56 -78.82,21.62 -78.64,21.52 -78.49,21.05 -78,20.72 -77.23,20.64 -77.11,20.49 -77.21,20.3 -77.55,20.08 -77.72,19.86 -76.16,19.99 -75.77,19.96 -75.55,19.89 -75.12,19.9 -74.63,20.06 -74.25,20.08 -74.17,20.29 -74.51,20.38 -74.88,20.65 -75.64,20.73 -75.6,20.99 -75.72,21.11 -76.07,21.13 -76.26,21.23 -76.65,21.28 -77.5,21.87 -77.55,21.77 -77.87,21.9 -78.14,22.11 -78.69,22.37 -79.28,22.41 -79.55,22.58 -79.68,22.74 -80.08,22.94 -80.36,22.94 -80.65,23.1 -81.18,23.06 -82.1,23.19 -82.67,23.04 -83.3,22.95 -83.3,22.3',
+    '-83.18,21.59 -83.07,21.47 -82.85,21.44 -82.56,21.57 -82.71,21.89 -82.99,21.94 -83.18,21.59',
+    '-78.99,26.69 -78.67,26.51 -78.23,26.64 -78.6,26.8 -78.8,26.58 -78.99,26.69',
+    '-78.44,24.63 -78.04,24.29 -77.75,24.46 -77.74,24.71 -78.03,25.14 -78.44,24.63',
+    '-78.34,18.29 -78.07,18.19 -77.77,17.88 -77.36,17.83 -77.2,17.71 -77.07,17.9 -76.85,17.97 -76.52,17.87 -76.21,17.91 -76.35,18.15 -76.7,18.26 -76.91,18.39 -77.87,18.52 -78.22,18.45 -78.34,18.29',
+    '-78,24.22 -77.85,24.04 -77.77,23.75 -77.52,23.87 -77.56,24.14 -77.7,24.29 -78,24.22',
+    '-74.48,18.45 -74.42,18.35 -74.09,18.22 -73.88,18.04 -73.75,18.19 -73.39,18.25 -72.88,18.15 -72.5,18.22 -72.06,18.23 -71.67,17.95 -71.63,17.77 -71.4,17.65 -71.11,18.07 -71.03,18.27 -70.64,18.34 -70.48,18.22 -70.18,18.25 -69.77,18.44 -68.93,18.41 -68.66,18.22 -68.36,18.54 -68.38,18.67 -68.68,18.9 -68.9,18.99 -69.62,19.12 -69.32,19.2 -69.32,19.33 -69.74,19.3 -69.96,19.67 -70.13,19.64 -70.95,19.91 -71.24,19.85 -71.56,19.9 -71.83,19.7 -72.22,19.74 -72.64,19.9 -73.12,19.9 -73.4,19.81 -73.4,19.66 -73.05,19.61 -72.7,19.44 -72.81,19.07 -72.35,18.67 -72.79,18.43 -73.59,18.52 -74.23,18.66 -74.39,18.62 -74.48,18.45',
+    '-73.69,21.01 -73.66,20.94 -73.16,20.98 -73.06,21.12 -73.52,21.19 -73.69,21.01',
+    '-67.26,18.36 -67.17,18.22 -67.2,17.99 -65.97,17.97 -65.62,18.24 -65.63,18.38 -66.19,18.48 -67.16,18.5 -67.26,18.36',
+  ],
+  muisca: [
+    '-74.6,4.2 -73.8,4.1 -73.2,4.9 -72.6,5.6 -72.7,6.3 -73.3,6.6 -74.1,6 -74.5,5.2 -74.6,4.2',
+  ],
+  inca: [
+    '-81.34,-4.67 -81.11,-5.03 -81.17,-5.17 -80.94,-5.48 -80.88,-5.76 -81.18,-5.94 -81.14,-6.06 -80.11,-6.65 -79.76,-7.07 -79.38,-7.84 -79.01,-8.21 -78.76,-8.62 -78.19,-10.09 -77.74,-10.84 -77.63,-11.29 -77.31,-11.53 -77.22,-11.66 -77.15,-12.06 -76.83,-12.35 -76.18,-13.52 -76.3,-13.95 -76.29,-14.13 -75.93,-14.63 -75.53,-14.9 -75.1,-15.41 -74.15,-15.91 -73.82,-16.15 -73.4,-16.3 -72.79,-16.61 -72.47,-16.71 -72.11,-17 -71.53,-17.29 -71.4,-17.42 -71.34,-17.68 -70.94,-17.93 -70.36,-18.4 -70.28,-19.27 -70.15,-19.81 -70.2,-20.73 -70.09,-21.25 -70.09,-21.49 -70.33,-22.85 -70.56,-23.06 -70.59,-23.37 -70.39,-23.57 -70.49,-23.78 -70.57,-24.64 -70.45,-25.17 -70.49,-25.38 -70.71,-25.78 -70.64,-25.99 -70.65,-26.33 -70.9,-27.19 -70.93,-27.59 -71.05,-27.73 -71.19,-28.38 -71.31,-28.67 -71.52,-28.93 -71.49,-29.2 -71.35,-29.35 -71.32,-29.65 -71.4,-30.14 -71.67,-30.33 -71.71,-30.63 -71.66,-31.17 -71.53,-31.81 -71.51,-32.21 -71.42,-32.39 -71.45,-32.66 -71.59,-32.97 -71.74,-33.1 -71.66,-33.65 -71.83,-33.82 -72,-34.17 -72.06,-34.62 -72.22,-35.1 -72.52,-35.46 -70.4,-35.3 -69.6,-34 -68.6,-32.8 -67.9,-31 -66.8,-29.2 -65.7,-27.8 -65.2,-26.2 -64.9,-24.4 -63.9,-21.2 -63.6,-19.4 -64.2,-18.2 -65.6,-17.2 -67.4,-16 -68.8,-14.6 -70.4,-13.6 -72.2,-12.6 -73.9,-12 -75,-10.8 -75.8,-9.4 -76.6,-7.6 -77.5,-6 -78.2,-4.6 -78.3,-3 -78,-1.6 -77.3,0.8 -77.9,1 -78.6,0.9 -79.2,0 -79.8,-2 -80.39,-2.66 -80.28,-2.71 -80.13,-2.53 -79.73,-2.58 -79.92,-3.09 -80.03,-3.23 -80.8,-3.73 -81.28,-4.32 -81.34,-4.67',
+  ],
+  mapuche: [
+    '-74.39,-43.23 -74.11,-43.36 -73.77,-43.35 -73.75,-43.16 -73.44,-42.94 -73.79,-42.59 -73.47,-42.47 -73.44,-42.28 -73.53,-41.9 -74.04,-41.8 -74.16,-42.22 -74.21,-42.88 -74.39,-43.23',
+    '-73.98,-40.97 -73.81,-41.52 -73.52,-41.8 -73.24,-41.78 -73.01,-41.54 -72.67,-41.66 -72.82,-41.91 -72.5,-41.98 -72.41,-42.39 -72,-42 -71.5,-40 -71.1,-38.8 -71.2,-38 -71.9,-37.7 -73.1,-36.82 -73.22,-37.17 -73.6,-37.19 -73.66,-37.7 -73.46,-38.04 -73.53,-38.37 -73.48,-38.62 -73.23,-39.22 -73.41,-39.79 -73.67,-39.96 -73.67,-40.08 -73.98,-40.97',
+    '-72.85,-42.67 -72.79,-42.87 -72.43,-42.43 -72.63,-42.2 -72.79,-42.3 -72.85,-42.67',
+  ],
+  tupiGuarani: [
+    '-58.6,-27 -57.6,-28.8 -55,-30 -52,-30.8 -51.37,-30.8 -51.16,-30.36 -50.72,-30.43 -50.69,-30.7 -50.55,-30.8 -50.3,-30.43 -50.03,-29.8 -49.75,-29.36 -49.27,-28.87 -48.8,-28.58 -48.62,-28.08 -48.64,-27.56 -48.55,-27.2 -48.68,-26.7 -48.55,-25.82 -48.4,-25.6 -48.48,-25.44 -48.4,-25.27 -48.19,-25.31 -47.93,-25.17 -47.88,-25 -47.14,-24.49 -46.87,-24.24 -45.97,-23.8 -45.42,-23.69 -44.95,-23.38 -44.67,-23.34 -44.64,-23.06 -44.15,-23.01 -43.87,-22.91 -43.53,-23.05 -43.22,-22.99 -43.23,-22.75 -42.96,-22.97 -42.04,-22.95 -41.94,-22.79 -41.98,-22.58 -41.71,-22.31 -41.12,-22.08 -40.99,-21.92 -41.05,-21.51 -40.79,-20.91 -40.4,-20.57 -40.3,-20.29 -40,-19.74 -39.84,-19.65 -39.7,-19.28 -39.74,-18.64 -39.65,-18.25 -39.49,-17.99 -39.15,-17.7 -39.22,-17.32 -39.13,-16.76 -38.88,-15.86 -39.06,-14.65 -38.94,-14.03 -39.03,-13.99 -39.09,-13.59 -39.03,-13.37 -38.84,-13.15 -38.79,-12.78 -38.69,-12.62 -38.52,-12.76 -38.5,-12.96 -38.24,-12.84 -38.02,-12.59 -37.69,-12.1 -37.41,-11.5 -36.94,-10.82 -36.77,-10.67 -36.4,-10.48 -35.34,-9.23 -35.16,-8.93 -34.83,-7.97 -34.88,-7.75 -34.81,-7.29 -34.99,-6.39 -35.1,-6.19 -35.24,-5.57 -35.39,-5.25 -35.55,-5.13 -35.98,-5.05 -36.59,-5.1 -36.86,-4.97 -37.17,-4.91 -37.3,-4.71 -37.63,-4.59 -38.05,-4.22 -38.48,-3.72 -38.69,-3.65 -39.01,-3.39 -39.96,-2.86 -40.47,-2.8 -41.32,-2.94 -41.64,-2.88 -41.88,-2.75 -42.25,-2.79 -42.94,-2.47 -43.38,-2.38 -43.46,-2.5 -43.93,-2.58 -44.11,-2.49 -44.31,-2.54 -44.44,-2.94 -44.72,-3.14 -44.52,-2.41 -44.38,-2.37 -44.65,-1.75 -44.79,-1.72 -45.08,-1.47 -45.28,-1.7 -45.46,-1.36 -45.64,-1.35 -46.22,-1.03 -46.62,-0.97 -46.81,-0.78 -47.13,-0.75 -47.4,-0.63 -47.65,-0.72 -47.81,-0.66 -48.07,-0.71 -48.6,-2.6 -46.5,-3.6 -43.5,-4.2 -40.5,-5.2 -38.2,-6.6 -37.2,-8.6 -38.6,-11 -40.4,-13.6 -41.4,-16.4 -42,-19 -43.4,-21.2 -46.2,-21.8 -52.4,-21.4 -55.4,-21.6 -57.6,-22.6 -58.3,-24.6 -58.6,-27',
+  ],
+  ancestralPuebloans: [
+    '-109.4,36.2 -106.9,36.95 -107.4,37.7 -110,38.3 -112,37.9 -112.1,36.8 -111.2,36.4 -109.4,36.2',
+  ],
+  puebloans: [
+    '-111.2,36.4 -111.2,35.2 -109.3,34.6 -107.6,34.5 -107.3,33.5 -106.4,33.4 -105.9,34.2 -105.2,35.2 -105.3,36.8 -107.4,36.8 -109.4,36.2 -111.2,36.4',
+  ],
+  mississippian: [
+    '-96,33.2 -95.4,31.4 -93,31.2 -90.6,31.2 -89.12,30.35 -88.91,30.42 -88.69,30.36 -88.14,30.37 -88.03,30.68 -87.79,30.29 -87.28,30.34 -87.17,30.54 -86.99,30.43 -86.68,30.4 -86.26,30.49 -86.18,30.33 -85.76,30.17 -85.35,29.88 -85.32,29.68 -84.8,29.77 -84.38,29.91 -84.31,30.06 -83.92,30.04 -83,30.9 -81.32,31.3 -81.18,31.53 -81.2,31.7 -80.92,31.94 -80.85,32.11 -80.47,32.42 -80.11,32.59 -79.6,34.2 -80.2,35.3 -81.6,36 -83,37.2 -85.4,38.4 -87.4,38.6 -89.2,40.6 -91,40.6 -91.6,39 -91.6,37.2 -93.8,36.2 -95.4,35.3 -96,33.2',
+  ],
+  haudenosaunee: [
+    '-79,43.22 -78.7,42.5 -77.6,41.9 -75.6,41.9 -74.2,42.4 -73.8,43.2 -74.8,44 -76.1,43.9 -76.4,43.5 -77.6,43.28 -79,43.22',
+  ],
+  greatPlains: [
+    '-112.5,49.8 -112.4,48 -110.4,46.6 -107.5,44.4 -105.4,42 -104.7,39.5 -104.4,36 -103.6,33.4 -102.4,31.2 -100.2,30.4 -98.4,32.6 -97.6,35.4 -97,38 -96.6,41 -97,44 -97.4,47.5 -99,50 -104,50.5 -112.5,49.8',
+  ],
+  portugal: [
+    '-8.78,41.94 -8.89,41.76 -8.81,41.65 -8.66,41.03 -8.68,40.75 -8.77,40.61 -8.89,40.18 -8.84,40.12 -9.15,39.54 -9.37,39.34 -9.47,38.73 -9.25,38.66 -9.21,38.45 -8.91,38.51 -8.8,38.18 -8.88,37.96 -8.79,37.73 -8.81,37.43 -9,37.03 -8.6,37.12 -7.83,37.01 -7.41,37.18 -7.5,37.59 -7.44,37.73 -7.19,38.01 -7.02,38.04 -7.34,38.46 -7.28,38.71 -7.05,38.91 -7,39.06 -7.17,39.14 -7.45,39.54 -7.45,39.68 -7.04,39.71 -6.9,40.02 -7.01,40.21 -6.81,40.34 -6.82,40.65 -6.93,41.01 -6.21,41.53 -6.39,41.67 -6.54,41.67 -6.62,41.94 -7.03,41.95 -7.4,41.83 -7.92,41.88 -8.15,41.81 -8.13,42.02 -8.21,42.13 -8.54,42.07 -8.78,41.94',
+  ],
+  portugueseAngola: [
+    '12.54,-13.49 13.2,-13.6 14.2,-14.1 15.8,-13.6 15.6,-12.3 14.8,-11.2 15.4,-10.3 17,-10.4 17.4,-9.6 14.6,-8.7 13.37,-8.42 13.36,-8.69 13,-9.05 13.16,-9.39 13.21,-9.7 13.33,-10 13.5,-10.26 13.54,-10.42 13.72,-10.63 13.85,-11.05 13.78,-11.49 13.79,-11.81 13.69,-12.12 13.42,-12.52 12.98,-12.78 12.9,-13.03 12.54,-13.49',
+  ],
+  portugueseMozambique: [
+    '31.4,-15.6 32,-16.6 33.6,-17.2 34,-19.4 34.2,-21 35,-22.4 34.6,-24.4 35.14,-24.55 35.25,-24.43 35.49,-24.07 35.54,-23.82 35.37,-23.8 35.49,-23.19 35.58,-22.96 35.49,-22.66 35.54,-22.38 35.32,-22.4 35.33,-22.04 35.27,-21.65 35.13,-21.4 35.12,-21.2 34.98,-20.81 34.76,-20.56 34.7,-20.4 34.76,-19.82 34.95,-19.81 35.37,-19.49 35.85,-18.99 36.13,-18.84 36.24,-18.86 36.4,-18.77 36.54,-18.52 36.9,-18.13 36.94,-17.99 37.24,-17.74 37.84,-17.39 38.14,-17.24 39.08,-16.97 39.24,-16.79 39.84,-16.44 39.79,-16.29 39.98,-16.23 40.11,-15.98 40.56,-15.47 40.65,-15.26 40.62,-15.12 40.7,-14.93 40.84,-14.79 40.82,-14.47 40.64,-14.39 40.72,-14.21 40.6,-14.17 40.55,-13.46 40.58,-12.64 40.5,-12.12 40.53,-12 40.43,-11.66 40.47,-11.45 40.4,-11.33 40.54,-11.07 40.52,-11.01 39.4,-11.2 39.3,-13 39,-15 37.5,-16.6 35.6,-16.6 34,-15.7 32.4,-15.4 31.4,-15.6',
+  ],
+  portugueseCeylon: [
+    '79.71,8.07 79.86,6.83 80.1,6.15 80.27,6.01 80.5,5.95 80.72,5.98 81.38,6.24 81.64,6.43 81.77,6.61 81.86,6.9 81.87,7.29 81.67,7.78 81.44,8.12 81.37,8.43 81.23,8.51 81.2,8.66 80.71,9.37 80.25,9.8 79.98,9.81 80.09,9.58 80.12,9.33 80.06,9.1 79.93,8.9 79.94,8.69 79.85,8.41 79.81,8.05 79.71,8.07/80.35,6.95 80.35,8 80.7,8.4 81.3,8.2 81.55,7.3 81.3,6.7 80.7,6.6 80.35,6.95',
+  ],
+  portugueseTimor: [
+    '125.07,-9.51 125.41,-9.28 125.95,-9.12 126.16,-9 126.38,-8.96 126.67,-8.78 126.92,-8.72 127.3,-8.42 126.97,-8.32 126.62,-8.46 125.8,-8.49 125.18,-8.65 124.92,-8.94 124.97,-9.06 124.97,-9.29 125.07,-9.51',
+    '124.04,-9.34 124.09,-9.42 124.28,-9.43 124.41,-9.31 124.44,-9.19 124.04,-9.34',
+  ],
+  minasGerais: [
+    '-50.99,-20.1 -50.58,-19.82 -49.28,-19.99 -49.28,-20.15 -49.2,-20.29 -48.81,-20.16 -48.36,-20.14 -48.18,-20.08 -48.05,-20.12 -47.46,-20 -47.24,-20.17 -47.29,-20.42 -47.11,-20.63 -47.21,-20.81 -47.12,-21.13 -46.99,-21.34 -46.51,-21.46 -46.56,-21.67 -46.67,-21.81 -46.6,-22.13 -46.7,-22.32 -46.45,-22.52 -46.29,-22.88 -45.79,-22.85 -45.67,-22.62 -45.41,-22.65 -45.06,-22.47 -44.44,-22.25 -44.22,-22.25 -43.82,-22.07 -43.46,-22.06 -43.34,-22 -43.06,-22.06 -42.28,-21.71 -42.37,-21.63 -42.1,-21 -42,-20.93 -41.81,-20.65 -41.8,-20.43 -41.72,-20.21 -41.4,-20.21 -41.31,-19.95 -41.19,-19.87 -41.16,-19.66 -40.96,-19.47 -40.94,-19.15 -41.09,-18.83 -40.93,-18.81 -41.03,-18.64 -41,-18.45 -41.14,-18.3 -40.91,-18.1 -40.91,-17.97 -40.43,-17.89 -40.22,-17.97 -40.21,-17.77 -40.48,-17.56 -40.61,-17.39 -40.52,-16.93 -40.3,-16.88 -40.25,-16.57 -40.14,-16.54 -39.94,-16.31 -39.86,-16.11 -40.23,-15.82 -40.94,-15.67 -41.16,-15.78 -41.33,-15.72 -41.36,-15.49 -41.8,-15.11 -42.09,-15.18 -42.63,-14.94 -42.95,-14.68 -43.23,-14.64 -43.49,-14.79 -43.82,-14.7 -43.88,-14.62 -43.8,-14.37 -43.84,-14.32 -44.32,-14.24 -44.84,-14.52 -44.88,-14.6 -45.23,-14.74 -45.32,-14.86 -45.55,-14.94 -45.71,-15.12 -45.93,-15.13 -46.08,-14.92 -46.3,-14.91 -46.39,-14.77 -46.58,-14.79 -46.55,-15.04 -46.89,-15.05 -46.94,-15.43 -46.87,-15.59 -46.86,-15.88 -47.13,-15.92 -47.3,-16.04 -47.35,-16.3 -47.45,-16.49 -47.27,-16.66 -47.15,-16.98 -47.5,-17.33 -47.53,-17.45 -47.29,-17.55 -47.27,-17.67 -47.36,-17.82 -47.28,-18.06 -47.93,-18.45 -48.23,-18.34 -48.95,-18.33 -49.18,-18.4 -49.34,-18.58 -49.55,-18.51 -49.68,-18.6 -50.25,-18.69 -50.37,-18.77 -50.53,-19.09 -50.71,-19.16 -50.96,-19.51 -51,-19.66 -50.99,-20.1',
+  ],
+  alAndalus: [
+    '-9.48,38.8 -8.91,38.51 -8.81,37.43 -8.6,37.12 -7.83,37.01 -7.49,37.17 -6.88,37.19 -6.49,36.95 -6.04,36.19 -5.63,36.03 -5.17,36.42 -4.67,36.51 -4.37,36.72 -2.11,36.78 -1.8,37.23 -1.33,37.56 -0.82,37.58 -0.65,38.15 -0.38,38.44 0.2,38.76 -0.2,39.06 -0.33,39.52 1.03,41.06 1,41.4 0.6,42.1 -2.3,42.2 -3.5,41.5 -7,41 -8.67,41.11 -8.84,40.12 -9.37,39.34 -9.48,38.8',
+  ],
+  fatimid: [
+    '7.6,35 8.4,33.2 11,31.6 15.4,30.8 18.79,30.36 18.19,30.78 17.35,31.08 16.12,31.26 15.5,31.66 15.18,32.39 13.28,32.91 12.75,32.8 12.28,32.86 10.72,33.51 10.16,33.85 10.2,34.35 10.53,34.54 11.12,35.24 11,35.63 10.59,35.89 10.53,36.32 11.13,36.87 10.57,36.88 10.2,37.21 9.69,37.34 8.82,37 8,36.88 7.6,35',
+    '36,34.9 35.98,34.55 35.65,34.25 34.68,31.9 34.18,31.3 33.67,31.13 32.1,31.09 31.19,31.59 30.7,31.4 30.4,31.46 29.07,30.83 27.25,31.38 25.89,31.62 25.23,31.53 25.03,31.88 24.68,32.02 24.13,32.01 23.29,32.21 23.09,32.62 22.19,32.92 21.64,32.94 20.62,32.58 20.12,32.22 19.93,31.82 20.15,31.08 19.71,30.49 20,30.2 25,30.2 28.4,29 29.6,26.5 31.5,24.2 33,23.8 35.52,23.45 35.62,24.07 35.19,24.48 33.96,26.65 33.89,27.05 33.55,27.61 33.55,27.9 32.63,28.99 33.08,29.07 33.25,28.57 33.76,28.05 34.22,27.76 34.62,28.15 35.18,28.03 37.15,25.29 37.18,24.82 37.54,24.29 37.92,24.19 38.46,23.71 39.1,22.39 38.99,21.88 39.09,21.31 39.61,20.52 40.76,19.76 41.05,19.22 41.2,19.2 41.2,21.4 40.4,24.6 38.6,27.2 36.2,29.4 36.8,31.4 37.2,33.6 36,34.9',
+  ],
+  abbasid: [
+    '41.05,19.22 41.23,18.68 41.75,17.89 42.29,17.43 42.38,17.12 42.7,16.74 42.84,16.03 42.72,15.65 43.09,14.01 43.28,13.64 43.23,13.27 43.48,12.84 43.93,12.62 45.06,12.85 45.66,13.34 46.79,13.47 47.41,13.66 47.99,14.05 48.67,14.05 49.35,14.64 51.6,15.34 52.22,15.66 52.17,15.96 52.58,16.47 53.61,16.76 54.07,17.01 55.06,17.04 55.48,17.84 56.27,17.95 56.55,18.17 56.66,18.59 57.18,18.9 57.81,19.02 57.72,19.61 57.86,20.24 58.47,20.41 58.9,21.11 59.37,21.5 59.8,22.22 58.58,23.64 57.22,23.92 56.64,24.47 56.37,25.02 56.43,26.33 56.16,26.21 55.94,25.79 54.75,24.81 54.4,24.28 53.89,24.08 52.65,24.15 51.91,23.99 51.77,24.25 51.31,24.34 51.59,24.96 51.49,25.52 51.54,25.9 51.26,26.15 51,25.98 50.56,25.09 50.03,26.11 50.21,26.31 49.99,26.83 48.91,27.63 48.18,28.98 47.97,29.62 47.98,30.01 48.45,29.94 48.92,30.12 49.55,30.03 49.98,30.21 50.65,29.42 50.68,29.15 51.06,28.73 51.28,28.13 51.67,27.84 52.48,27.62 52.69,27.32 53.71,26.73 54.9,26.56 55.65,26.98 56.36,27.2 56.98,26.91 57.33,25.79 57.8,25.65 58.8,25.55 59.05,25.42 59.46,25.48 61.41,25.1 62.32,25.13 62.57,25.25 63.49,25.21 63.72,25.39 64.66,25.18 64.78,25.31 65.68,25.36 66.43,25.58 66.7,25.23 66.7,24.86 67.17,24.76 67.31,24.17 67.67,23.81 68.04,23.85 68.43,23.55 69,24 70.6,26 69.4,28.6 67.2,30.6 67.4,33 70.6,37.6 72.4,39.8 71.4,41.6 68.2,42.4 64.6,41 61.5,41.6 58.2,42 54.6,39.4 54.2,37 52.19,36.62 51.12,36.74 50.53,37.01 50.13,37.41 49.47,37.5 48.96,37.89 48.85,38.82 49.36,39.35 49.48,40.09 49.98,40.32 48.6,41.8 45.5,41.4 43.6,39.6 41,38.4 36.4,37 35.81,36.31 35.96,36 35.77,35.59 36,34.9 37.2,33.6 36.8,31.4 36.2,29.4 38.6,27.2 40.4,24.6 41.2,21.4 41.2,19.2 41.05,19.22',
+  ],
+  mali: [
+    '-17.54,14.76 -17.26,14.7 -16.97,14.4 -16.59,13.69 -16.82,13.34 -16.71,12.35 -16.14,11.92 -12,10.4 -10.2,9.6 -8,8.9 -5.6,9.8 -4.4,11.4 -3.4,13.2 -1.6,14.2 1,13.8 3.2,14.6 3.4,16.8 1.8,18.4 -0.4,18.6 -3.6,18.6 -7.2,18.4 -13.6,16.8 -16.54,16.27 -16.54,15.84 -17.15,14.92 -17.54,14.76',
+  ],
+  song: [
+    '102.6,29 104,27.8 104.6,26.2 106,24.8 106.4,23.2 107.4,22.2 107.82,21.5 108.32,21.69 109.03,21.63 109.15,21.43 109.54,21.54 109.93,21.48 109.66,20.92 110.12,20.26 110.51,20.52 110.19,21.04 110.77,21.39 111.6,21.56 111.94,21.85 112.59,21.78 113.01,22.12 113.55,22.22 113.9,22.43 114.27,22.3 114.65,22.76 114.85,22.62 115.2,22.82 115.5,22.72 116.47,22.95 116.54,23.18 118.06,24.25 118.09,24.63 118.56,24.58 119.02,25.22 119.54,25.59 120.28,27.1 121.1,28.29 121.6,28.37 121.72,29.26 121.94,29.89 121.16,30.3 121,30.56 121.88,30.92 121.66,31.32 121.06,31.72 121.35,31.86 121.4,32.37 120.85,32.66 120.87,33.02 120.2,34.33 119.58,34.58 119.22,35.01 120.05,35.86 120.99,36.6 121.93,36.96 122.52,36.95 122.6,37.43 121.64,37.46 120.75,37.83 119.45,37.12 118.95,37.33 119.09,37.7 118.94,38.04 118.01,38.18 117.56,38.63 117.73,39.05 115.6,39.2 113.4,39.2 111.2,38.9 110.2,37.8 106,36.2 103.8,35.8 102.6,35 103.2,33.2 102.8,31 102.6,29',
+    '108.64,18.91 108.7,18.54 109.52,18.22 110.45,18.75 110.97,19.88 110.17,20.05 109.22,19.84 109.18,19.67 108.69,19.34 108.64,18.91',
+  ],
+  byzantine: [
+    '44.1,40.07 43.4,41.2 41.67,41.68 41.41,41.42 40.27,40.96 39.43,41.11 38.38,40.92 36.51,41.26 36.05,41.68 35.3,41.73 34.75,41.96 33.38,42.02 32.31,41.73 31.46,41.32 31.25,41.11 29.32,41.23 29.36,40.81 28.29,40.4 27.48,40.32 26.74,40.4 26.18,39.99 26.11,39.47 26.68,39.29 27.01,38.89 26.76,38.71 26.68,38.2 27.23,37.98 27.08,37.69 27.35,37.02 28.13,37.03 28.48,36.8 29.04,36.69 29.14,36.4 29.69,36.16 30.48,36.31 30.64,36.87 31.35,36.8 32.02,36.54 32.38,36.18 32.79,36.04 33.69,36.18 34.6,36.78 35.54,36.6 36.19,36.76 36.4,37 41,38.4 43.6,39.6 44.1,40.07',
+    '15.1,40.6 15.41,40.05 15.69,39.99 16.2,38.76 15.97,38.71 15.72,37.94 16.06,37.94 16.55,38.41 16.56,38.71 17.17,39 17.11,39.38 16.6,39.64 16.53,39.86 16.93,40.46 17.87,40.28 18.08,39.94 18.49,40.1 17.95,40.66 16.01,41.44 15.96,41.94 15.54,41.92 15.1,40.6',
+    '18.6,42.6 18.69,42.35 19.58,41.79 19.44,41.42 19.4,40.28 19.85,40.04 20.3,39.33 20.78,39.01 21.11,38.38 21.47,38.32 22.42,38.44 22.8,37.98 21.82,38.33 21.4,38.2 21.15,37.92 21.57,37.54 21.58,37.08 22.08,37.03 22.61,36.78 23.07,36.77 22.77,37.39 23.16,37.33 23.19,37.96 23.58,38.01 23.97,38.28 22.77,38.8 22.97,39.03 22.92,39.63 22.59,40.04 22.63,40.5 23.31,40.22 23.66,40.22 23.88,40.54 24.38,40.91 25.1,40.99 25.86,40.84 26.11,40.61 27.26,40.69 27.5,40.97 28.17,41.08 28.78,40.97 29.06,41.23 28.35,41.47 27.98,42.05 27.48,42.47 27.89,42.75 27.93,43.19 28.56,43.5 28.65,44.3 29.05,44.76 29.56,44.84 29.69,45.2 28.2,45.2 26,44 23,43.9 21.5,44.9 19.6,44.9 19.6,43.9 18.6,42.6',
+    '22.87,38.87 23.25,38.8 23.76,38.4 24.1,38.67 23.47,38.85 23.31,39.03 22.87,38.87',
+    '23.55,35.42 23.88,35.25 24.71,35.09 24.8,34.93 25.48,35.31 24.72,35.42 24.31,35.36 24.17,35.6 23.72,35.6 23.55,35.42',
+    '32.3,35.08 32.45,34.73 32.94,34.58 33.51,34.81 34.06,35.47 33.46,35.34 32.94,35.39 32.88,35.18 32.3,35.08',
+  ],
+  us1783: [
+    '-89.61,47.82 -89.96,47.29 -90.65,47.31 -92.29,46.66 -92.29,46.08 -92.69,45.91 -92.8,44.79 -91.32,43.94 -91.07,42.79 -90.69,42.61 -90.17,42.1 -90.44,41.56 -90.94,41.43 -90.95,41.02 -91.39,40.54 -91.5,40.23 -91.38,39.75 -90.92,39.39 -90.66,38.99 -90.13,38.83 -90.37,38.31 -89.52,37.64 -89.41,37.1 -89.12,36.91 -89.67,36.22 -90.14,35.11 -90.54,34.73 -91.21,33.68 -91.11,33.22 -91.15,32.63 -90.95,32.24 -91.29,31.88 -91.66,31 -89.74,31 -89.82,30.61 -89.52,30.19 -89.32,30.35 -88.93,30.41 -88.14,30.37 -88.01,30.69 -87.79,30.29 -87.91,30.26 -87.62,30.26 -87.41,30.64 -87.59,31 -85.01,31 -84.88,30.72 -82.24,30.57 -81.94,30.82 -81.5,30.73 -81.44,31.2 -81.36,31.17 -81.38,31.34 -81.19,31.52 -81.2,31.7 -80.72,32.26 -80.8,32.45 -80.6,32.29 -80.51,32.33 -80.47,32.42 -80.63,32.51 -79.97,32.65 -79.93,32.81 -79.39,33.06 -79.23,33.19 -79.23,33.4 -79.19,33.24 -79.03,33.54 -78.64,33.84 -78.01,33.91 -77.96,34.08 -77.93,33.94 -77.72,34.31 -77.38,34.53 -77.41,34.73 -76.73,34.71 -76.36,34.94 -76.51,35.27 -77.04,35.53 -76.77,35.44 -76.61,35.53 -76.49,35.4 -76.17,35.35 -75.9,35.56 -75.85,35.96 -76.06,35.69 -76.07,35.97 -76.73,35.96 -76.73,36.23 -76.68,36.08 -76.15,36.15 -76.15,36.28 -75.82,36.11 -75.97,36.54 -75.53,35.82 -75.95,36.79 -75.89,37.24 -75.16,38.14 -75.05,38.38 -75.09,38.74 -74.43,39.39 -74.06,39.99 -74.08,39.79 -73.98,40.42 -74.25,40.47 -73.91,41.02 -73.94,41.2 -73.87,41.07 -73.97,40.76 -72.92,41.29 -71.47,41.43 -71.32,41.74 -71.15,41.75 -71.14,41.5 -69.93,41.71 -70.16,42.1 -70,41.83 -70.31,41.73 -70.66,41.99 -70.67,42.12 -71.02,42.31 -70.61,42.64 -70.83,42.83 -70.24,43.7 -69.97,43.86 -69.81,43.77 -69.65,43.99 -69.62,43.88 -69.56,43.98 -69.5,43.9 -69.08,44.08 -68.96,44.43 -68.76,44.57 -68.71,44.44 -68.81,44.34 -68.53,44.26 -68.45,44.51 -68.22,44.52 -68.06,44.38 -67.08,44.76 -67.13,45.14 -67.47,45.29 -67.43,45.6 -67.8,45.72 -67.81,47.09 -67.97,47.19 -68.36,47.34 -68.9,47.2 -69.06,47.31 -69.05,47.43 -69.27,47.43 -69.88,46.84 -70.29,46.11 -70.29,45.91 -70.69,45.43 -70.89,45.26 -71.36,45.26 -71.52,45.01 -74.8,45 -75.4,44.77 -76.1,44.33 -76.82,43.63 -78.54,43.63 -79.17,43.47 -78.94,42.86 -80.07,42.43 -81.28,42.21 -82.56,41.68 -83.13,41.96 -83.04,42.31 -82.54,42.64 -82.14,43.57 -82.49,45.1 -82.73,45.43 -83.59,45.82 -83.47,46.01 -83.59,46.1 -83.98,46.08 -84.12,46.51 -84.56,46.46 -85.09,46.99 -87.8,48.08 -88.56,48.27 -89.5,48 -89.61,47.82',
+  ],
+  usLouisiana: [
+    '-89.5,48 -90.84,48.2 -91.52,48.06 -93,48.61 -93.71,48.53 -94.62,48.74 -95.16,48.99 -113.91,48.99 -112.5,46.4 -113.5,45.1 -111.1,44.6 -109.6,43.3 -107.4,42 -106.4,41 -106.4,39.2 -104.6,38.2 -102,38.05 -100,37.75 -100,34.56 -96.5,33.8 -94.05,33.55 -94.05,32 -93.55,31.2 -93.75,29.76 -93.18,29.78 -92.26,29.56 -91.89,29.84 -91.33,29.51 -91.29,29.29 -90.75,29.13 -90.38,29.3 -90.1,29.18 -89.59,29.92 -90.41,30.14 -90.23,30.38 -89.52,30.19 -89.82,30.61 -89.74,31 -91.66,31 -91.29,31.88 -90.95,32.24 -91.15,32.63 -91.11,33.22 -91.21,33.68 -90.54,34.73 -90.14,35.11 -89.67,36.22 -89.12,36.91 -89.41,37.1 -89.52,37.64 -90.37,38.31 -90.13,38.83 -90.66,38.99 -90.92,39.39 -91.38,39.75 -91.5,40.23 -91.39,40.54 -90.95,41.02 -90.94,41.43 -90.44,41.56 -90.17,42.1 -90.69,42.61 -91.07,42.79 -91.32,43.94 -92.8,44.79 -92.69,45.91 -92.29,46.08 -92.29,46.66 -90.65,47.31 -89.96,47.29 -89.5,48',
+  ],
+  usExpansion: [
+    '-87.51,30.37 -86.26,30.49 -85.35,29.88 -85.32,29.68 -84.38,29.91 -84.04,30.1 -83.69,29.93 -82.65,28.89 -82.84,27.85 -82.66,27.72 -82.44,27.06 -81.87,26.44 -81.72,25.98 -81.36,25.83 -81.1,25.32 -80.74,25.16 -80.37,25.33 -80.13,25.83 -80.04,26.57 -80.65,28.18 -80.52,28.49 -81.25,29.79 -81.5,30.73 -81.94,30.82 -82.24,30.57 -84.88,30.72 -85.01,31 -87.59,31 -87.41,30.64 -87.51,30.37',
+    '-113.91,48.99 -122.79,48.99 -122.24,48.01 -123.98,48.17 -124.63,48.38 -124.62,47.9 -124.38,47.66 -124.07,46.74 -123.93,45.58 -124.15,43.69 -124.54,42.81 -124.07,41.38 -124.37,40.49 -124.32,40.25 -123.88,39.86 -123.7,38.91 -122.47,37.84 -122.39,37.21 -121.79,36.73 -121.88,36.33 -120.63,35.08 -120.48,34.47 -119.61,34.42 -119.14,34.11 -118.51,34.02 -117.47,33.3 -117.13,32.53 -114.72,32.72 -114.84,32.51 -111.04,31.32 -108.21,31.33 -108.21,31.78 -106.45,31.77 -104.98,30.65 -104.4,29.57 -103.26,29 -102.89,29.22 -102.73,29.64 -102.27,29.87 -101.44,29.78 -100.66,29.07 -100.3,28.33 -99.51,27.55 -99.44,27.04 -99.11,26.45 -97.36,25.87 -97.15,25.96 -97.4,26.4 -97.55,26.97 -97.17,27.88 -97.16,28.14 -96.56,28.37 -96.45,28.59 -95.85,28.64 -95.27,28.96 -94.89,29.37 -93.75,29.76 -93.55,31.2 -94.05,32 -94.05,33.55 -96.5,33.8 -100,34.56 -100,37.75 -102,38.05 -104.6,38.2 -106.4,39.2 -106.4,41 -107.4,42 -109.6,43.3 -111.1,44.6 -113.5,45.1 -112.5,46.4 -113.91,48.99',
+  ],
+  haiti: [
+    '-71.78,19.72 -73.12,19.9 -73.05,19.61 -72.7,19.44 -72.81,19.07 -72.35,18.67 -72.79,18.43 -74.23,18.66 -74.42,18.35 -73.88,18.04 -73.39,18.25 -72.88,18.15 -72.06,18.23 -72,18.6 -71.74,18.73 -71.66,19.13 -71.78,19.72',
+  ],
+  mexico: [
+    '-117.13,32.53 -116.66,31.56 -116.06,30.8 -115.67,29.76 -114.99,29.38 -114.05,28.43 -114.3,27.87 -114.99,27.74 -114.45,27.22 -113.84,26.97 -113.6,26.72 -113.21,26.86 -113.02,26.58 -112.38,26.21 -112.06,25.49 -112.07,24.84 -110.36,23.6 -109.92,22.89 -109.46,23.21 -109.42,23.48 -110.02,24.17 -110.55,24.21 -110.68,24.79 -111.03,25.53 -111.29,25.79 -111.57,26.71 -112.01,26.97 -112.33,27.52 -112.73,27.83 -112.87,28.42 -113.5,28.93 -113.76,29.37 -114.37,29.83 -114.65,30.24 -114.63,30.51 -114.88,31.16 -114.84,31.8 -113.05,31.18 -113.11,30.79 -112.16,29.02 -111.12,27.97 -110.53,27.86 -110.48,27.32 -109.94,27.08 -109.75,26.7 -109.48,26.71 -109.2,26.31 -109.43,26.03 -109.38,25.73 -108.37,25.19 -107.95,24.61 -106.94,23.88 -105.79,22.63 -105.65,21.99 -105.21,21.49 -105.24,21.12 -105.67,20.39 -105.48,19.98 -104.94,19.31 -103.91,18.83 -103.44,18.33 -102.7,18.06 -101.85,17.92 -101.6,17.65 -100.85,17.2 -99.69,16.72 -98.76,16.53 -98.52,16.3 -97.75,15.97 -97.18,15.91 -96.51,15.65 -95.46,15.97 -94.9,16.42 -94.66,16.2 -94.37,16.28 -93.92,16.05 -92.24,14.55 -92.07,15.07 -92.19,15.32 -91.74,16.07 -90.45,16.07 -90.42,16.39 -91.41,17.26 -90.99,17.25 -90.99,17.82 -89.16,17.81 -88.81,17.97 -88.52,18.45 -88.2,18.72 -87.76,18.45 -87.42,19.58 -87.47,20.1 -86.86,20.89 -86.82,21.42 -88.13,21.62 -89.82,21.27 -90.35,21.01 -90.51,19.91 -90.74,19.35 -91.34,18.9 -91.28,18.62 -91.8,18.47 -91.97,18.72 -94.55,18.17 -94.8,18.51 -95.18,18.7 -95.82,18.75 -96.29,19.34 -96.46,19.87 -97.12,20.61 -97.64,21.6 -97.86,22.62 -97.67,24.39 -97.15,25.96 -97.36,25.87 -99.11,26.45 -99.44,27.04 -99.51,27.55 -100.3,28.33 -100.66,29.07 -101.44,29.78 -102.27,29.87 -102.73,29.64 -102.89,29.22 -103.26,29 -104.4,29.57 -104.98,30.65 -106.45,31.77 -108.21,31.78 -108.21,31.33 -111.04,31.32 -114.84,32.51 -114.72,32.72 -117.13,32.53',
+  ],
+  centralAmerica: [
+    '-92.24,14.55 -91.82,14.23 -91.15,13.93 -90.61,13.93 -89.8,13.56 -89.28,13.48 -88.51,13.18 -87.93,13.18 -87.71,13.36 -87.41,13.13 -87.67,12.9 -86.76,12.16 -86.47,11.74 -85.75,11.09 -85.67,10.75 -85.83,10.4 -85.62,9.9 -85.11,9.58 -84.66,9.65 -83.9,9.28 -83.64,9.04 -83.73,8.61 -83.16,8.59 -82.88,8.07 -83,8.37 -82.94,9.45 -82.56,9.58 -82.78,9.67 -83.45,10.47 -83.87,11.3 -83.65,11.64 -83.77,11.93 -83.51,12.41 -83.57,13.32 -83.41,14 -83.19,14.34 -83.3,14.75 -83.16,14.99 -83.37,15.24 -83.76,15.22 -84.26,15.82 -84.97,15.99 -85.48,15.9 -85.78,16 -86.36,15.78 -86.91,15.76 -87.62,15.91 -88.13,15.7 -88.54,15.85 -89.24,15.89 -89.16,17.81 -90.99,17.82 -90.99,17.25 -91.41,17.26 -90.42,16.39 -90.45,16.07 -91.74,16.07 -92.19,15.32 -92.07,15.07 -92.24,14.55',
+  ],
+  granColombia: [
+    '-82.88,8.07 -82.68,8.32 -81.73,8.14 -81.5,7.72 -81.04,7.71 -80.85,7.22 -80.44,7.27 -80.08,7.67 -80.46,8.08 -80.37,8.29 -79.75,8.6 -79.44,9.01 -79.09,9 -78.11,8.38 -78.42,8.06 -78.17,7.54 -77.36,6.5 -77.47,6.18 -77.25,5.78 -77.4,5.42 -77.29,4.72 -77.43,4.06 -77.17,3.86 -77.24,3.59 -77.67,2.88 -78.12,2.49 -78.62,2.31 -78.9,1.21 -80.09,0.78 -80.03,0.41 -80.13,-0.01 -80.48,-0.37 -80.55,-0.85 -80.9,-1.08 -80.77,-2.08 -80.96,-2.19 -80.45,-2.63 -79.73,-2.58 -79.92,-3.09 -80.32,-3.39 -80.18,-3.88 -80.51,-4.07 -80.49,-4.39 -80.14,-4.3 -79.64,-4.45 -79.33,-4.93 -79.08,-4.99 -78.42,-3.78 -78.35,-3.43 -77.86,-2.98 -76.68,-2.56 -76.09,-2.13 -75.57,-1.53 -75.26,-0.56 -75.48,-0.16 -75.14,-0.05 -74.8,-0.2 -74.42,-0.58 -74.25,-0.97 -73.66,-1.25 -73.5,-1.69 -73.2,-1.83 -73.15,-2.28 -72.4,-2.43 -71.75,-2.15 -71.4,-2.33 -70.91,-2.22 -70.07,-2.75 -70.74,-3.78 -70.34,-3.81 -69.97,-4.24 -69.4,-1.19 -69.67,-0.48 -70.07,-0.14 -70.05,0.58 -69.16,0.86 -69.36,1.06 -69.85,1.06 -69.85,1.71 -68.18,1.72 -67.82,1.79 -67.35,2.09 -66.88,1.22 -66.43,0.82 -66.06,0.79 -65.68,0.98 -65.36,0.87 -65.1,1.11 -64.11,1.62 -64.04,1.9 -63.39,2.22 -63.39,2.41 -63.92,2.45 -64.22,3.2 -64.22,3.59 -64.57,3.9 -64.26,4.14 -64.02,3.93 -63.29,3.92 -62.97,3.59 -62.71,4.02 -62.15,4.1 -61,4.54 -60.6,4.99 -61.38,5.91 -61.13,6.21 -61.15,6.69 -60.4,6.95 -60.72,7.5 -60.51,7.81 -60.03,8.05 -59.83,8.31 -60.02,8.55 -60.8,8.59 -61.3,8.41 -61.05,9.1 -60.79,9.36 -62.52,10.18 -62.84,10.42 -62.7,10.75 -63.87,10.66 -64.85,10.1 -65.13,10.07 -65.85,10.26 -66.25,10.63 -67.87,10.47 -68.23,10.57 -68.4,11.16 -68.83,11.43 -69.63,11.48 -70,12.18 -70.29,11.89 -70.23,11.37 -71.47,10.96 -71.54,10.78 -71.39,10.26 -71.05,9.71 -71.09,9.35 -71.3,9.13 -71.69,9.07 -72.11,9.82 -71.59,10.66 -71.95,11.41 -71.87,11.63 -71.49,11.72 -71.14,12.05 -71.26,12.34 -71.71,12.42 -72.14,12.19 -72.28,11.89 -73.31,11.3 -74.06,11.34 -74.45,10.99 -74.84,11.11 -75.45,10.61 -75.67,10.2 -75.64,9.45 -76.14,9.27 -76.28,8.99 -76.89,8.62 -76.85,8.09 -78.08,9.24 -79.58,9.6 -80.13,9.21 -81.35,8.78 -82.24,9.03 -82.56,9.58 -82.94,9.45 -83,8.37 -82.88,8.07',
+  ],
+  peruRepublic: [
+    '-80.32,-3.39 -80.8,-3.73 -81.28,-4.32 -81.34,-4.67 -81.11,-5.03 -80.88,-5.76 -81.18,-5.94 -80.81,-6.28 -80.11,-6.65 -79.76,-7.07 -79.38,-7.84 -78.76,-8.62 -78.19,-10.09 -77.74,-10.84 -77.63,-11.29 -77.22,-11.66 -77.15,-12.06 -76.83,-12.35 -76.18,-13.52 -76.29,-14.13 -75.93,-14.63 -75.53,-14.9 -75.1,-15.41 -73.82,-16.15 -72.47,-16.71 -71.53,-17.29 -71.34,-17.68 -70.42,-18.35 -69.93,-18.21 -69.85,-17.7 -69.51,-17.51 -69.62,-17.2 -69.02,-16.64 -68.91,-16.26 -69.22,-16.15 -69.42,-15.6 -69.17,-15.24 -69.37,-14.96 -69.23,-14.6 -68.88,-14.2 -69.07,-13.68 -68.98,-12.88 -68.69,-12.5 -69.58,-10.95 -70.64,-11.01 -70.64,-9.48 -71.24,-9.97 -72.18,-10 -72.38,-9.51 -73.21,-9.41 -72.97,-8.99 -73.55,-8.35 -74,-7.56 -73.75,-7.34 -73.76,-6.91 -73.14,-6.47 -73.24,-6.1 -72.98,-5.63 -72.89,-5.12 -71.84,-4.5 -70.97,-4.35 -70.8,-4.17 -69.97,-4.24 -70.34,-3.81 -70.74,-3.78 -70.07,-2.75 -70.91,-2.22 -71.4,-2.33 -71.75,-2.15 -72.4,-2.43 -73.15,-2.28 -73.2,-1.83 -73.5,-1.69 -73.66,-1.25 -74.25,-0.97 -74.42,-0.58 -74.8,-0.2 -75.14,-0.05 -75.48,-0.16 -75.26,-0.56 -75.57,-1.53 -76.09,-2.13 -76.68,-2.56 -77.86,-2.98 -78.35,-3.43 -78.42,-3.78 -79.08,-4.99 -79.33,-4.93 -79.64,-4.45 -80.14,-4.3 -80.49,-4.39 -80.51,-4.07 -80.18,-3.88 -80.32,-3.39',
+  ],
+  bolivia: [
+    '-69.51,-17.51 -69.31,-17.94 -69.09,-18.05 -68.97,-18.97 -68.46,-19.43 -68.7,-19.72 -68.75,-20.46 -68.2,-21.3 -67.88,-22.82 -67.19,-22.82 -66.71,-22.22 -66.37,-22.11 -66.1,-21.84 -65.77,-22.1 -65.06,-22.1 -64.61,-22.23 -64.37,-22.76 -63.98,-22.07 -63.82,-22.01 -62.84,-22 -62.65,-22.23 -62.28,-21.07 -62.28,-20.56 -61.76,-19.65 -60.01,-19.3 -59.09,-19.29 -58.18,-19.82 -58.16,-20.16 -58.13,-19.74 -57.8,-19.08 -57.57,-18.28 -57.83,-17.51 -58.4,-17.23 -58.54,-16.33 -60.18,-16.27 -60.3,-14.62 -60.51,-13.79 -61.08,-13.49 -61.79,-13.53 -62.18,-13.13 -62.77,-13 -63.07,-12.67 -64.42,-12.44 -64.51,-12.25 -64.99,-11.98 -65.39,-11.25 -65.33,-10.89 -65.44,-10.45 -65.31,-10.25 -65.4,-9.71 -66.73,-9.98 -68.07,-10.7 -68.4,-11.02 -69.58,-10.95 -68.69,-12.5 -68.98,-12.88 -69.07,-13.68 -68.88,-14.2 -69.23,-14.6 -69.37,-14.96 -69.17,-15.24 -69.42,-15.6 -69.22,-16.15 -68.91,-16.26 -69.02,-16.64 -69.62,-17.2 -69.51,-17.51',
+  ],
+  chile: [
+    '-70.42,-18.35 -70.15,-19.81 -70.2,-20.73 -70.09,-21.49 -70.33,-22.85 -70.56,-23.06 -70.49,-23.78 -70.57,-24.64 -70.45,-25.17 -70.71,-25.78 -70.65,-26.33 -71.19,-28.38 -71.52,-28.93 -71.32,-29.65 -71.4,-30.14 -71.67,-30.33 -71.45,-32.66 -71.74,-33.1 -71.66,-33.65 -72,-34.17 -72.22,-35.1 -72.62,-35.59 -72.87,-36.39 -73.12,-36.69 -73.22,-37.17 -73.6,-37.19 -73.66,-37.7 -73.46,-38.04 -73.53,-38.37 -73.23,-39.22 -73.41,-39.79 -73.67,-40.08 -73.97,-41.12 -73.52,-41.8 -73.01,-41.54 -72.67,-41.66 -72.5,-41.98 -72.79,-42.3 -73,-43.63 -73.27,-44.17 -72.66,-44.44 -72.74,-44.73 -73.36,-44.98 -73.55,-45.48 -74.04,-45.42 -74.16,-45.77 -75.07,-45.87 -74.92,-46.16 -75.66,-46.61 -74.15,-46.97 -74.16,-47.18 -74.65,-47.7 -74.58,-48.27 -74.34,-48.6 -74.33,-49.97 -75.09,-50.68 -74.81,-51.06 -73.9,-51.33 -73.97,-51.78 -73.52,-52.04 -74.01,-52.64 -73.05,-53.24 -72.46,-53.25 -71.39,-52.76 -71.4,-53.11 -72.17,-53.63 -71.3,-53.88 -71,-53.78 -70.8,-52.77 -69.56,-52.42 -69.24,-52.21 -68.44,-52.36 -69.96,-52.01 -71.92,-51.99 -72.41,-51.54 -72.28,-50.91 -72.51,-50.61 -73.15,-50.74 -73.5,-50.13 -73.58,-49.58 -72.61,-48.79 -72.35,-48.37 -72.52,-47.88 -72.35,-47.49 -71.9,-47.2 -71.94,-46.83 -71.7,-46.58 -71.88,-46.16 -71.77,-45.72 -71.35,-45.23 -71.6,-44.98 -71.26,-44.76 -71.21,-44.44 -71.82,-44.38 -71.68,-43.93 -71.9,-43.44 -71.78,-43.17 -72.15,-42.99 -72.12,-42.3 -71.76,-42.1 -71.91,-41.65 -71.93,-40.69 -71.7,-40.34 -71.72,-39.64 -71.54,-39.6 -71.43,-38.99 -70.95,-38.74 -71.03,-38.04 -71.17,-37.76 -71.06,-36.52 -70.4,-36.06 -70.47,-35.33 -70.29,-34.73 -69.85,-34.22 -69.8,-33.4 -70.02,-33.27 -70.17,-32.47 -70.59,-31.57 -70.52,-31.15 -70.16,-30.44 -69.96,-30.36 -70.03,-29.32 -69.83,-29.1 -69.66,-28.41 -69.17,-27.92 -68.85,-27.15 -68.35,-27.03 -68.58,-26.52 -68.41,-26.15 -68.6,-25.49 -68.38,-25.09 -68.56,-24.84 -68.25,-24.39 -67.36,-24.03 -67.01,-23 -67.19,-22.82 -67.88,-22.82 -68.2,-21.3 -68.75,-20.46 -68.7,-19.72 -68.46,-19.43 -68.97,-18.97 -69.09,-18.05 -69.31,-17.94 -69.51,-17.51 -69.85,-17.7 -69.93,-18.21 -70.42,-18.35',
+    '-68.63,-52.65 -69.76,-52.73 -70.39,-53.03 -70.09,-53.42 -70.87,-53.88 -70.9,-54.34 -71.44,-54.62 -70.5,-54.81 -69.72,-54.71 -69.49,-54.86 -68.65,-54.85 -68.63,-52.65',
+    '-73.77,-43.35 -73.44,-42.94 -73.79,-42.59 -73.47,-42.47 -73.53,-41.9 -74.04,-41.8 -74.35,-43.26 -73.77,-43.35',
+    '-74.48,-49.15 -74.79,-48.71 -75.18,-49.08 -75.3,-49.85 -74.59,-50.01 -74.48,-49.15',
+    '-72.92,-53.48 -73.69,-53.43 -73.3,-53.94 -72.21,-53.81 -72.92,-53.48',
+    '-69.7,-54.92 -69.98,-55.15 -69.41,-55.44 -68.29,-55.52 -68.28,-55.26 -68.9,-55.02 -69.7,-54.92',
+    '-73.74,-44.39 -74.5,-44.47 -74.62,-44.65 -74.1,-45.33 -73.73,-45.12 -73.98,-44.49 -73.74,-44.39',
+  ],
+  argentina: [
+    '-67.19,-22.82 -67.01,-23 -67.36,-24.03 -68.25,-24.39 -68.56,-24.84 -68.38,-25.09 -68.6,-25.49 -68.41,-26.15 -68.58,-26.52 -68.35,-27.03 -68.85,-27.15 -69.17,-27.92 -69.66,-28.41 -69.83,-29.1 -70.03,-29.32 -69.96,-30.36 -70.16,-30.44 -70.52,-31.15 -70.59,-31.57 -70.17,-32.47 -70.02,-33.27 -69.8,-33.4 -69.85,-34.22 -70.29,-34.73 -70.47,-35.33 -70.4,-36.06 -71.06,-36.52 -71.17,-37.76 -71.03,-38.04 -70.95,-38.74 -71.43,-38.99 -71.54,-39.6 -71.72,-39.64 -71.7,-40.34 -71.93,-40.69 -71.91,-41.65 -71.76,-42.1 -72.12,-42.3 -72.15,-42.99 -71.78,-43.17 -71.9,-43.44 -71.68,-43.93 -71.82,-44.38 -71.21,-44.44 -71.26,-44.76 -71.6,-44.98 -71.35,-45.23 -71.77,-45.72 -71.88,-46.16 -71.7,-46.58 -71.94,-46.83 -71.9,-47.2 -72.35,-47.49 -72.52,-47.88 -72.35,-48.37 -72.61,-48.79 -73.58,-49.58 -73.5,-50.13 -73.15,-50.74 -72.51,-50.61 -72.28,-50.91 -72.41,-51.54 -71.92,-51.99 -69.96,-52.01 -68.44,-52.36 -69.03,-51.64 -69.24,-50.95 -68.94,-50.38 -67.78,-49.86 -67.68,-49.25 -67.03,-48.63 -65.81,-47.94 -65.74,-47.34 -66,-47.09 -66.78,-47.01 -67.56,-46.35 -67.56,-45.97 -66.94,-45.26 -66.19,-44.96 -65.64,-45.01 -65.65,-44.66 -65.36,-44.48 -65.28,-43.63 -64.99,-43.29 -64.43,-43.06 -65.03,-42.76 -64.65,-42.53 -64.13,-42.86 -63.69,-42.81 -63.6,-42.41 -64.42,-42.43 -65.06,-41.97 -65.13,-40.88 -64.85,-40.81 -63.77,-41.15 -62.96,-41.11 -62.4,-40.89 -62.29,-39.9 -62.05,-39.37 -62.34,-39.15 -62.07,-38.92 -61.11,-38.99 -59.83,-38.84 -58.18,-38.44 -57.55,-38.09 -57.4,-37.74 -56.67,-36.85 -56.7,-36.43 -57.26,-36.14 -57.35,-35.72 -57.16,-35.51 -57.3,-35.19 -58.28,-34.68 -58.55,-33.66 -58.42,-33.11 -58.17,-32.96 -58.19,-31.92 -57.81,-30.86 -57.87,-30.59 -57.61,-30.19 -56.94,-29.59 -55.73,-28.2 -55.1,-27.87 -54.83,-27.55 -54.33,-27.42 -53.84,-27.12 -53.67,-26.23 -53.89,-25.67 -54.15,-25.52 -54.62,-25.58 -54.68,-26.31 -54.83,-26.65 -55.43,-27.01 -55.79,-27.42 -56.16,-27.32 -56.44,-27.55 -58.64,-27.2 -58.19,-26.63 -58.2,-26.38 -57.59,-25.41 -57.82,-25.14 -58.37,-24.96 -59.89,-24.09 -60.84,-23.86 -61.8,-23.18 -62.84,-22 -63.98,-22.07 -64.37,-22.76 -64.61,-22.23 -65.06,-22.1 -65.77,-22.1 -66.1,-21.84 -66.37,-22.11 -66.71,-22.22 -67.19,-22.82',
+    '-68.65,-54.85 -66.93,-54.92 -66.51,-55.03 -65.35,-54.88 -67.29,-54.05 -68.01,-53.56 -68.28,-52.98 -68.63,-52.65 -68.65,-54.85',
+  ],
+  paraguayUruguay: [
+    '-62.65,-22.23 -61.8,-23.18 -60.84,-23.86 -59.89,-24.09 -58.37,-24.96 -57.82,-25.14 -57.59,-25.41 -58.2,-26.38 -58.19,-26.63 -58.64,-27.2 -56.44,-27.55 -56.16,-27.32 -55.79,-27.42 -55.43,-27.01 -54.83,-26.65 -54.68,-26.31 -54.62,-25.58 -54.24,-24.05 -54.63,-23.81 -55.37,-23.99 -55.85,-22.31 -56.52,-22.1 -56.94,-22.27 -57.99,-22.05 -57.83,-21 -58.16,-20.16 -58.18,-19.82 -59.09,-19.29 -60.01,-19.3 -61.76,-19.65 -62.28,-20.56 -62.28,-21.07 -62.65,-22.23',
+    '-58.2,-32.47 -58.08,-32.89 -58.35,-33.26 -58.4,-33.91 -57.83,-34.48 -57.17,-34.45 -56.86,-34.68 -56.12,-34.91 -55.67,-34.78 -54.9,-34.93 -54.17,-34.67 -53.79,-34.38 -53.37,-33.74 -53.53,-33.17 -53.13,-32.74 -53.6,-32.4 -53.76,-32.06 -54.22,-31.86 -54.59,-31.49 -55.25,-31.23 -55.56,-30.88 -55.87,-31.07 -56.18,-30.63 -56.83,-30.11 -57.21,-30.28 -57.61,-30.19 -57.87,-30.59 -57.81,-30.86 -58.19,-31.92 -58.2,-32.47',
+  ],
+  brazilEmpire: [
+    '-69.97,-4.24 -70.8,-4.17 -70.97,-4.35 -71.84,-4.5 -72.89,-5.12 -72.98,-5.63 -73.24,-6.1 -73.14,-6.47 -73.76,-6.91 -73.75,-7.34 -74,-7.56 -73.55,-8.35 -72.97,-8.99 -73.21,-9.41 -72.38,-9.51 -72.18,-10 -71.24,-9.97 -70.64,-9.48 -70.64,-11.01 -70.22,-11.05 -69.58,-10.95 -68.4,-11.02 -68.07,-10.7 -66.73,-9.98 -65.4,-9.71 -65.31,-10.25 -65.44,-10.45 -65.33,-10.89 -65.39,-11.25 -64.99,-11.98 -64.51,-12.25 -64.42,-12.44 -63.07,-12.67 -62.77,-13 -62.18,-13.13 -61.79,-13.53 -61.08,-13.49 -60.51,-13.79 -60.3,-14.62 -60.18,-16.27 -58.54,-16.33 -58.4,-17.23 -57.83,-17.51 -57.57,-18.28 -57.8,-19.08 -58.13,-19.74 -58.16,-20.16 -57.83,-21 -57.99,-22.05 -56.94,-22.27 -56.52,-22.1 -55.85,-22.31 -55.37,-23.99 -54.63,-23.81 -54.24,-24.05 -54.62,-25.58 -54.15,-25.52 -53.89,-25.67 -53.67,-26.23 -53.84,-27.12 -54.33,-27.42 -54.83,-27.55 -55.1,-27.87 -55.73,-28.2 -56.94,-29.59 -57.61,-30.19 -57.21,-30.28 -56.83,-30.11 -56.18,-30.63 -55.87,-31.07 -55.56,-30.88 -55.25,-31.23 -54.59,-31.49 -54.22,-31.86 -53.76,-32.06 -53.6,-32.4 -53.13,-32.74 -53.53,-33.17 -53.37,-33.74 -52.65,-33.14 -52.13,-32.17 -52.19,-31.89 -51.97,-31.38 -51.46,-31.05 -51.16,-30.36 -50.3,-30.43 -49.75,-29.36 -49.27,-28.87 -48.8,-28.58 -48.62,-28.08 -48.55,-27.2 -48.68,-26.7 -48.55,-25.82 -47.88,-25 -46.87,-24.24 -45.97,-23.8 -45.42,-23.69 -44.64,-23.06 -43.87,-22.91 -43.53,-23.05 -42.04,-22.95 -41.98,-22.58 -41.71,-22.31 -41.12,-22.08 -41.05,-21.51 -40.79,-20.91 -40.4,-20.57 -39.7,-19.28 -39.74,-18.64 -39.49,-17.99 -39.15,-17.7 -39.22,-17.32 -38.88,-15.86 -39.06,-14.65 -38.94,-14.03 -39.09,-13.59 -38.84,-13.15 -38.79,-12.78 -38.24,-12.84 -36.94,-10.82 -36.4,-10.48 -35.16,-8.93 -34.83,-7.97 -34.81,-7.29 -35.24,-5.57 -35.55,-5.13 -36.59,-5.1 -37.17,-4.91 -38.05,-4.22 -38.48,-3.72 -39.96,-2.86 -40.47,-2.8 -41.32,-2.94 -41.88,-2.75 -42.25,-2.79 -42.94,-2.47 -44.31,-2.54 -44.65,-1.75 -45.08,-1.47 -45.64,-1.35 -46.22,-1.03 -46.62,-0.97 -46.81,-0.78 -47.4,-0.63 -48.12,-0.74 -48.99,-1.83 -49.31,-1.73 -49.72,-1.93 -50,-1.83 -50.4,-2.02 -50.69,-1.76 -50.92,-1.12 -51.95,-1.59 -51.7,-0.76 -51.28,-0.09 -50.82,0.17 -49.9,1.16 -49.96,1.66 -50.46,1.83 -50.66,2.13 -51.22,4.09 -51.46,4.31 -51.99,3.7 -52.7,2.36 -52.96,2.18 -53.77,2.35 -54.13,2.12 -55.01,2.59 -56.13,2.3 -56.02,1.84 -56.48,1.94 -56.84,1.88 -57.12,2.01 -57.59,1.7 -58.34,1.59 -58.51,1.28 -58.86,1.2 -59.23,1.38 -59.76,1.9 -59.76,2.27 -59.99,2.69 -59.85,3.59 -59.55,3.93 -59.83,4.48 -60.11,4.51 -59.99,5.08 -60.14,5.24 -60.74,5.2 -60.6,4.99 -61,4.54 -62.15,4.1 -62.71,4.02 -62.97,3.59 -63.29,3.92 -64.02,3.93 -64.26,4.14 -64.57,3.9 -64.22,3.59 -64.22,3.2 -63.92,2.45 -63.39,2.41 -63.39,2.22 -64.04,1.9 -64.11,1.62 -65.1,1.11 -65.36,0.87 -65.68,0.98 -66.06,0.79 -66.43,0.82 -66.88,1.22 -67.35,2.09 -67.82,1.79 -68.18,1.72 -69.85,1.71 -69.85,1.06 -69.36,1.06 -69.16,0.86 -70.05,0.58 -70.07,-0.14 -69.67,-0.48 -69.4,-1.19 -69.97,-4.24',
+    '-49.63,-0.23 -50.25,-0.12 -50.65,-0.27 -50.77,-0.65 -50.76,-1.24 -50.51,-1.79 -49.59,-1.71 -48.93,-1.48 -48.38,-0.35 -49.12,-0.16 -49.63,-0.23',
+    '-51.83,-1.43 -51.28,-1.02 -51.16,-0.67 -51.55,-0.65 -51.83,-1.43',
+  ],
+  napoleonicFrance: [
+    '7.05,53.38 7.13,53.34 6.06,53.41 4.68,52.81 4.48,52.31 3.59,51.45 1.91,50.99 1.58,50.74 1.55,50.29 1.25,50 0.19,49.7 -0.16,49.3 -1.14,49.39 -1.26,49.68 -1.86,49.68 -1.44,48.64 -2.45,48.65 -2.69,48.54 -3.23,48.84 -4.72,48.54 -4.39,48.37 -4.63,48.09 -4.31,47.82 -3.16,47.69 -2.02,47.04 -1.79,46.51 -1.15,46.31 -1.07,45.81 -1.25,44.56 -1.48,43.56 -1.79,43.41 -1.29,43.06 -0.04,42.69 1.43,42.6 2.03,42.35 3.21,42.43 3.05,42.92 3.26,43.19 4.05,43.59 4.63,43.39 5.06,43.44 5.41,43.23 6.12,43.07 6.49,43.17 7.18,43.66 7.96,43.85 8.76,44.43 10.11,44.02 10.55,43.15 10.5,42.94 11.66,42.28 11.83,42.03 13.04,41.23 13.74,41.24 13.89,41.72 13.1,42.02 13.32,42.2 12.69,43.43 11.71,43.88 11.39,44.23 10.92,44.07 10.14,44.34 10.4,44.57 10.41,44.98 9.43,45.1 9.14,44.82 8.67,45.02 8.83,45.41 8.46,46.25 7.99,46.02 7.13,45.88 6.76,46.42 6.06,46.43 7,47.32 7.59,47.58 7.57,48.09 7.81,48.62 8.25,48.9 8.45,49.3 8.27,50 7.9,49.97 7.1,50.74 6.6,51.65 8.9,52.3 9.6,52.9 10.6,53.35 10.95,53.98 10.5,54.1 9.31,53.86 9.68,53.57 9.38,53.77 8.74,53.86 8.54,53.8 8.54,53.55 8.15,53.52 8.03,53.68 7.27,53.68 7.05,53.38',
+    '8.57,42.36 8.81,41.59 9.19,41.38 9.55,42.13 9.34,42.77 8.71,42.55 8.57,42.36',
+    '13.38,46.26 13.79,45.58 13.63,45.11 13.97,44.84 14.39,45.34 14.85,45.08 15.12,44.26 15.94,43.66 15.93,44.64 15.74,44.77 16.2,45.6 15.2,45.9 14.65,46.45 13.7,46.52 13.38,46.26',
+  ],
+  napoleonicAllies: [
+    '13.74,41.24 14.05,40.84 14.75,40.68 14.91,40.24 15.61,40.07 16.22,38.9 15.65,38.24 16.09,37.95 16.57,38.43 16.54,38.72 17.13,38.93 17.16,39.41 16.52,39.69 16.6,40.08 17.05,40.52 17.85,40.29 18.01,39.99 18.52,40.11 18.01,40.65 16.02,41.43 16.03,41.94 15.12,41.93 14.74,42.08 14.08,42.6 13.62,43.53 12.37,44.25 12.25,44.75 12.49,45.46 13.13,45.77 13.79,45.58 13.38,46.26 13.7,46.52 12.41,46.69 12.11,46.99 11.31,46.99 11,46.77 10,46.89 9.49,47.06 9.63,47.47 10.31,47.3 10.61,47.56 11.08,47.39 11.62,47.59 12.74,47.67 12.75,48.12 13.71,48.52 13.82,48.77 12.8,49.33 12.38,49.74 12.34,50.26 14.38,50.92 14.78,50.81 15.02,51.27 14.6,51.56 13.97,51.36 13.25,51.39 13.07,51.85 12.2,52.19 12.2,52.87 11.42,53.08 12.19,53.37 13,53.17 13.54,53.4 14.24,53.43 13.68,54.17 12.5,54.47 11.46,53.92 10.95,53.98 10.6,53.35 9.6,52.9 8.9,52.3 6.6,51.65 7.1,50.74 7.9,49.97 8.27,50 8.45,49.3 8.25,48.9 7.81,48.62 7.57,48.09 7.59,47.58 7,47.32 6.06,46.43 6.76,46.42 7.13,45.88 7.99,46.02 8.46,46.25 8.83,45.41 8.67,45.02 9.14,44.82 9.43,45.1 10.41,44.98 10.4,44.57 10.14,44.34 10.92,44.07 11.39,44.23 11.71,43.88 12.69,43.43 13.32,42.2 13.1,42.02 13.89,41.72 13.74,41.24',
+    '-1.79,43.41 -3.05,43.37 -3.6,43.52 -4.52,43.42 -5.67,43.58 -7.26,43.59 -7.7,43.76 -8.87,43.33 -9.24,42.98 -8.69,42.27 -7.92,41.88 -7.4,41.83 -6.62,41.94 -6.21,41.53 -6.93,41.01 -6.81,40.34 -7.04,39.71 -7.45,39.54 -7.05,38.91 -7.34,38.46 -7.19,38.01 -7.5,37.59 -7.41,37.18 -6.88,37.19 -6.49,36.95 -6.04,36.19 -5.63,36.03 -5.17,36.42 -4.67,36.51 -4.37,36.72 -2.11,36.78 -1.8,37.23 -1.33,37.56 -0.82,37.58 -0.65,38.15 -0.38,38.44 0.2,38.76 -0.2,39.06 -0.33,39.52 1.03,41.06 2.08,41.29 3.25,41.94 3.21,42.43 2.03,42.35 1.43,42.6 -0.04,42.69 -1.29,43.06 -1.79,43.41',
+    '15.9,52.9 16.4,51.8 17.6,51.6 19.3,50.1 20.6,50 24,50.6 23.2,52.4 23.69,53.45 23.48,53.94 23.9,53.94 23.9,54.9 23,55 22.8,54.4 21.6,53.6 19.6,53.1 18.6,53.3 17,53.4 15.9,52.9',
+  ],
+  indiaPakistan: [
+    '97.32,28.22 96.6,28.46 96.44,29.05 96.04,29.45 95.42,29.05 94.62,29.31 93.9,28.8 93.21,28.59 92.66,27.95 91.98,27.73 92,26.85 90.74,26.77 90.35,26.89 89.76,26.7 88.86,26.96 88.85,27.87 88.62,28.09 88.11,27.93 87.98,27.13 88.05,26.43 87.29,26.36 87.02,26.56 85.29,26.74 84.09,27.49 83.29,27.37 81.85,27.87 80.59,28.65 80.07,28.83 80.4,29.73 80.99,30.24 79.57,30.95 79.11,31.4 78.39,32.52 79.22,32.5 79.11,33.23 78.8,33.5 78.75,34.09 78.94,34.35 78.28,34.65 77.8,35.5 77.05,35.11 76.77,35.66 75.95,36.02 75.84,36.65 75.35,36.91 74.54,37.02 72.62,36.83 71.62,36.44 71.19,36.04 71.62,35.18 70.97,34.53 71.05,34.05 69.87,33.9 70.28,33.37 69.5,33.02 69.24,32.43 69.28,31.94 68.87,31.63 68.21,31.81 67.29,31.22 66.92,31.31 66.4,30.91 66.18,29.84 64.1,29.39 63.57,29.5 62.48,29.41 60.84,29.86 61.32,29.37 61.62,28.79 62.35,28.41 62.74,28 62.76,27.25 63.17,27.25 63.17,26.67 62.44,26.56 61.87,26.24 61.67,25.77 61.74,25.14 62.57,25.25 63.49,25.21 63.72,25.39 64.66,25.18 66.43,25.58 66.7,24.86 67.17,24.76 67.31,24.17 67.67,23.81 68.04,23.85 68.64,23.19 69.24,22.85 70.18,22.57 69.01,22.2 70.13,21.09 70.72,20.74 71.02,20.74 72.02,21.16 72.25,21.53 72.04,21.82 72.33,22.27 72.81,21.12 72.88,20.56 72.67,19.83 73.48,16.05 73.93,15.4 73.95,15.07 74.38,14.49 74.77,13.08 75.2,12.06 75.72,11.36 76.35,9.92 76.32,9.45 76.55,8.9 76.97,8.41 77.52,8.08 78.06,8.38 78.19,8.89 78.98,9.27 79,9.68 79.39,10.31 79.84,10.32 79.86,11.99 80.23,12.69 80.34,13.36 80.11,14.21 80.05,15.07 80.29,15.71 80.98,15.76 81.24,16.26 82.26,16.56 82.36,17.1 83.2,17.61 83.65,18.07 84.1,18.29 84.77,19.13 85.58,19.69 86.28,19.92 86.98,20.7 86.86,21.24 87.1,21.5 87.95,21.83 88.25,21.62 89.05,21.65 89.81,21.98 90.16,21.82 90.95,22.6 91.48,22.8 92.01,21.68 92.06,21.17 92.32,20.79 92.18,21.29 92.59,21.47 92.58,21.94 92.96,22 93.08,22.72 93.37,23.13 93.31,24.02 94.13,23.88 94.71,25.05 94.62,25.41 95.13,26.04 95.13,26.6 96.06,27.22 96.67,27.34 97.34,27.94 97.32,28.22',
+  ],
+  burmaCeylon: [
+    '92.32,20.79 92.74,20.56 93,20.07 93.36,20.06 94,19.44 94.07,18.89 94.43,18.2 94.59,17.57 94.21,16.13 94.59,16.29 94.94,15.82 95.39,15.72 95.76,16.17 96.62,16.56 97.18,17.06 97.38,16.52 97.62,16.54 97.81,14.86 98.58,13.16 98.74,11.59 98.68,10.99 99.19,11.11 99.61,11.78 99.41,12.55 99.22,12.74 99.14,13.72 98.25,14.81 98.19,15.2 98.57,15.4 98.69,16.31 98.44,16.98 97.79,17.68 97.48,18.49 97.75,18.62 97.82,19.46 98.24,19.69 98.92,19.77 99.89,20.42 100.12,20.32 100.25,20.73 101.14,21.57 100.84,21.66 100.21,21.46 99.92,22.03 99.19,22.13 99.34,23.1 98.86,23.19 98.76,24.12 98.21,24.11 97.69,23.9 97.53,24.49 97.82,25.25 98.65,25.92 98.73,26.58 98.65,27.57 98.3,27.55 98.1,28.14 97.54,28.51 97.32,28.22 97.34,27.94 96.67,27.34 96.06,27.22 95.13,26.6 95.13,26.04 94.62,25.41 94.71,25.05 94.13,23.88 93.31,24.02 93.37,23.13 93.08,22.72 92.96,22 92.58,21.94 92.59,21.47 92.18,21.29 92.32,20.79',
+    '79.71,8.07 79.86,6.83 80.1,6.15 80.72,5.98 81.64,6.43 81.87,7.29 81.37,8.43 80.71,9.37 80.25,9.8 79.71,8.07',
+  ],
+  indonesia: [
+    '95.21,5.28 95.49,4.76 96.44,3.82 96.97,3.58 97.59,2.85 97.7,2.36 98.56,1.9 98.8,1.49 99.16,0.35 99.6,0.1 100.31,-0.83 100.86,-1.93 100.85,-2.14 101.58,-3.17 102.13,-3.6 102.54,-4.15 103.83,-5.08 104.6,-5.9 105.35,-5.55 105.82,-5.68 105.84,-3.61 106.04,-3.11 105.4,-2.38 104.67,-2.39 104.36,-1.04 103.72,-0.89 103.43,-0.19 103.79,0.05 103.48,0.48 103.07,0.49 102.47,0.78 101.78,1.62 101.48,1.69 101.05,2.26 100.46,2.26 99.73,3.18 98.31,4.09 98.25,4.41 97.55,5.21 96.13,5.29 95.4,5.63 95.21,5.28',
+    '98.6,-1.2 98.87,-1.66 99.27,-1.74 98.87,-0.92 98.6,-1.2',
+    '105.13,-2.04 105.79,-2.18 106,-2.82 106.55,-3.06 106.68,-2.7 106.37,-2.46 105.91,-1.5 105.59,-1.53 105.13,-2.04',
+    '105.24,-6.78 106.52,-7.05 106.63,-7.42 107.28,-7.47 107.92,-7.72 108.74,-7.67 110.04,-7.89 110.61,-8.15 112.68,-8.41 113.25,-8.29 114.58,-8.77 114.39,-8.41 114.44,-7.9 114.07,-7.63 113.25,-7.72 112.79,-7.55 112.54,-6.93 110.74,-6.47 110.43,-6.95 108.68,-6.79 108.3,-6.27 107.67,-6.22 107.05,-5.9 106.83,-6.1 106.08,-5.91 105.48,-6.78 105.24,-6.78',
+    '107.56,-2.92 107.61,-3.21 108.17,-3.14 108.07,-2.6 107.67,-2.57 107.56,-2.92',
+    '108.91,0.79 108.94,0.36 109.26,0.03 109.16,-0.49 109.79,-1.01 110.02,-1.4 110.23,-2.93 111.82,-3.06 111.82,-3.53 112.28,-3.32 113.53,-3.18 114.54,-3.49 114.69,-4.17 115.96,-3.6 116.57,-2.3 116.42,-2.05 116.55,-1.47 117.56,-0.77 117.52,0.24 117.75,0.73 118.53,0.81 118.98,0.98 117.86,1.97 118.07,2.32 117.17,3.59 117.63,3.64 117.45,4.19 117.1,4.34 115.9,4.35 115.57,3.94 115.45,3.03 115.09,2.84 115.18,2.52 114.79,2.25 114.83,1.98 114.55,1.47 113.9,1.43 113.62,1.24 112.48,1.56 111.77,1 110.94,1.02 110.51,0.86 109.38,1.92 109.08,1.5 108.91,0.79',
+    '114.47,-8.17 115.24,-8.8 115.7,-8.41 115.15,-8.07 114.47,-8.17',
+    '115.86,-8.79 116.38,-8.93 116.73,-8.39 116.4,-8.2 115.86,-8.79',
+    '116.77,-8.96 117.06,-9.1 119.01,-8.75 118.99,-8.34 118.12,-8.12 117.57,-8.43 116.84,-8.53 116.77,-8.96',
+    '118.78,-2.72 118.99,-3.54 119.42,-3.48 119.62,-4.03 119.38,-5.42 119.72,-5.69 120.31,-5.54 120.44,-3.71 120.25,-3.05 120.65,-2.67 121.05,-2.75 120.91,-3.56 121.62,-4.09 121.49,-4.58 121.92,-4.85 122.21,-4.5 122.9,-4.35 122.88,-4.11 122.25,-3.62 122.4,-3.2 121.85,-2.33 121.72,-1.86 122.51,-1.35 122.89,-0.76 122.28,-0.76 121.97,-0.93 121.52,-0.86 121.03,-1.41 120.67,-1.37 120.1,-0.65 120.01,-0.2 120.35,0.45 123.08,0.49 123.75,0.31 124.43,0.47 125.23,1.5 124.99,1.7 124.27,1.02 123.85,0.84 122.89,0.85 120.91,1.29 120.52,0.82 120.27,0.97 119.81,0.24 119.77,-0.48 119.31,-1.41 119.32,-1.93 119.09,-2.48 118.78,-2.72',
+    '118.96,-9.52 119.6,-9.77 120.44,-10.29 120.83,-10.04 119.94,-9.3 118.96,-9.52',
+    '119.81,-8.62 121.04,-8.94 122.47,-8.73 121.97,-8.46 121.44,-8.58 120.61,-8.24 120.23,-8.29 119.81,-8.62',
+    '123.59,-9.97 123.86,-10.34 124.43,-10.15 125.07,-9.51 124.89,-8.97 124.04,-9.34 123.59,-9.97',
+    '126.03,-3.17 126.21,-3.61 126.69,-3.82 127.23,-3.63 127.03,-3.17 126.56,-3.07 126.03,-3.17',
+    '127.42,1.25 127.56,0.49 128.69,0.36 128.3,0.88 128.7,1.11 128.69,1.57 128.16,1.32 128.01,1.7 127.63,1.84 127.42,1.25',
+    '127.88,-3.22 128.42,-3.42 128.97,-3.33 129.47,-3.45 129.84,-3.33 130.81,-3.86 130.86,-3.57 130.38,-2.99 129.54,-2.79 128.2,-2.87 127.88,-3.22',
+  ],
+  indochina: [
+    '100.12,20.32 100.54,20.09 100.63,19.5 101.15,19.58 101.29,18.98 101.05,18.41 101.11,17.48 102.1,18.21 102.72,17.89 103.37,18.42 103.95,18.32 104.82,17.3 104.75,16.65 105.05,16.16 105.62,15.7 105.48,14.53 103.2,14.33 102.32,13.54 102.5,12.67 103.13,11.46 103.15,10.91 103.53,10.6 104.26,10.54 105.03,10.07 104.85,9.61 104.82,8.8 105.32,8.8 105.5,9.09 106.57,9.64 106.81,10.43 107.26,10.4 108.27,10.93 109.2,11.72 109.3,13.86 108.82,15.38 108.03,16.33 107.18,16.9 106.48,17.72 106.5,17.95 105.89,18.5 105.62,18.97 105.98,19.94 106.52,20.29 106.68,20.96 107.35,21.06 107.71,21.41 106.73,22 106.54,22.4 106.78,22.78 105.84,22.92 105.28,23.35 104.37,22.7 103.36,22.75 103.01,22.45 102.52,22.74 102.24,22.47 101.52,22.25 101.74,21.83 101.7,21.15 101.22,21.22 101.14,21.57 100.25,20.73 100.12,20.32',
+  ],
+  africa1950s: [
+    '-15.04,10.94 -14.78,10.93 -14.43,10.25 -13.7,9.85 -13.29,9.05 -12.76,9.37 -12.5,9.86 -11.91,9.99 -11.21,9.98 -10.69,9.31 -10.5,8.69 -10.28,8.49 -9.77,8.53 -9.52,8.35 -9.37,7.64 -9.12,7.22 -8.49,7.56 -8.23,7.56 -7.82,8.47 -7.95,8.79 -7.9,9.42 -8.14,9.5 -8.14,10.02 -8.41,11.39 -8.82,11.67 -9.04,12.4 -9.82,12.04 -10.27,12.21 -10.68,11.9 -10.93,12.21 -11.31,12.02 -11.57,12.43 -12.29,12.33 -13.08,12.63 -13.73,12.67 -13.73,11.74 -14.68,11.51 -15.04,10.94',
+    '-2.22,35.1 -3.69,35.28 -4.33,35.16 -5.11,35.47 -5.4,35.93 -5.92,35.79 -6.35,34.78 -6.9,33.97 -8.3,33.37 -9.25,32.57 -9.35,32.09 -9.81,31.42 -9.88,30.72 -9.67,30.11 -10.49,29.06 -11.43,28.38 -11.99,28.13 -12.95,27.91 -13.16,27.67 -8.68,27.67 -8.66,28.72 -7.69,29.35 -6.5,29.81 -5.45,29.96 -4.97,30.47 -4.32,30.7 -3.83,31.2 -3.83,31.66 -3.02,31.83 -2.45,32.13 -1.28,32.09 -1.07,32.47 -1.51,32.88 -1.68,33.32 -1.8,34.75 -2.22,35.1',
+    '1.19,6.09 0.74,6.45 0.53,6.85 0.63,7.35 0.58,8.15 0.42,8.65 0.53,9.36 0.26,9.5 0.36,10.24 -0.06,10.63 0.01,11.02 -0.3,11.17 -0.7,10.99 -2.83,11 -2.75,9.11 -2.51,8.21 -2.79,7.93 -2.99,7.2 -3.24,6.81 -3.2,6.35 -2.8,5.18 -3.11,5.09 -2,4.76 0.26,5.76 0.95,5.81 1.19,6.09',
+    '8.58,36.94 8.23,36.55 8.39,35.2 8.25,34.73 7.51,34.08 7.76,33.23 8.21,32.93 8.33,32.54 9.04,32.07 9.84,28.97 9.92,27.79 9.75,27.33 9.86,26.55 9.45,26.07 10,25.33 10.26,24.59 11.54,24.29 11.97,23.52 13.48,23.18 14.23,22.62 15.98,23.45 23.98,19.5 23.98,15.78 23.11,15.7 22.67,14.72 22.38,14.55 22.51,14.13 22.11,13.73 22.23,13.33 21.83,12.79 22.35,12.66 22.56,11.67 22.92,11.34 22.86,10.92 23.65,9.82 23.54,8.82 24.05,8.69 24.29,8.29 24.85,8.14 25.25,7.72 25.38,7.33 26.36,6.64 26.51,6.07 27.08,5.78 27.26,5.29 27.79,4.64 28.19,4.35 28.73,4.5 29.15,4.39 29.68,4.59 30.19,3.98 30.84,3.49 31.15,3.79 31.8,3.8 32.1,3.53 32.84,3.8 33.49,3.76 35.27,5.49 35.08,5.67 34.71,6.66 33.67,7.67 33.01,7.95 33.23,8.4 34.09,8.58 34.08,9.42 34.29,10.12 34.28,10.53 34.57,10.88 34.93,10.86 35.11,11.82 35.6,12.54 36.11,12.73 36.52,14.26 36.43,15.13 36.91,16.3 37.01,17.06 37.41,17.06 37.78,17.46 38.25,17.58 38.61,18.01 37.47,18.82 37.25,19.58 37.15,21.1 36.87,22 24.98,22 24.98,29.18 24.73,30.25 24.97,30.78 24.85,31.33 25.15,31.65 24.68,32.02 24.13,32.01 23.29,32.21 23.09,32.62 22.19,32.92 21.64,32.94 20.62,32.58 20.12,32.22 19.93,31.82 20.15,31.08 19.71,30.49 18.94,30.29 18.19,30.78 17.35,31.08 16.12,31.26 15.5,31.66 15.18,32.39 13.28,32.91 12.28,32.86 10.72,33.51 10.16,33.85 10.2,34.35 10.53,34.54 11.12,35.24 11,35.63 10.59,35.89 10.57,36.88 9.69,37.34 8.58,36.94',
+  ],
+  africa1960: [
+    '-8.49,7.56 -8.3,7.07 -8.6,6.51 -7.89,6.23 -7.45,5.84 -7.57,4.39 -5.56,5.09 -4.04,5.23 -2.8,5.18 -3.2,6.35 -3.24,6.81 -2.99,7.2 -2.79,7.93 -2.51,8.21 -2.75,9.11 -2.83,11 -0.7,10.99 -0.3,11.17 0.01,11.02 -0.06,10.63 0.36,10.24 0.26,9.5 0.53,9.36 0.42,8.65 0.58,8.15 0.63,7.35 0.53,6.85 0.74,6.45 1.19,6.09 2.77,6.38 4.13,6.41 4.86,6.03 5.59,4.65 6.08,4.29 6.76,4.34 7.15,4.51 8.76,4.58 9,4.09 9.43,3.92 9.88,3.31 9.8,2.3 9.98,2.17 11.33,2.17 11.34,1 9.59,1.03 9.3,-0.35 8.82,-0.71 9.27,-1.83 9.76,-2.52 10.35,-3.01 11.78,-4.57 12.02,-5 12.38,-4.62 12.83,-4.74 12.52,-5.15 12.5,-5.7 12.21,-5.76 12.41,-5.99 13.07,-5.86 16.32,-5.87 16.72,-6.24 16.98,-7.26 17.54,-8.08 18.65,-7.94 19.34,-7.97 19.53,-7.14 20.48,-6.92 20.61,-7.28 21.75,-7.31 21.91,-8.69 21.81,-9.47 22.56,-11.06 23.83,-11.01 23.97,-10.87 24.52,-11.44 25.18,-11.24 25.35,-11.62 26.03,-11.89 26.95,-11.9 28.36,-12.48 29.01,-13.37 29.55,-13.25 29.8,-13.39 29.8,-12.16 29.43,-12.43 29.06,-12.35 28.48,-11.81 28.36,-11.48 28.64,-10.67 28.63,-9.83 28.4,-9.22 28.97,-8.46 30.75,-8.19 30.31,-7.2 29.71,-6.62 29.48,-6.02 29.59,-5.65 29.34,-4.98 29.4,-4.5 29.22,-3.91 29.22,-3.05 28.92,-2.68 29.13,-1.86 29.58,-1.39 29.72,0.1 29.94,0.82 31.25,2.04 30.73,2.46 30.84,3.49 30.19,3.98 29.68,4.59 29.15,4.39 28.73,4.5 28.19,4.35 27.79,4.64 27.26,5.29 27.08,5.78 26.51,6.07 26.36,6.64 25.38,7.33 25.25,7.72 24.85,8.14 24.29,8.29 24.05,8.69 23.54,8.82 23.65,9.82 22.86,10.92 22.92,11.34 22.56,11.67 22.35,12.66 21.83,12.79 22.23,13.33 22.11,13.73 22.51,14.13 22.38,14.55 22.67,14.72 23.11,15.7 23.98,15.78 23.98,19.5 15.98,23.45 14.23,22.62 13.48,23.18 11.97,23.52 7.48,20.87 5.75,19.43 3.4,18.99 3.2,19.79 1.69,20.38 1.17,20.82 1.15,21.1 -4.52,24.8 -8.68,27.29 -8.68,26 -12.02,26 -12.02,23.47 -13.03,23 -13.02,21.33 -16.96,21.33 -16.62,20.63 -16.21,20.23 -16.51,19.36 -16.21,19 -16.08,18.52 -16.08,17.55 -16.54,16.29 -16.54,15.84 -17.15,14.92 -17.17,14.64 -16.56,13.59 -15.51,13.59 -15.83,13.16 -16.76,13.06 -16.71,12.35 -15.57,12.49 -15.2,12.68 -13.08,12.63 -12.29,12.33 -11.57,12.43 -11.31,12.02 -10.93,12.21 -10.68,11.9 -10.27,12.21 -9.82,12.04 -9.04,12.4 -8.82,11.67 -8.41,11.39 -8.14,10.02 -8.14,9.5 -7.9,9.42 -7.95,8.79 -7.82,8.47 -8.23,7.56 -8.49,7.56',
+    '41.88,3.98 40.96,2.81 40.98,-0.87 41.53,-1.7 41.98,-0.97 43.47,0.62 44.33,1.39 46.05,2.48 47.98,4.5 49.05,6.17 49.35,6.99 50.83,9.43 50.9,10.25 51.14,10.66 51.08,11.34 51.25,11.83 50.79,11.98 50.11,11.53 48.02,11.14 47.4,11.17 46.57,10.75 45.82,10.84 44.94,10.44 44.39,10.43 43.85,10.78 43.25,11.5 42.66,10.62 42.84,10.2 43.48,9.38 44.02,8.99 46.98,8 47.98,8 44.94,4.91 44.03,4.95 43.02,4.56 42.79,4.29 42.02,4.14 41.88,3.98',
+    '43.26,-22.28 43.4,-22.89 43.72,-23.53 43.69,-24.36 44.04,-25 45.12,-25.54 45.51,-25.56 46.16,-25.23 46.73,-25.15 47.18,-24.79 49.48,-17.9 49.44,-17.35 49.77,-16.82 49.83,-16.26 49.65,-15.57 49.89,-15.46 50.21,-15.96 50.48,-15.39 50.24,-14.73 49.94,-13.07 49.21,-12.08 48.9,-12.46 48.8,-13.27 48,-13.96 47.81,-14.54 46.33,-15.71 44.48,-16.22 44.42,-16.7 43.98,-17.39 44.04,-18.29 44.45,-19.43 44.24,-20.38 43.8,-21.18 43.5,-21.36 43.26,-22.28',
+  ],
+  africa1960s: [
+    '-13.29,9.05 -12.88,7.86 -12.49,7.39 -11.73,7.09 -11.27,7.23 -10.65,7.76 -10.28,8.49 -10.5,8.69 -10.69,9.31 -11.21,9.98 -11.91,9.99 -12.5,9.86 -12.76,9.37 -13.29,9.05',
+    '-8.68,27.67 -8.68,27.29 -4.52,24.8 1.15,21.1 1.17,20.82 1.69,20.38 3.2,19.79 3.4,18.99 5.75,19.43 7.48,20.87 11.97,23.52 11.54,24.29 10.26,24.59 10,25.33 9.45,26.07 9.86,26.55 9.75,27.33 9.92,27.79 9.84,28.97 9.04,32.07 8.33,32.54 8.21,32.93 7.76,33.23 7.51,34.08 8.25,34.73 8.39,35.2 8.23,36.55 8.58,36.94 7.61,37 6.93,36.92 6.49,37.09 6.06,36.86 5.2,36.68 4.76,36.9 3.78,36.9 2.59,36.6 1.26,36.52 0.51,36.26 0.05,35.9 -0.92,35.67 -1.91,35.09 -2.22,35.1 -1.8,34.75 -1.68,33.32 -1.51,32.88 -1.07,32.47 -1.28,32.09 -2.45,32.13 -3.02,31.83 -3.83,31.66 -3.83,31.2 -4.32,30.7 -4.97,30.47 -5.45,29.96 -6.5,29.81 -7.69,29.35 -8.66,28.72 -8.68,27.67',
+    '30.84,3.49 30.73,2.46 31.25,2.04 29.94,0.82 29.72,0.1 29.58,-1.39 29.13,-1.86 28.92,-2.68 29.22,-3.05 29.22,-3.91 29.4,-4.5 29.34,-4.98 29.59,-5.65 29.48,-6.02 29.71,-6.62 30.31,-7.2 30.75,-8.19 28.97,-8.46 28.4,-9.22 28.63,-9.83 28.64,-10.67 28.36,-11.48 28.48,-11.81 29.06,-12.35 29.43,-12.43 29.8,-12.16 29.8,-13.39 29.55,-13.25 29.01,-13.37 28.36,-12.48 26.95,-11.9 26.03,-11.89 25.35,-11.62 25.18,-11.24 24.52,-11.44 23.97,-10.87 23.99,-12.42 23.84,-13 21.98,-13 21.98,-15.96 22.15,-16.6 23.38,-17.64 24.27,-17.48 24.93,-17.54 25.26,-17.79 25.86,-17.95 27.02,-17.96 27.93,-16.9 28.76,-16.53 28.91,-15.99 29.73,-15.64 30.4,-15.64 30.23,-14.99 33.2,-14.01 33.64,-14.57 34.33,-14.41 34.51,-14.6 34.54,-15.3 34.25,-15.89 34.4,-16.2 35.17,-16.56 35.36,-16.16 35.76,-16.06 35.85,-14.67 35.25,-13.9 34.56,-13.36 34.36,-12.21 34.62,-11.62 35.63,-11.58 35.79,-11.45 36.52,-11.72 36.98,-11.57 37.54,-11.68 37.92,-11.29 38.49,-11.41 39.99,-10.82 40.46,-10.46 39.78,-9.91 39.3,-8.44 39.44,-8.01 39.29,-7.52 39.47,-6.88 38.87,-6.33 38.82,-5.88 39.23,-4.67 39.49,-4.48 40.12,-3.25 40.22,-2.69 40.64,-2.54 41,-1.95 41.53,-1.7 40.98,-0.87 40.96,2.81 41.88,3.98 41.22,3.94 40.77,4.27 39.84,3.85 39.49,3.46 38.09,3.65 36.91,4.41 36.08,4.45 35.76,4.81 35.75,5.34 35.27,5.49 33.49,3.76 32.84,3.8 32.1,3.53 31.8,3.8 31.15,3.79 30.84,3.49',
+    '-16.56,13.59 -16.76,13.06 -15.83,13.16 -15.51,13.59 -16.56,13.59',
+    '9.8,2.3 9.81,1.93 9.39,1.14 9.59,1.03 11.34,1 11.33,2.17 9.98,2.17 9.8,2.3',
+    '25.26,-17.79 24.36,-17.98 23.58,-18.45 23.3,-18.03 20.97,-18.32 20.97,-22 19.98,-22 19.98,-24.78 20.35,-25.03 20.79,-25.92 20.63,-26.44 20.74,-26.85 21.65,-26.85 22.64,-26.07 22.88,-25.46 23.27,-25.27 23.89,-25.6 24.75,-25.82 25.58,-25.61 25.91,-24.75 26.4,-24.61 26.84,-24.24 27.15,-23.52 27.89,-23.07 28.21,-22.69 29.36,-22.19 29.04,-21.81 28.05,-21.57 27.67,-21.06 27.7,-20.53 27.28,-20.48 27.22,-20.15 26.17,-19.54 25.26,-17.79',
+    '27.05,-29.66 27.39,-30.32 28.02,-30.64 28.39,-30.15 29.1,-29.92 29.39,-29.27 28.63,-28.58 27.74,-28.94 27.05,-29.66',
+    '31.95,-25.96 31.42,-25.75 30.8,-26.41 31.06,-27.11 31.96,-27.31 32.11,-26.84 31.95,-25.96',
+  ],
+  africaLusophone: [
+    '-13.73,12.67 -15.2,12.68 -15.57,12.49 -16.71,12.35 -16.14,11.92 -15.5,11.72 -15.39,11.22 -15.04,10.94 -14.68,11.51 -13.73,11.74 -13.73,12.67',
+    '13.07,-5.86 12.3,-6.09 13.38,-8.37 13.36,-8.69 13,-9.05 13.85,-11.05 13.79,-11.81 13.42,-12.52 12.98,-12.78 12.55,-13.44 11.97,-15.63 11.75,-15.83 11.82,-16.7 11.74,-17.25 12.55,-17.21 13.1,-16.97 13.94,-17.39 18.4,-17.4 19.08,-17.82 21.42,-18 23.38,-17.64 22.15,-16.6 21.98,-15.96 21.98,-13 23.84,-13 23.99,-12.42 23.97,-10.87 23.83,-11.01 22.56,-11.06 21.81,-9.47 21.91,-8.69 21.75,-7.31 20.61,-7.28 20.48,-6.92 19.53,-7.14 19.34,-7.97 18.65,-7.94 17.54,-8.08 16.98,-7.26 16.72,-6.24 16.32,-5.87 13.07,-5.86',
+    '12.02,-5 12.21,-5.76 12.5,-5.7 12.52,-5.15 12.83,-4.74 12.38,-4.62 12.02,-5',
+    '30.4,-15.64 30.44,-16 31.24,-16.02 31.94,-16.43 32.95,-16.71 32.99,-18.36 32.72,-19 33.01,-19.87 32.48,-20.71 32.37,-21.33 31.29,-22.4 31.55,-23.48 31.99,-24.46 31.95,-25.96 32.11,-26.84 32.89,-26.85 32.93,-26.25 32.59,-26 32.79,-25.64 33.35,-25.26 35.16,-24.54 35.44,-24.17 35.37,-23.8 35.58,-22.96 35.32,-22.4 35.27,-21.65 34.98,-20.81 34.7,-20.4 34.95,-19.81 36.54,-18.52 37.24,-17.74 38.14,-17.24 39.08,-16.97 39.84,-16.44 40.56,-15.47 40.84,-14.79 40.64,-14.39 40.55,-13.46 40.58,-12.64 40.4,-11.33 40.54,-11.07 40.46,-10.46 39.99,-10.82 38.49,-11.41 37.92,-11.29 37.54,-11.68 36.98,-11.57 36.52,-11.72 35.79,-11.45 35.63,-11.58 34.62,-11.62 34.36,-12.21 34.56,-13.36 35.25,-13.9 35.85,-14.67 35.76,-16.06 35.36,-16.16 35.17,-16.56 34.4,-16.2 34.25,-15.89 34.54,-15.3 34.51,-14.6 34.33,-14.41 33.64,-14.57 33.2,-14.01 30.23,-14.99 30.4,-15.64',
+  ],
+  africaSouthern: [
+    '25.26,-17.79 26.17,-19.54 27.22,-20.15 27.28,-20.48 27.7,-20.53 27.67,-21.06 28.05,-21.57 29.04,-21.81 29.36,-22.19 29.66,-22.15 31.29,-22.4 32.37,-21.33 32.48,-20.71 33.01,-19.87 32.72,-19 32.99,-18.36 32.95,-16.71 31.94,-16.43 31.24,-16.02 30.44,-16 30.4,-15.64 29.73,-15.64 28.91,-15.99 28.76,-16.53 27.93,-16.9 27.02,-17.96 25.86,-17.95 25.26,-17.79',
+    '23.38,-17.64 21.42,-18 19.08,-17.82 18.4,-17.4 13.94,-17.39 13.1,-16.97 12.55,-17.21 11.74,-17.25 11.78,-18 12.46,-18.93 13.17,-20.18 13.45,-20.92 14.32,-22.19 14.53,-22.7 14.5,-24.2 14.84,-25.03 14.97,-26.32 15.34,-27.39 15.72,-27.97 16.45,-28.62 17.06,-28.03 17.45,-28.7 19.03,-28.93 19.98,-28.45 19.98,-22 20.97,-22 20.97,-18.32 23.3,-18.03 23.58,-18.45 24.36,-17.98 25.26,-17.79 24.93,-17.54 24.27,-17.48 23.38,-17.64',
+  ],
+  southAfrica: [
+    '19.98,-24.78 19.98,-28.45 19.03,-28.93 17.45,-28.7 17.06,-28.03 16.45,-28.62 16.95,-29.4 17.68,-31.02 18.21,-31.74 18.25,-32.65 17.88,-32.96 18.81,-34.11 19.63,-34.75 20.02,-34.79 20.53,-34.46 21.79,-34.37 22.25,-34.07 23.59,-33.99 24.83,-34.17 25.64,-34.01 25.99,-33.71 26.43,-33.76 27.08,-33.52 28.86,-32.29 30.29,-30.97 31.34,-29.38 32.29,-28.62 32.53,-28.2 32.89,-26.85 32.11,-26.84 31.96,-27.31 31.06,-27.11 30.8,-26.41 31.42,-25.75 31.95,-25.96 31.99,-24.46 31.55,-23.48 31.29,-22.4 29.66,-22.15 28.21,-22.69 27.89,-23.07 27.15,-23.52 26.84,-24.24 26.4,-24.61 25.91,-24.75 25.58,-25.61 24.75,-25.82 23.89,-25.6 23.27,-25.27 22.88,-25.46 22.64,-26.07 21.65,-26.85 20.74,-26.85 20.63,-26.44 20.79,-25.92 20.35,-25.03 19.98,-24.78/27.05,-29.66 27.74,-28.94 28.63,-28.58 29.39,-29.27 29.1,-29.92 28.39,-30.15 28.02,-30.64 27.39,-30.32 27.05,-29.66',
+  ],
 } satisfies Record<string, string[]>;
+
+/* ============================================================================
+ * 6. ENCODED SEA LANES
+ *    "lng,lat lng,lat …". Lanes end offshore, next to their ports. If you move a
+ *    point, retest both adjoining chords against the coastline.
+ * ========================================================================== */
+
+const SEA_LANES = {
+  'carreira-outbound':
+    '-9.6,38.5 -13.6,35 -16.4,31.54 -19,29.6 -20.6,26 -21.42,18.98 -20.84,10.01 -21.77,7.01 -27.01,-0.64 -31,-6 -33.03,-10.98 -33.5,-15.33 -32.6,-20 -30.03,-24.63 -26.2,-28.68 -20.42,-32.19 -12.78,-34.97 -1.08,-36.9 9.83,-37.11 24.9,-35.72 28.73,-34.01 32.73,-30.65 39.34,-20.52 41.3,-15.6 42.31,-10.44 46.31,-2.93 51.36,2.54 60.11,9.43 68,13.6 73.4,15.4',
+  'carreira-return':
+    '73.3,15 68.5,1.72 63.32,-9.12 53.74,-25.13 49.68,-28.97 42.09,-33.52 34.89,-36.07 21.54,-37.43 18.5,-37 15.64,-35.31 0.09,-20.92 -5.81,-16.06 -14.79,-5.21 -25,4 -31.24,12.17 -35.4,20.44 -36.97,26.01 -36.82,29.06 -34.98,33.05 -32.17,36.1 -28.25,37.94 -23.23,38.86 -9.9,38.8',
+  'lane-hormuz-goa':
+    '56.55,26.7 56.9,25.6 65.34,21.41 73.2,15.7',
+  'lane-mombasa-goa':
+    '39.95,-4.2 43.36,-2.48 54.64,7.91 60.98,11.88 70.12,14.8 73.2,15.5',
+  'lane-goa-malacca':
+    '73.5,15.2 74.26,12.22 77,7.3 79.6,5.5 89.08,5.89 95.54,6.27 97.5,5.9 102.1,1.98',
+  'lane-malacca-nagasaki':
+    '102.1,1.98 103.7,1.1 104.07,1.23 104.3,1.25 106.8,5.95 111.21,12.46 113.01,17.65 113.36,21.16 113.7,21.8 116.54,22.12 119.05,23.86 123.72,29.33 127.43,31.7 129.5,32.5',
+  'lane-malacca-timor':
+    '104.3,1.25 104.63,1.27 108.6,-2.6 110,-4.6 114.68,-6.88 117.47,-7.6 125.26,-8.16 125.55,-8.42',
+  'lane-lisbon-bahia':
+    '-9.7,38.3 -17.67,28.54 -26.03,18.96 -27.92,14.73 -34,-8.24 -35.4,-11.4 -38.3,-13.2',
+  'lane-bahia-lisbon':
+    '-38,-13.5 -35.58,-12.99 -34.12,-11.68 -33.29,-8.44 -33.45,-3.94 -36.84,6.13 -40.69,14.91 -42.26,22.8 -42,27 -40.02,31.22 -37,34.6 -33.23,36.61 -24.56,38.84 -16.67,39.45 -10,39.1',
+  'gyre-rio-luanda':
+    '-43.1,-23.2 -39,-27.4 -32.35,-30.92 -25.75,-32.66 -17.44,-33.23 -9.41,-32.23 -2.89,-30.04 0.92,-27.58 5.72,-22.21 8.77,-17.11 11.77,-11.01 12.9,-9.2',
+  'gyre-luanda-bahia':
+    '12.95,-8.75 -1.88,-8.49 -17.49,-9.8 -38.2,-13.15',
+  'lane-mina-bahia':
+    '-1.35,4.85 -0.84,2.65 -1,1.6 -3.23,-0.31 -13.27,-4.69 -35.1,-12.13 -38.1,-13',
+  'spice-quanzhou-calicut':
+    '118.9,24.6 117.4,22.6 113.76,20.11 111.16,15.6 108.72,9.89 105.42,4.5 104.25,1.25 104.09,1.24 103.6,1.1 100.56,3.38 98,5.7 94,6.19 81.11,5.37 79.6,5.5 77.2,7.4 75.4,11.1',
+  'spice-calicut-basra':
+    '75.4,11.1 68,19.6 56.9,26 56.4,26.5 55.4,26 52.3,27.22 48.9,29.85',
+  'spice-calicut-red-sea':
+    '75.4,11.1 64.74,13.29 56.79,13.76 43.6,12.4 42.99,13.65 42.74,14.32 34.2,27.4 33.12,28.69 32.65,29.6',
+  'spice-swahili':
+    '45.1,12.4 50.89,12.66 51.6,12.4 52.24,11.55 52.26,9.53 50.2,5.4 44.97,-0.1 40.4,-4.6 39.9,-8.9',
+  'spice-venice':
+    '29.8,31.5 26.15,33.96 22.4,35.2 19.6,37.8 18.9,40.2 15.72,43.12 12.75,45.2',
+  'varangian-baltic':
+    '19.2,59.3 22.32,59.33 29.28,60.08',
+  'varangian-black-sea':
+    '31.4,46.4 29.15,41.35',
+  'lane-gulf-east-asia':
+    '49.6,29 54,25.9 56.5,26.5 57.54,24.95 60.67,22.8 73,9.3 79.8,5.6 95.65,6.21 98.62,5.21 102.8,1.5 103.75,1.08 103.99,1.25 104.25,1.25 105.76,4.14 110.13,9.43 115.6,18.83 121,25.81 125,29.2 134,32 139.6,34.7',
+  'lane-gulf-suez':
+    '57,25.4 59.71,23.55 60.2,22.8 59.95,20.74 58.2,17.87 54,14.8 49,12.9 44.19,12.26 43.55,12.4 42.4,13.81 39.83,18.45 33.77,27.99 33.4,28.3 33.12,28.69 32.65,29.6',
+  'lane-suez-rotterdam':
+    '32.4,31.6 25.08,34.26 9.44,37.78 4.7,37.63 -5.6,35.95 -8.8,36.3 -9.89,37.81 -10.41,41.63 -9.58,44.51 -6.76,47.99 -4.23,49.41 1.3,50.85 3.7,52.05',
+  'lane-turkish-straits-north':
+    '37.4,44.4 31.05,42.67 29.35,41.6 29.18,41.3',
+  'lane-turkish-straits-south':
+    '28.9,40.9 27,40.45',
+  'lane-turkish-straits-aegean':
+    '26.1,39.95 24.65,37.98 24.6,37.41 22,35',
+  'lane-danish-straits':
+    '28,59.95 23.9,59.53 22.05,58.97 17.4,55.7 14.71,54.86 13.32,54.79 11.36,54.51 11,54.6 10.95,55.79 11.21,57.2 11.19,57.34 10.9,57.7 10.13,57.97 8,57.9 5.87,56.81 4.39,55.03 3.7,52.05',
+  'lane-panama-atlantic':
+    '-73.4,40.1 -72.6,34 -73.8,26 -74.8,22.2 -74.01,20.23 -79.9,9.6',
+  'lane-panama-pacific':
+    '-79.5,8.6 -80,6.9 -82.79,7.04 -87.61,9.11 -99.36,15.55 -106.6,19.4 -112.29,24.2 -115.39,28.08 -118.3,33.3',
+} satisfies Record<string, string>;
