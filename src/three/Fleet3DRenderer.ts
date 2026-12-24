@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ColonialPower, VesselKind } from '../data/timelineData';
 
 export type HistoricalShipMake =
@@ -12,7 +13,65 @@ export type HistoricalShipMake =
   | 'river-steamboat'
   | 'covered-wagon'
   | 'conquistador-cavalry'
-  | 'silver-llama-train';
+  | 'silver-llama-train'
+  | 'ancient-galley'
+  | 'modern-warship'
+  | 'armored-column'
+  | 'orbital-spacecraft';
+
+/** How a vessel moves, which decides its idle animation and whether it leaves a wake */
+type Locomotion = 'water' | 'wagon' | 'gallop' | 'tracked' | 'orbital';
+
+function getLocomotion(make: HistoricalShipMake): Locomotion {
+  switch (make) {
+    case 'covered-wagon':
+      return 'wagon';
+    case 'conquistador-cavalry':
+    case 'silver-llama-train':
+      return 'gallop';
+    case 'armored-column':
+      return 'tracked';
+    case 'orbital-spacecraft':
+      return 'orbital';
+    default:
+      return 'water';
+  }
+}
+
+/** Seafaring tradition behind a `galley` route, inferred from its route id */
+type GalleyTradition = 'mediterranean' | 'norse' | 'polynesian' | 'ming';
+
+function resolveGalleyTradition(routeId: string): GalleyTradition {
+  if (/viking|norse|longship|vinland|varangian/i.test(routeId)) return 'norse';
+  if (/polynes|austrones|lapita|hawai|rapa-?nui|aotearoa|maori|wayfind/i.test(routeId)) {
+    return 'polynesian';
+  }
+  if (/zheng|(^|-)ming(-|$)|junk|treasure-fleet/i.test(routeId)) return 'ming';
+  return 'mediterranean';
+}
+
+const GALLEY_CLASS_INFO: Record<GalleyTradition, ShipClassInfo> = {
+  mediterranean: {
+    shipClass: 'Ancient Oared Galley',
+    rigSummary: 'Timber Hull · Banked Oars · Single Square Sail · Shallow Coastal Draft',
+    accentColor: '#E09F3E',
+  },
+  norse: {
+    shipClass: 'Norse Longship (Langskip)',
+    rigSummary: 'Clinker-Built Hull · Oars + Single Square Wool Sail · ~1m Draft',
+    accentColor: '#E09F3E',
+  },
+  polynesian: {
+    shipClass: 'Polynesian Voyaging Canoe',
+    rigSummary: 'Double-Hulled or Outrigger Canoe · Crab-Claw Sails · Star-Path Wayfinding',
+    accentColor: '#E09F3E',
+  },
+  ming: {
+    shipClass: 'Ming Treasure Junk (Baochuan)',
+    rigSummary: 'Multi-Masted Battened Sails · Watertight Bulkheads · Stern-Mounted Rudder',
+    accentColor: '#E09F3E',
+  },
+};
 
 export interface SquadronMemberSpec {
   make: HistoricalShipMake;
@@ -42,6 +101,7 @@ interface ActiveVessel3D {
   lateralPx: number;
   trailOffset: number;
   phaseSeed: number;
+  locomotion: Locomotion;
   smoothedYaw: number | null;
   rootGroup: THREE.Group;
   tiltGroup: THREE.Group;
@@ -51,6 +111,19 @@ interface ActiveVessel3D {
   smokePuffs: THREE.Mesh[];
   wakeMesh: THREE.Mesh | null;
   flags: THREE.Mesh[];
+  rig: AnimatedRigParts;
+}
+
+/** Moving parts used only by the galley, warship, tank & spacecraft models */
+interface AnimatedRigParts {
+  /** Port & starboard oar banks, rowed in unison */
+  oarBanks: { node: THREE.Object3D; side: number }[];
+  /** Gun turrets that slowly traverse around their resting yaw */
+  turrets: { node: THREE.Object3D; baseYaw: number; sweepRad: number }[];
+  /** Continuously rotating radar antennas */
+  radars: THREE.Object3D[];
+  /** Pulsing telemetry lights & thruster plumes */
+  beacons: THREE.Object3D[];
 }
 
 export interface VesselScreenPose {
@@ -85,6 +158,30 @@ export function resolveRouteShipClassInfo(
       shipClass: '1830s Sidewheel River Steamboat',
       rigSummary: 'Flat-Bottomed Twin-Stack Paddlewheeler · Shallow River Draft',
       accentColor: '#5CE1E6',
+    };
+  }
+  if (vesselKind === 'galley') {
+    return GALLEY_CLASS_INFO[resolveGalleyTradition(routeId)];
+  }
+  if (vesselKind === 'warship') {
+    return {
+      shipClass: 'Steel Naval Warship',
+      rigSummary: 'Armored Steel Hull · Engine-Driven Screws · Turreted Guns & Mast Radar',
+      accentColor: '#94A3B8',
+    };
+  }
+  if (vesselKind === 'armor') {
+    return {
+      shipClass: 'Armored Column (Tank Unit)',
+      rigSummary: 'Tracked Steel Hull · Sloped Glacis Plate · Rotating Turret & Main Gun',
+      accentColor: '#A3B18A',
+    };
+  }
+  if (vesselKind === 'spacecraft') {
+    return {
+      shipClass: 'Orbital Spacecraft / Satellite',
+      rigSummary: 'Rocket-Launched Capsule or Satellite · Foil-Insulated Body · Radio Telemetry',
+      accentColor: '#7DD3FC',
     };
   }
 
@@ -278,6 +375,58 @@ export function resolveRouteSquadron(
         trailOffset: 0,
         lateralPx: 0,
         scaleMultiplier: 1.05,
+      },
+    ];
+  }
+
+  if (vesselKind === 'galley') {
+    if (!isFeatured) {
+      return [{ make: 'ancient-galley', trailOffset: 0, lateralPx: 0, scaleMultiplier: 0.88 }];
+    }
+    const consorts: SquadronMemberSpec[] = [
+      { make: 'ancient-galley', trailOffset: 0, lateralPx: 0, scaleMultiplier: 1.12 },
+      { make: 'ancient-galley', trailOffset: -0.03, lateralPx: 14, scaleMultiplier: 0.88 },
+    ];
+    // Zheng He's treasure ships sailed in large convoys, so his flagship gets a second escort
+    if (resolveGalleyTradition(routeId) === 'ming') {
+      consorts.push({
+        make: 'ancient-galley',
+        trailOffset: -0.054,
+        lateralPx: -13,
+        scaleMultiplier: 0.82,
+      });
+    }
+    return consorts;
+  }
+
+  if (vesselKind === 'warship') {
+    // Capital ship leading a two-escort screen
+    return isFeatured
+      ? [
+          { make: 'modern-warship', trailOffset: 0, lateralPx: 0, scaleMultiplier: 1.14 },
+          { make: 'modern-warship', trailOffset: -0.03, lateralPx: 16, scaleMultiplier: 0.78 },
+          { make: 'modern-warship', trailOffset: -0.05, lateralPx: -15, scaleMultiplier: 0.78 },
+        ]
+      : [{ make: 'modern-warship', trailOffset: 0, lateralPx: 0, scaleMultiplier: 0.88 }];
+  }
+
+  if (vesselKind === 'armor') {
+    return isFeatured
+      ? [
+          { make: 'armored-column', trailOffset: 0, lateralPx: 0, scaleMultiplier: 1.12 },
+          { make: 'armored-column', trailOffset: -0.04, lateralPx: 13, scaleMultiplier: 0.94 },
+          { make: 'armored-column', trailOffset: -0.076, lateralPx: -11, scaleMultiplier: 0.94 },
+        ]
+      : [{ make: 'armored-column', trailOffset: 0, lateralPx: 0, scaleMultiplier: 0.88 }];
+  }
+
+  if (vesselKind === 'spacecraft') {
+    return [
+      {
+        make: 'orbital-spacecraft',
+        trailOffset: 0,
+        lateralPx: 0,
+        scaleMultiplier: isFeatured ? 1.2 : 0.92,
       },
     ];
   }
@@ -509,7 +658,13 @@ export function resolveRouteSquadron(
  * Procedural Sail Cloth & Historical Flag Canvas Textures
  * ========================================================================== */
 
-type SailEmblem = 'castile-cross' | 'burgundy-cross' | 'st-george' | 'plain';
+type SailEmblem =
+  | 'castile-cross'
+  | 'burgundy-cross'
+  | 'st-george'
+  | 'plain'
+  | 'ochre-stripe'
+  | 'crimson-batten';
 
 function createSailTexture(emblem: SailEmblem, tintHex = '#FFF7E4'): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -584,6 +739,18 @@ function createSailTexture(emblem: SailEmblem, tintHex = '#FFF7E4'): THREE.Canva
     ctx.fillStyle = '#C8102E';
     ctx.fillRect(57, 22, 14, 84);
     ctx.fillRect(22, 57, 84, 14);
+  } else if (emblem === 'ochre-stripe') {
+    // Sun-faded ochre wool with broad crimson stripes (galleys, longships & canoes)
+    ctx.fillStyle = '#E3A548';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#A8321F';
+    for (let x = 0; x < 128; x += 32) ctx.fillRect(x, 0, 16, 128);
+  } else if (emblem === 'crimson-batten') {
+    // Tanbark-dyed junk sail stiffened by horizontal bamboo battens
+    ctx.fillStyle = '#B4472B';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#F0C374';
+    for (let y = 10; y < 128; y += 20) ctx.fillRect(0, y, 128, 4);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -592,11 +759,169 @@ function createSailTexture(emblem: SailEmblem, tintHex = '#FFF7E4'): THREE.Canva
   return tex;
 }
 
+const FLAG_RASTER_SCALE = 3;
+/** Flags stream aft at a slight angle so they never turn edge-on to the default camera */
+const FLAG_STREAM_YAW = 0.5;
+
+/** Texture-cache key: a new key starts at every year where `createFlagTexture` changes design */
+function getFlagEraKey(power: ColonialPower, year: number): string {
+  if (power === 'portugal') {
+    return year >= 1910 ? 'republic' : year >= 1822 ? 'imperial' : 'christ';
+  }
+  if (power === 'ussr' || power === 'world') return 'all';
+  return year >= 1840 ? '1840' : year >= 1790 ? '1790' : year >= 1785 ? '1785' : year >= 1607 ? '1607' : '1500';
+}
+
+/** White field with the crimson flared cross of the Order of Christ, voided in white */
+function drawOrderOfChristFlag(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = '#FFFDF7';
+  ctx.fillRect(0, 0, 64, 36);
+  ctx.save();
+  ctx.translate(32, 18);
+  ctx.fillStyle = '#C1121F';
+  for (let arm = 0; arm < 4; arm++) {
+    ctx.beginPath();
+    ctx.moveTo(-3.4, 0);
+    ctx.lineTo(-3.4, -10);
+    ctx.lineTo(-6.6, -15);
+    ctx.lineTo(6.6, -15);
+    ctx.lineTo(3.4, -10);
+    ctx.lineTo(3.4, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.rotate(Math.PI / 2);
+  }
+  ctx.fillStyle = '#FFFDF7';
+  ctx.fillRect(-1.1, -10.5, 2.2, 21);
+  ctx.fillRect(-10.5, -1.1, 21, 2.2);
+  ctx.restore();
+}
+
+/** Empire of Brazil (1822-1889): green field, gold rhombus, green shield with a blue ring */
+function drawBrazilianImperialFlag(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = '#00843D';
+  ctx.fillRect(0, 0, 64, 36);
+  ctx.fillStyle = '#F4C430';
+  ctx.beginPath();
+  ctx.moveTo(32, 1.5);
+  ctx.lineTo(62, 18);
+  ctx.lineTo(32, 34.5);
+  ctx.lineTo(2, 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#00843D';
+  ctx.beginPath();
+  ctx.moveTo(24, 10);
+  ctx.lineTo(40, 10);
+  ctx.lineTo(40, 20);
+  ctx.quadraticCurveTo(39, 26, 32, 28);
+  ctx.quadraticCurveTo(25, 26, 24, 20);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#1D4ED8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(32, 18, 5.4, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#C1121F';
+  ctx.fillRect(31, 13, 2, 10);
+  ctx.fillRect(27, 17, 10, 2);
+}
+
+/** Portuguese Republic (1910-): green hoist, red fly, gold armillary sphere & shield */
+function drawPortugueseRepublicFlag(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = '#DA291C';
+  ctx.fillRect(0, 0, 64, 36);
+  ctx.fillStyle = '#046A38';
+  ctx.fillRect(0, 0, 25.6, 36);
+  ctx.strokeStyle = '#FFE900';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(25.6, 18, 8.6, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.ellipse(25.6, 18, 8.6, 3, 0.45, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#DA291C';
+  ctx.fillRect(21.4, 12.4, 8.4, 10.6);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(22.8, 13.8, 5.6, 7.8);
+  ctx.fillStyle = '#1D3E9E';
+  ctx.fillRect(24.7, 14.6, 1.8, 6.2);
+  ctx.fillRect(23.2, 16.7, 4.8, 1.8);
+}
+
+/** Crimson banner with a gold star above the hammer & sickle in the hoist canton */
+function drawSovietFlag(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = '#CC0000';
+  ctx.fillRect(0, 0, 64, 36);
+  ctx.fillStyle = '#F4C430';
+  ctx.strokeStyle = '#F4C430';
+
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? 3.2 : 1.3;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    ctx.lineTo(14 + Math.cos(a) * r, 4.6 + Math.sin(a) * r);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // Sickle blade opening toward the upper left, with its grip at the lower left
+  ctx.lineWidth = 1.9;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(13.4, 14.2, 5.4, -Math.PI * 0.42, Math.PI * 0.72);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(10.2, 18.6);
+  ctx.lineTo(7.8, 21);
+  ctx.stroke();
+  // Hammer crossing it from lower right to upper left
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  ctx.moveTo(19.6, 21);
+  ctx.lineTo(10.8, 12.2);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(8.6, 13.8);
+  ctx.lineTo(12.6, 9.8);
+  ctx.stroke();
+}
+
+/** Celestial blue banner with a golden globe of meridians & parallels */
+function drawWorldFlag(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = '#0284C7';
+  ctx.fillRect(0, 0, 64, 36);
+  ctx.strokeStyle = '#F4C430';
+  ctx.lineWidth = 1.9;
+  ctx.beginPath();
+  ctx.arc(32, 18, 12.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(32, 18, 5.6, 12.5, 0, 0, Math.PI * 2);
+  ctx.moveTo(32, 5.5);
+  ctx.lineTo(32, 30.5);
+  ctx.moveTo(19.5, 18);
+  ctx.lineTo(44.5, 18);
+  ctx.moveTo(21.6, 11.2);
+  ctx.lineTo(42.4, 11.2);
+  ctx.moveTo(21.6, 24.8);
+  ctx.lineTo(42.4, 24.8);
+  ctx.stroke();
+}
+
 function createFlagTexture(power: ColonialPower, year: number): THREE.CanvasTexture {
+  // Designs are drawn in a 64x36 space and rasterized at 3x so small emblems stay crisp
   const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 36;
+  canvas.width = 64 * FLAG_RASTER_SCALE;
+  canvas.height = 36 * FLAG_RASTER_SCALE;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(FLAG_RASTER_SCALE, FLAG_RASTER_SCALE);
 
   if (power === 'spain') {
     if (year >= 1785) {
@@ -683,6 +1008,18 @@ function createFlagTexture(power: ColonialPower, year: number): THREE.CanvasText
       ctx.fillStyle = '#FFFDF7';
       ctx.fillRect(0, 18, 64, 18);
     }
+  } else if (power === 'portugal') {
+    if (year < 1822) {
+      drawOrderOfChristFlag(ctx);
+    } else if (year < 1910) {
+      drawBrazilianImperialFlag(ctx);
+    } else {
+      drawPortugueseRepublicFlag(ctx);
+    }
+  } else if (power === 'ussr') {
+    drawSovietFlag(ctx);
+  } else if (power === 'world') {
+    drawWorldFlag(ctx);
   } else {
     // U.S. Stars & Stripes
     for (let s = 0; s < 7; s++) {
@@ -895,6 +1232,151 @@ function createLateenSailGeometry(
   return geom;
 }
 
+/** Polynesian crab-claw sail: apex at the mast foot, flaring to a hollow-cut upper edge */
+function createCrabClawSailGeometry(
+  width: number,
+  height: number,
+  belly: number
+): THREE.BufferGeometry {
+  const segU = 10;
+  const segV = 8;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let iv = 0; iv <= segV; iv++) {
+    const v = iv / segV;
+    const rowWidth = width * Math.pow(v, 0.8);
+    for (let iu = 0; iu <= segU; iu++) {
+      const u = iu / segU;
+      const edge = 2 * u - 1;
+      const hollow = 0.42 * v * v * (1 - edge * edge);
+      positions.push(
+        belly * Math.sin(u * Math.PI) * v,
+        edge * rowWidth * 0.5,
+        height * (v - hollow)
+      );
+      uvs.push(u, v);
+    }
+  }
+  const stride = segU + 1;
+  for (let iv = 0; iv < segV; iv++) {
+    for (let iu = 0; iu < segU; iu++) {
+      const a = iv * stride + iu;
+      const b = a + 1;
+      const c = a + stride + 1;
+      const d = a + stride;
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+/** Extrudes a side profile drawn in (forward, up) coordinates across the vehicle's width */
+function createSideProfileGeometry(
+  profile: [number, number][],
+  width: number
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape(profile.map(([y, z]) => new THREE.Vector2(y, z)));
+  const geom = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
+  geom.applyMatrix4(
+    new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(0, 0, 1),
+      new THREE.Vector3(1, 0, 0)
+    )
+  );
+  geom.translate(-width / 2, 0, 0);
+  return geom;
+}
+
+/** Merges parts that share a material into one draw call */
+function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+function boxAt(
+  w: number,
+  l: number,
+  h: number,
+  x: number,
+  y: number,
+  z: number
+): THREE.BufferGeometry {
+  return new THREE.BoxGeometry(w, l, h).translate(x, y, z);
+}
+
+/** One side's oars: `count` stations with two staggered banks, dipping outboard to the water */
+function createOarBankGeometry(side: number, count: number, gunwaleX: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let bank = 0; bank < 2; bank++) {
+    const inner = new THREE.Vector3(side * gunwaleX, 0, 0.17 + bank * 0.09);
+    const outer = new THREE.Vector3(side * (gunwaleX + 0.42 + bank * 0.1), 0, 0.0);
+    const dir = outer.clone().sub(inner);
+    const length = dir.length();
+    const quat = new THREE.Quaternion().setFromUnitVectors(up, dir.normalize());
+    const mid = inner.clone().add(outer).multiplyScalar(0.5);
+    for (let i = 0; i < count; i++) {
+      const y = -0.72 + (i / (count - 1)) * 1.36 + bank * 0.08;
+      parts.push(
+        new THREE.CylinderGeometry(0.013, 0.013, length, 5)
+          .applyQuaternion(quat)
+          .translate(mid.x, y, mid.z),
+        new THREE.BoxGeometry(0.02, 0.14, 0.05)
+          .applyQuaternion(quat)
+          .translate(outer.x, y, outer.z)
+      );
+    }
+  }
+  return mergeParts(parts);
+}
+
+function createSolarPanelTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 128, 64);
+  grad.addColorStop(0, '#1E4FD8');
+  grad.addColorStop(0.5, '#3B9BFF');
+  grad.addColorStop(1, '#1A3FB0');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.strokeStyle = '#CFE8FF';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let x = 0; x <= 128; x += 16) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 64);
+  }
+  for (let y = 0; y <= 64; y += 32) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(128, y);
+  }
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const TANK_PAINT: Partial<Record<ColonialPower, number>> = {
+  usa: 0x66703a,
+  ussr: 0x4f6b3a,
+  germany: 0x7a7f7c,
+  britain: 0x7d7448,
+  france: 0x5f7350,
+};
+const DEFAULT_TANK_PAINT = 0x6b7350;
+
 function createWakeGeometry(): THREE.BufferGeometry {
   // Translucent V-wake & bow foam ring lying on water plane z = 0.02
   const positions = new Float32Array([
@@ -947,14 +1429,23 @@ export class Fleet3DRenderer {
   private height = 1;
 
   private vessels: ActiveVessel3D[] = [];
-  private sailTexCache = new Map<string, THREE.CanvasTexture>();
-  private flagTexCache = new Map<string, THREE.CanvasTexture>();
+  private maxPixelRatio = 1.5;
+  /** True while the canvas is known to be blank, so idle frames cost no GPU work */
+  private isCanvasBlank = false;
+
+  // Sail & flag materials outlive chapters: re-spawning a fleet must not recompile their shaders
+  private sailMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  private flagMatCache = new Map<string, THREE.MeshBasicMaterial>();
+  private solarPanelMat: THREE.MeshStandardMaterial | null = null;
+  /** Materials reused across vessels, which `clearVessels` must not dispose */
+  private sharedMaterials = new Set<THREE.Material>();
   private wakeGeom: THREE.BufferGeometry;
 
   private sparMat: THREE.MeshStandardMaterial;
   private goldMat: THREE.MeshStandardMaterial;
   private ironMat: THREE.MeshStandardMaterial;
   private wakeMat: THREE.MeshBasicMaterial;
+  private foamMat: THREE.MeshBasicMaterial;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -1009,15 +1500,34 @@ export class Fleet3DRenderer {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
+    // Brighter churned foam for screw-driven steel warships
+    this.foamMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    for (const mat of [this.sparMat, this.goldMat, this.ironMat, this.wakeMat, this.foamMat]) {
+      this.sharedMaterials.add(mat);
+    }
+  }
+
+  /** Caps the canvas device-pixel ratio (1.5 by default, 1.2 recommended on phones) */
+  public setMaxPixelRatio(maxDpr: number): void {
+    if (maxDpr === this.maxPixelRatio) return;
+    this.maxPixelRatio = maxDpr;
+    if (this.width > 1 && this.height > 1) this.setSize(this.width, this.height);
   }
 
   public setSize(width: number, height: number): void {
     if (width <= 0 || height <= 0) return;
     this.width = width;
     this.height = height;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
+    this.isCanvasBlank = false;
 
     this.camera.left = 0;
     this.camera.right = width;
@@ -1028,39 +1538,76 @@ export class Fleet3DRenderer {
 
   private getSailMaterial(emblem: SailEmblem, isSlaveShip = false): THREE.MeshStandardMaterial {
     const key = `${emblem}-${isSlaveShip ? 'dark' : 'warm'}`;
-    let tex = this.sailTexCache.get(key);
-    if (!tex) {
-      tex = createSailTexture(emblem, isSlaveShip ? '#EAD4CE' : '#FFF6E0');
-      this.sailTexCache.set(key, tex);
+    let mat = this.sailMatCache.get(key);
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({
+        map: createSailTexture(emblem, isSlaveShip ? '#EAD4CE' : '#FFF6E0'),
+        roughness: 0.62,
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+      });
+      this.sailMatCache.set(key, mat);
+      this.sharedMaterials.add(mat);
     }
-    return new THREE.MeshStandardMaterial({
-      map: tex,
-      roughness: 0.62,
-      metalness: 0.02,
-      side: THREE.DoubleSide,
-    });
+    return mat;
+  }
+
+  private getSolarPanelMaterial(): THREE.MeshStandardMaterial {
+    if (!this.solarPanelMat) {
+      this.solarPanelMat = new THREE.MeshStandardMaterial({
+        map: createSolarPanelTexture(),
+        roughness: 0.28,
+        metalness: 0.2,
+        emissive: 0x1d4ed8,
+        emissiveIntensity: 0.35,
+        side: THREE.DoubleSide,
+      });
+      this.sharedMaterials.add(this.solarPanelMat);
+    }
+    return this.solarPanelMat;
   }
 
   private getFlagMaterial(power: ColonialPower, year: number): THREE.MeshBasicMaterial {
-    const eraBucket = year >= 1840 ? '1840' : year >= 1785 ? '1785' : year >= 1607 ? '1607' : '1500';
-    const key = `${power}-${eraBucket}`;
-    let tex = this.flagTexCache.get(key);
-    if (!tex) {
-      tex = createFlagTexture(power, year);
-      this.flagTexCache.set(key, tex);
+    const key = `${power}-${getFlagEraKey(power, year)}`;
+    let mat = this.flagMatCache.get(key);
+    if (!mat) {
+      const tex = createFlagTexture(power, year);
+      tex.anisotropy = 4;
+      mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+      this.flagMatCache.set(key, mat);
+      this.sharedMaterials.add(mat);
     }
-    return new THREE.MeshBasicMaterial({
-      map: tex,
-      side: THREE.DoubleSide,
+    return mat;
+  }
+
+  /** Clears the canvas once, then does nothing until something is drawn again */
+  private blankCanvas(): void {
+    if (this.isCanvasBlank) return;
+    this.renderer.clear();
+    this.isCanvasBlank = true;
+  }
+
+  /** Frees the GPU buffers & one-off materials owned by a single vessel */
+  private disposeVesselResources(root: THREE.Object3D): void {
+    root.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      if (node.geometry !== this.wakeGeom) node.geometry.dispose();
+      const mats: THREE.Material[] = Array.isArray(node.material)
+        ? node.material
+        : [node.material];
+      for (const mat of mats) {
+        if (!this.sharedMaterials.has(mat)) mat.dispose();
+      }
     });
   }
 
   public clearVessels(): void {
     for (const v of this.vessels) {
       this.scene.remove(v.rootGroup);
+      this.disposeVesselResources(v.rootGroup);
     }
     this.vessels = [];
-    this.renderer.clear();
+    this.blankCanvas();
   }
 
   public spawnVessel(
@@ -1080,16 +1627,24 @@ export class Fleet3DRenderer {
     const paddleWheels: THREE.Object3D[] = [];
     const smokePuffs: THREE.Mesh[] = [];
     const flags: THREE.Mesh[] = [];
+    const rig: AnimatedRigParts = { oarBanks: [], turrets: [], radars: [], beacons: [] };
     let wakeMesh: THREE.Mesh | null = null;
 
-    const isLandUnit =
-      member.make === 'covered-wagon' ||
-      member.make === 'conquistador-cavalry' ||
-      member.make === 'silver-llama-train';
+    const locomotion = getLocomotion(member.make);
 
-    if (!isLandUnit) {
-      wakeMesh = new THREE.Mesh(this.wakeGeom, this.wakeMat);
+    if (locomotion === 'water') {
+      const isWarship = member.make === 'modern-warship';
+      wakeMesh = new THREE.Mesh(this.wakeGeom, isWarship ? this.foamMat : this.wakeMat);
       yawGroup.add(wakeMesh);
+
+      if (isWarship) {
+        wakeMesh.scale.x = 1.3;
+        // Compact bow wave peeling off the stem
+        const bowWave = new THREE.Mesh(this.wakeGeom, this.foamMat);
+        bowWave.scale.set(0.85, 0.42, 1);
+        bowWave.position.set(0, 0.98, 0.01);
+        yawGroup.add(bowWave);
+      }
 
       // Subtle glowing Empire Aura Ring on the ocean surface so featured convoys pop cleanly
       const ringGeom = new THREE.RingGeometry(0.42, 0.56, 24);
@@ -1112,7 +1667,8 @@ export class Fleet3DRenderer {
       spec,
       paddleWheels,
       smokePuffs,
-      flags
+      flags,
+      rig
     );
 
     rootGroup.visible = false;
@@ -1127,6 +1683,7 @@ export class Fleet3DRenderer {
       lateralPx: member.lateralPx,
       trailOffset: member.trailOffset,
       phaseSeed,
+      locomotion,
       smoothedYaw: null,
       rootGroup,
       tiltGroup,
@@ -1136,6 +1693,7 @@ export class Fleet3DRenderer {
       smokePuffs,
       wakeMesh,
       flags,
+      rig,
     });
     return idx;
   }
@@ -1214,11 +1772,15 @@ export class Fleet3DRenderer {
     len = 0.38
   ): void {
     const flagGeom = new THREE.PlaneGeometry(len, 0.18, 4, 1);
-    // Trail flag aft (-Y) from masthead
+    // Mirror U so the hoist (canton side) of the design sits at the mast, not at the fly
+    const uv = flagGeom.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+    // Trail flag aft (-Y) from masthead, pivoting on its hoist
     flagGeom.rotateZ(Math.PI / 2);
     flagGeom.rotateY(Math.PI / 2);
+    flagGeom.translate(0, -len * 0.5, 0);
     const flag = new THREE.Mesh(flagGeom, flagMat);
-    flag.position.set(0, yPos - len * 0.5, zTop);
+    flag.position.set(0, yPos, zTop);
     parent.add(flag);
     flagsOut.push(flag);
   }
@@ -1232,15 +1794,516 @@ export class Fleet3DRenderer {
     parent.add(sprit);
   }
 
+  private addPart(
+    parent: THREE.Object3D,
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material
+  ): THREE.Mesh {
+    const mesh = new THREE.Mesh(geometry, material);
+    parent.add(mesh);
+    return mesh;
+  }
+
+  /** Phoenician-style galley, Norse longship, Polynesian canoe, or Ming junk (by route id) */
+  private buildAncientGalley(
+    group: THREE.Group,
+    spec: FleetVesselSpawnSpec,
+    flagMat: THREE.Material,
+    flags: THREE.Mesh[],
+    rig: AnimatedRigParts
+  ): void {
+    const tradition = resolveGalleyTradition(spec.routeId);
+    const timber = new THREE.MeshStandardMaterial({ color: 0x9a6431, roughness: 0.7 });
+    const crimson = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.6 });
+
+    if (tradition === 'polynesian') {
+      const canoe = {
+        length: 2.4,
+        beam: 0.3,
+        depth: 0.2,
+        sternRise: 0.24,
+        bowRise: 0.2,
+        tumblehome: 0,
+      };
+      this.addPart(group, createLoftedHullGeometry(canoe), timber);
+      this.addPart(
+        group,
+        createLoftedHullGeometry({ ...canoe, length: 1.7, beam: 0.17, depth: 0.13, sternRise: 0.08, bowRise: 0.1 }),
+        timber
+      ).position.set(-0.66, 0.02, 0);
+      // Outrigger booms plus a lashed deck platform between the hulls
+      this.addPart(
+        group,
+        mergeParts([
+          boxAt(0.8, 0.045, 0.035, -0.33, 0.5, 0.22),
+          boxAt(0.8, 0.045, 0.035, -0.33, 0.05, 0.22),
+          boxAt(0.8, 0.045, 0.035, -0.33, -0.4, 0.22),
+          boxAt(0.34, 0.72, 0.03, -0.22, 0.05, 0.25),
+        ]),
+        this.sparMat
+      );
+      const clawMat = this.getSailMaterial('ochre-stripe');
+      for (const [y, size] of [
+        [0.42, 1],
+        [-0.5, 0.78],
+      ]) {
+        this.addMastAndSpars(group, y, 1.05 * size, 0.024, false);
+        this.addPart(
+          group,
+          createCrabClawSailGeometry(1.0 * size, 1.5 * size, 0.16),
+          clawMat
+        ).position.set(0.03, y, 0.26);
+      }
+      this.addPennant(group, 0.42, 1.36, crimson, flags);
+      return;
+    }
+
+    if (tradition === 'ming') {
+      this.addPart(
+        group,
+        createLoftedHullGeometry({
+          length: 2.4,
+          beam: 0.84,
+          depth: 0.32,
+          sternRise: 0.36,
+          bowRise: 0.22,
+          tumblehome: 0.06,
+        }),
+        timber
+      );
+      this.addPart(
+        group,
+        mergeParts([
+          boxAt(0.56, 0.5, 0.24, 0, -0.84, 0.6),
+          boxAt(0.62, 0.56, 0.04, 0, -0.84, 0.74),
+        ]),
+        crimson
+      );
+      const junkSail = this.getSailMaterial('crimson-batten');
+      for (const [y, w, h] of [
+        [0.72, 0.62, 0.92],
+        [0.12, 0.9, 1.3],
+        [-0.5, 0.68, 1.0],
+      ]) {
+        this.addMastAndSpars(group, y, h + 0.42, 0.034, false);
+        this.addSquareRiggedSail(group, y + 0.04, 0.46 + h * 0.5, w, h, 0.12, junkSail);
+      }
+      this.addPennant(group, 0.12, 1.98, crimson, flags);
+      return;
+    }
+
+    const isNorse = tradition === 'norse';
+    this.addPart(
+      group,
+      createLoftedHullGeometry({
+        length: 2.5,
+        beam: 0.46,
+        depth: 0.21,
+        sternRise: 0.4,
+        bowRise: 0.36,
+        tumblehome: 0,
+      }),
+      timber
+    );
+    // High curved stem & stern posts
+    const stemPost = new THREE.TorusGeometry(0.2, 0.03, 6, 10, Math.PI * 0.9);
+    stemPost.rotateY(Math.PI / 2);
+    this.addPart(
+      group,
+      mergeParts([
+        stemPost.clone().translate(0, 1.12, 0.52),
+        stemPost.clone().translate(0, -1.14, 0.56),
+      ]),
+      isNorse ? this.sparMat : crimson
+    );
+    stemPost.dispose();
+
+    if (isNorse) {
+      // Round shields hung along both gunwales in alternating colors
+      const shields: [THREE.BufferGeometry[], THREE.BufferGeometry[]] = [[], []];
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 9; i++) {
+          shields[i % 2].push(
+            new THREE.CylinderGeometry(0.085, 0.085, 0.025, 10)
+              .rotateZ(Math.PI / 2)
+              .translate(side * 0.25, -0.66 + i * 0.155, 0.23)
+          );
+        }
+      }
+      this.addPart(group, mergeParts(shields[0]), crimson);
+      this.addPart(group, mergeParts(shields[1]), this.goldMat);
+    } else {
+      // Bronze waterline ram and an ochre deck awning
+      const ram = new THREE.ConeGeometry(0.06, 0.42, 6);
+      ram.translate(0, 1.36, 0.08);
+      this.addPart(group, ram, this.goldMat);
+      this.addPart(
+        group,
+        boxAt(0.32, 0.42, 0.14, 0, -0.78, 0.4),
+        new THREE.MeshStandardMaterial({ color: 0xd9902f, roughness: 0.7 })
+      );
+    }
+
+    for (const side of [-1, 1]) {
+      const bank = new THREE.Group();
+      this.addPart(bank, createOarBankGeometry(side, 8, 0.2), this.sparMat);
+      group.add(bank);
+      rig.oarBanks.push({ node: bank, side });
+    }
+
+    this.addMastAndSpars(group, 0.08, 1.45, 0.032, false);
+    this.addSquareRiggedSail(group, 0.1, 1.04, 1.12, 0.84, 0.26, this.getSailMaterial('ochre-stripe'));
+
+    // Pre-modern peoples had no national flag, so only state-flagged routes fly one
+    if (spec.power === 'world') this.addPennant(group, 0.08, 1.64, crimson, flags);
+    else this.addMastFlag(group, 0.08, 1.7, flagMat, flags, 0.38);
+  }
+
+  /** Long tapering masthead pennant */
+  private addPennant(
+    parent: THREE.Group,
+    yPos: number,
+    zTop: number,
+    material: THREE.MeshStandardMaterial,
+    flagsOut: THREE.Mesh[]
+  ): void {
+    material.side = THREE.DoubleSide;
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute([0, 0, 0.08, 0, 0, -0.08, 0, -0.52, 0], 3)
+    );
+    geom.computeVertexNormals();
+    const pennant = this.addPart(parent, geom, material);
+    pennant.position.set(0, yPos, zTop);
+    flagsOut.push(pennant);
+  }
+
+  /** 20th-century steel battleship: flared bow, three main turrets, island bridge & radar mast */
+  private buildModernWarship(
+    group: THREE.Group,
+    flagMat: THREE.Material,
+    flags: THREE.Mesh[],
+    rig: AnimatedRigParts
+  ): void {
+    const hullSteel = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.5,
+      metalness: 0.28,
+    });
+    const upperSteel = new THREE.MeshStandardMaterial({
+      color: 0x9aa8ba,
+      roughness: 0.5,
+      metalness: 0.22,
+    });
+    const deckSteel = new THREE.MeshStandardMaterial({ color: 0x475366, roughness: 0.75 });
+    const deckStripe = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 });
+
+    // Negative tumblehome flares the topsides outward over the waterline
+    this.addPart(
+      group,
+      createLoftedHullGeometry({
+        length: 2.85,
+        beam: 0.52,
+        depth: 0.27,
+        sternRise: 0.02,
+        bowRise: 0.18,
+        tumblehome: -0.14,
+      }),
+      hullSteel
+    );
+    this.addPart(group, boxAt(0.44, 1.75, 0.04, 0, -0.2, 0.27), deckSteel);
+    this.addPart(
+      group,
+      mergeParts([
+        boxAt(0.4, 0.035, 0.012, 0, 0.66, 0.297),
+        boxAt(0.4, 0.035, 0.012, 0, -1.04, 0.297),
+        boxAt(0.03, 0.34, 0.012, 0, -0.86, 0.297),
+        boxAt(0.022, 1.7, 0.012, 0.205, -0.2, 0.297),
+        boxAt(0.022, 1.7, 0.012, -0.205, -0.2, 0.297),
+      ]),
+      deckStripe
+    );
+
+    // Stepped island superstructure, bridge, funnel cowling & mast
+    this.addPart(
+      group,
+      mergeParts([
+        boxAt(0.32, 0.72, 0.16, 0, -0.14, 0.37),
+        boxAt(0.25, 0.4, 0.17, 0, -0.02, 0.53),
+        boxAt(0.32, 0.15, 0.1, 0, 0.06, 0.66),
+        new THREE.CylinderGeometry(0.018, 0.028, 0.62, 6)
+          .rotateX(Math.PI / 2)
+          .translate(0, -0.04, 1.0),
+        boxAt(0.3, 0.018, 0.018, 0, -0.04, 1.12),
+        new THREE.CylinderGeometry(0.075, 0.095, 0.34, 10)
+          .rotateX(Math.PI / 2 + 0.14)
+          .translate(0, -0.34, 0.6),
+      ]),
+      upperSteel
+    );
+    this.addPart(
+      group,
+      mergeParts([
+        boxAt(0.33, 0.12, 0.035, 0, 0.085, 0.665),
+        new THREE.CylinderGeometry(0.08, 0.08, 0.05, 10)
+          .rotateX(Math.PI / 2 + 0.14)
+          .translate(0, -0.365, 0.77),
+      ]),
+      this.ironMat
+    );
+
+    const radar = this.addPart(group, boxAt(0.3, 0.03, 0.1, 0, 0, 0), upperSteel);
+    radar.position.set(0, -0.04, 1.32);
+    rig.radars.push(radar);
+
+    for (const [y, z, baseYaw] of [
+      [0.72, 0.33, 0],
+      [0.42, 0.42, 0],
+      [-0.72, 0.33, Math.PI],
+    ]) {
+      const turret = new THREE.Group();
+      this.addPart(
+        turret,
+        mergeParts([
+          boxAt(0.24, 0.24, 0.11, 0, 0, 0.02),
+          new THREE.CylinderGeometry(0.1, 0.11, 0.16, 10).rotateX(Math.PI / 2).translate(0, 0, -0.08),
+        ]),
+        upperSteel
+      );
+      this.addPart(
+        turret,
+        mergeParts(
+          [-0.06, 0.06].map((x) =>
+            new THREE.CylinderGeometry(0.016, 0.021, 0.42, 6).rotateX(0.1).translate(x, 0.3, 0.05)
+          )
+        ),
+        this.ironMat
+      );
+      turret.position.set(0, y, z);
+      turret.rotation.z = baseYaw;
+      group.add(turret);
+      rig.turrets.push({ node: turret, baseYaw, sweepRad: 0.32 });
+    }
+
+    // Ensign staff at the stern
+    this.addPart(
+      group,
+      new THREE.CylinderGeometry(0.012, 0.012, 0.5, 5).rotateX(Math.PI / 2).translate(0, -1.22, 0.5),
+      this.ironMat
+    );
+    this.addMastFlag(group, -1.22, 0.7, flagMat, flags, 0.4);
+  }
+
+  /** Mid-20th-century medium tank: sloped glacis, twin tracks, traversing turret & main gun */
+  private buildArmoredColumn(
+    group: THREE.Group,
+    power: ColonialPower,
+    flagMat: THREE.Material,
+    flags: THREE.Mesh[],
+    rig: AnimatedRigParts
+  ): void {
+    const armorPaint = new THREE.MeshStandardMaterial({
+      color: TANK_PAINT[power] ?? DEFAULT_TANK_PAINT,
+      roughness: 0.68,
+      metalness: 0.14,
+    });
+    const trackSteel = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.82 });
+
+    this.addPart(
+      group,
+      mergeParts([
+        // Hull with a sloped glacis plate falling from (0.3, 0.52) to (0.8, 0.3)
+        createSideProfileGeometry(
+          [
+            [-0.72, 0.18],
+            [0.66, 0.16],
+            [0.8, 0.3],
+            [0.3, 0.52],
+            [-0.68, 0.5],
+            [-0.8, 0.36],
+          ],
+          0.62
+        ),
+        // Track guards
+        createSideProfileGeometry(
+          [
+            [-0.8, 0.37],
+            [0.74, 0.37],
+            [0.66, 0.41],
+            [-0.76, 0.41],
+          ],
+          0.96
+        ),
+      ]),
+      armorPaint
+    );
+
+    const trackProfile: [number, number][] = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = -Math.PI / 2 + (i / 8) * Math.PI;
+      trackProfile.push([0.6 + Math.cos(a) * 0.18, 0.18 + Math.sin(a) * 0.18]);
+    }
+    for (let i = 0; i <= 8; i++) {
+      const a = Math.PI / 2 + (i / 8) * Math.PI;
+      trackProfile.push([-0.6 + Math.cos(a) * 0.18, 0.18 + Math.sin(a) * 0.18]);
+    }
+    this.addPart(
+      group,
+      mergeParts([
+        createSideProfileGeometry(trackProfile, 0.18).translate(-0.4, 0, 0),
+        createSideProfileGeometry(trackProfile, 0.18).translate(0.4, 0, 0),
+      ]),
+      trackSteel
+    );
+    const wheels: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        wheels.push(
+          new THREE.CylinderGeometry(0.115, 0.115, 0.04, 10)
+            .rotateZ(Math.PI / 2)
+            .translate(side * 0.5, -0.56 + i * 0.28, 0.16)
+        );
+      }
+    }
+    this.addPart(group, mergeParts(wheels), armorPaint);
+
+    const turret = new THREE.Group();
+    this.addPart(
+      turret,
+      mergeParts([
+        new THREE.CylinderGeometry(0.22, 0.32, 0.22, 10).rotateX(Math.PI / 2).translate(0, 0, 0.11),
+        boxAt(0.34, 0.26, 0.17, 0, -0.26, 0.12),
+        boxAt(0.24, 0.14, 0.15, 0, 0.27, 0.11),
+        new THREE.CylinderGeometry(0.09, 0.09, 0.07, 8).rotateX(Math.PI / 2).translate(0.09, -0.06, 0.25),
+        new THREE.CylinderGeometry(0.03, 0.04, 0.92, 8).translate(0, 0.78, 0.12),
+        new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8).translate(0, 1.24, 0.12),
+      ]),
+      armorPaint
+    );
+    turret.position.set(0, -0.06, 0.51);
+    group.add(turret);
+    rig.turrets.push({ node: turret, baseYaw: 0, sweepRad: 0.24 });
+
+    // Whip antenna carrying the unit's flag
+    this.addPart(
+      group,
+      new THREE.CylinderGeometry(0.01, 0.014, 0.78, 5)
+        .rotateX(Math.PI / 2)
+        .translate(-0.24, -0.62, 0.88),
+      this.ironMat
+    );
+    this.addMastFlag(group, -0.62, 1.18, flagMat, flags, 0.36);
+    flags[flags.length - 1].position.x = -0.24;
+  }
+
+  /** Foil-wrapped spacecraft with a crew capsule, twin solar wings, dish & thruster plume */
+  private buildOrbitalSpacecraft(
+    group: THREE.Group,
+    flagMat: THREE.Material,
+    rig: AnimatedRigParts
+  ): void {
+    const goldFoil = new THREE.MeshStandardMaterial({
+      color: 0xe0a526,
+      roughness: 0.36,
+      metalness: 0.45,
+      emissive: 0x4a2f00,
+      emissiveIntensity: 0.55,
+    });
+    const silver = new THREE.MeshStandardMaterial({
+      color: 0xdfe6ee,
+      roughness: 0.32,
+      metalness: 0.35,
+    });
+
+    this.addPart(
+      group,
+      new THREE.CylinderGeometry(0.23, 0.23, 0.62, 14).translate(0, -0.12, 0),
+      goldFoil
+    );
+    this.addPart(
+      group,
+      mergeParts([
+        new THREE.CylinderGeometry(0.08, 0.24, 0.34, 14).translate(0, 0.38, 0),
+        new THREE.CylinderGeometry(0.06, 0.06, 0.12, 10).translate(0, 0.6, 0),
+        new THREE.CylinderGeometry(0.245, 0.245, 0.05, 14).translate(0, 0.2, 0),
+        new THREE.CylinderGeometry(0.245, 0.245, 0.04, 14).translate(0, -0.42, 0),
+        // Solar-array booms
+        boxAt(0.44, 0.035, 0.035, 0.4, -0.1, 0),
+        boxAt(0.44, 0.035, 0.035, -0.4, -0.1, 0),
+        // High-gain dish on its strut
+        new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5).rotateX(Math.PI / 2).translate(0, -0.3, 0.3),
+        new THREE.CylinderGeometry(0.17, 0.04, 0.07, 14).rotateX(Math.PI / 2).translate(0, -0.3, 0.4),
+      ]),
+      silver
+    );
+    this.addPart(
+      group,
+      new THREE.CylinderGeometry(0.07, 0.14, 0.18, 12).translate(0, -0.52, 0),
+      this.ironMat
+    );
+
+    this.addPart(
+      group,
+      mergeParts([
+        boxAt(0.82, 0.42, 0.022, 1.0, -0.1, 0),
+        boxAt(0.82, 0.42, 0.022, -1.0, -0.1, 0),
+      ]),
+      this.getSolarPanelMaterial()
+    );
+
+    // National or mission flag painted on the service module
+    this.addPart(group, new THREE.PlaneGeometry(0.28, 0.16).translate(0, 0.04, 0.236), flagMat);
+
+    const plume = this.addPart(
+      group,
+      new THREE.ConeGeometry(0.1, 0.46, 10, 1, true).rotateZ(Math.PI).translate(0, -0.23, 0),
+      new THREE.MeshBasicMaterial({
+        color: 0x67e8f9,
+        transparent: true,
+        opacity: 0.6,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    plume.position.set(0, -0.6, 0);
+    const beacon = this.addPart(
+      group,
+      new THREE.SphereGeometry(0.05, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff5a4f })
+    );
+    beacon.position.set(0, 0.68, 0);
+    rig.beacons.push(plume, beacon);
+  }
+
   private populateShipArchitecture(
     group: THREE.Group,
     make: HistoricalShipMake,
     spec: FleetVesselSpawnSpec,
     paddleWheels: THREE.Object3D[],
     smokePuffs: THREE.Mesh[],
-    flags: THREE.Mesh[]
+    flags: THREE.Mesh[],
+    rig: AnimatedRigParts
   ): void {
     const flagMat = this.getFlagMaterial(spec.power, spec.year);
+
+    if (make === 'ancient-galley') {
+      this.buildAncientGalley(group, spec, flagMat, flags, rig);
+      return;
+    }
+    if (make === 'modern-warship') {
+      this.buildModernWarship(group, flagMat, flags, rig);
+      return;
+    }
+    if (make === 'armored-column') {
+      this.buildArmoredColumn(group, spec.power, flagMat, flags, rig);
+      return;
+    }
+    if (make === 'orbital-spacecraft') {
+      this.buildOrbitalSpacecraft(group, flagMat, rig);
+      return;
+    }
 
     // 1. COVERED WAGON / OVERLAND CARAVAN (With Pulling Horse Team!)
     if (make === 'covered-wagon') {
@@ -1803,6 +2866,12 @@ export class Fleet3DRenderer {
     mapZoom: number,
     elapsedSec: number
   ): void {
+    // Chapters without vessels (speeches, treaties) clear once, then use no GPU time
+    if (poses.length === 0 || this.vessels.length === 0) {
+      this.blankCanvas();
+      return;
+    }
+
     // Blend 28° isometric baseline with live map pitch so ships always show rich 3D form
     // and dynamically tilt into full side/3-quarter horizon view when tilting the globe!
     const effectiveTiltDeg = Math.min(79, 28 + mapPitchDeg * 0.72);
@@ -1812,6 +2881,7 @@ export class Fleet3DRenderer {
     // Smooth zoom-adaptive pixel scale (1 model unit -> ~14..26 screen px)
     const zoomFactor = Math.max(0.75, Math.min(1.65, 0.62 + mapZoom * 0.14));
     const basePxPerUnit = 18.5 * zoomFactor;
+    let visibleCount = 0;
 
     for (let i = 0; i < this.vessels.length; i++) {
       const v = this.vessels[i];
@@ -1832,6 +2902,7 @@ export class Fleet3DRenderer {
       }
 
       v.rootGroup.visible = true;
+      visibleCount++;
 
       // Screen-space travel vector (X right, Y up)
       const dx = pose.aheadX - pose.x;
@@ -1874,22 +2945,8 @@ export class Fleet3DRenderer {
         v.yawGroup.rotation.z = v.smoothedYaw;
       }
 
-      const isLandUnit =
-        v.make === 'covered-wagon' ||
-        v.make === 'conquistador-cavalry' ||
-        v.make === 'silver-llama-train';
-
-      // Calm, unhurried 3D ocean swell roll & pitch (vs. rhythmic horse gallop / wagon rumble on land)
-      if (!isLandUnit) {
-        const t = elapsedSec * 1.15 + v.phaseSeed * 6.28;
-        v.rollPitchGroup.rotation.y = Math.sin(t) * 0.055;
-        v.rollPitchGroup.rotation.x = Math.cos(t * 0.82) * 0.028;
-        v.rollPitchGroup.position.z = Math.sin(t * 1.15) * 0.018;
-      } else if (v.make === 'conquistador-cavalry' || v.make === 'silver-llama-train') {
-        const t = elapsedSec * 5.2 + v.phaseSeed * 6.28;
-        v.rollPitchGroup.position.z = Math.abs(Math.sin(t)) * 0.036;
-        v.rollPitchGroup.rotation.x = Math.sin(t) * 0.038;
-      }
+      this.animateHullMotion(v, elapsedSec);
+      this.animateRigParts(v, elapsedSec);
 
       // Animate steamboat paddlewheels & rising steam puffs
       for (let p = 0; p < v.paddleWheels.length; p++) {
@@ -1907,7 +2964,7 @@ export class Fleet3DRenderer {
       // Subtle flag flutter
       for (let f = 0; f < v.flags.length; f++) {
         v.flags[f].rotation.z =
-          Math.PI / 2 + Math.sin(elapsedSec * 7.5 + v.phaseSeed + f) * 0.14;
+          FLAG_STREAM_YAW + Math.sin(elapsedSec * 7.5 + v.phaseSeed + f) * 0.14;
       }
 
       // Shimmering wake pulse
@@ -1916,18 +2973,86 @@ export class Fleet3DRenderer {
       }
     }
 
+    // Every vessel is over the horizon or off screen: keep the canvas blank instead of drawing
+    if (visibleCount === 0) {
+      this.blankCanvas();
+      return;
+    }
     this.renderer.render(this.scene, this.camera);
+    this.isCanvasBlank = false;
+  }
+
+  /** Idle motion of the whole hull: ocean swell, horse gait, track rumble, or orbital drift */
+  private animateHullMotion(v: ActiveVessel3D, elapsedSec: number): void {
+    const body = v.rollPitchGroup;
+    const phase = v.phaseSeed * 6.28;
+    switch (v.locomotion) {
+      case 'water': {
+        // Calm, unhurried 3D ocean swell roll & pitch; heavy steel hulls roll about half as far
+        const t = elapsedSec * 1.15 + phase;
+        const swell = v.make === 'modern-warship' ? 0.45 : 1;
+        body.rotation.y = Math.sin(t) * 0.055 * swell;
+        body.rotation.x = Math.cos(t * 0.82) * 0.028 * swell;
+        body.position.z = Math.sin(t * 1.15) * 0.018 * swell;
+        break;
+      }
+      case 'gallop': {
+        const t = elapsedSec * 5.2 + phase;
+        body.position.z = Math.abs(Math.sin(t)) * 0.036;
+        body.rotation.x = Math.sin(t) * 0.038;
+        break;
+      }
+      case 'tracked': {
+        const t = elapsedSec * 9 + phase;
+        body.position.z = Math.abs(Math.sin(t)) * 0.012;
+        body.rotation.x = Math.sin(t * 0.37) * 0.018;
+        break;
+      }
+      case 'orbital': {
+        const t = elapsedSec * 0.55 + phase;
+        body.position.z = 0.75 + Math.sin(t * 1.3) * 0.06;
+        body.rotation.y = Math.sin(t) * 0.34;
+        body.rotation.x = Math.cos(t * 0.7) * 0.08;
+        break;
+      }
+      case 'wagon':
+        break;
+    }
+  }
+
+  private animateRigParts(v: ActiveVessel3D, elapsedSec: number): void {
+    const { oarBanks, turrets, radars, beacons } = v.rig;
+    if (oarBanks.length > 0) {
+      const stroke = elapsedSec * 2.1 + v.phaseSeed;
+      for (let i = 0; i < oarBanks.length; i++) {
+        const { node, side } = oarBanks[i];
+        node.position.y = Math.sin(stroke) * 0.07;
+        node.rotation.y = side * Math.cos(stroke) * 0.07;
+      }
+    }
+    for (let i = 0; i < turrets.length; i++) {
+      const { node, baseYaw, sweepRad } = turrets[i];
+      node.rotation.z = baseYaw + Math.sin(elapsedSec * 0.4 + v.phaseSeed + i * 0.9) * sweepRad;
+    }
+    for (let i = 0; i < radars.length; i++) {
+      radars[i].rotation.z = elapsedSec * 1.8;
+    }
+    for (let i = 0; i < beacons.length; i++) {
+      beacons[i].scale.setScalar(1 + Math.sin(elapsedSec * 4.4 + v.phaseSeed + i * 2.1) * 0.26);
+    }
   }
 
   public dispose(): void {
     this.clearVessels();
-    this.sailTexCache.forEach((t) => t.dispose());
-    this.flagTexCache.forEach((t) => t.dispose());
+    this.sharedMaterials.forEach((mat) => {
+      (mat as THREE.MeshStandardMaterial).map?.dispose();
+      mat.dispose();
+    });
+    this.sharedMaterials.clear();
+    this.sailMatCache.clear();
+    this.flagMatCache.clear();
+    this.solarPanelMat = null;
     this.wakeGeom.dispose();
-    this.sparMat.dispose();
-    this.goldMat.dispose();
-    this.ironMat.dispose();
-    this.wakeMat.dispose();
     this.renderer.dispose();
   }
 }

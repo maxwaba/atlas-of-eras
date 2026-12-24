@@ -2,14 +2,17 @@ import React, {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from 'react';
-import type { Feature, LineString, Point } from 'geojson';
+import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import maplibregl, {
+  FilterSpecification,
   GeoJSONSource,
   Map as MapLibreMap,
   MapLayerMouseEvent,
+  MapMouseEvent,
   Marker,
   Popup,
 } from 'maplibre-gl';
@@ -50,6 +53,10 @@ import {
 } from '../data/spanishAmericasWikiArchive';
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
 import {
+  PerformanceTier,
+  usePerformanceProfile,
+} from '../hooks/usePerformanceProfile';
+import {
   Fleet3DRenderer,
   resolveRouteShipClassInfo,
   resolveRouteSquadron,
@@ -81,6 +88,16 @@ export interface AtlasGlobeHandle {
   flyToWikiEntry: (entry: SpanishAmericasWikiEntry) => void;
 }
 
+/** Historical map overlay: polygons, corridors & labels styled by feature properties */
+export interface CustomOverlayGeoJSON {
+  /** Reads `color`, `opacity` */
+  polygons: FeatureCollection;
+  /** Reads `color`, `width`, `opacity`, `dashed` */
+  lines: FeatureCollection;
+  /** Reads `label` (or `name` / `title`), `color`, `size` */
+  labels: FeatureCollection;
+}
+
 interface AtlasGlobeProps {
   events: HistoricalEvent[];
   activeIndex: number;
@@ -104,6 +121,14 @@ interface AtlasGlobeProps {
   cameraNavTick?: number;
   onCameraMove?: (telemetry: CameraTelemetry) => void;
   onActiveShipCountChange?: (count: number) => void;
+  customOverlayGeoJSON?: CustomOverlayGeoJSON | null;
+  /** Shows the Wikipedia archive dots & labels */
+  showWikiPins?: boolean;
+  /** Extra Wikipedia entries merged into the built-in archive (the archive wins on duplicate ids) */
+  extraWikiEntries?: SpanishAmericasWikiEntry[];
+  /** Opens the in-app article preview; popups always keep the direct Wikipedia link too */
+  onOpenWikiSlug?: (slug: string, title?: string) => void;
+  performanceTier?: PerformanceTier;
 }
 
 interface HoveredRouteInfo {
@@ -117,6 +142,7 @@ interface HoveredRouteInfo {
   shipClass: string;
   rigSummary: string;
   shipClassColor: string;
+  shipClassLabel: string;
   cargo: string;
   powerLabel: string;
   yearDisplay: string;
@@ -126,24 +152,24 @@ interface HoveredRouteInfo {
   imageTitle: string;
 }
 
+/** The single pulsing DOM beacon (active chapter only); every other chapter is a GPU circle */
 interface ManagedBeacon {
   marker: Marker;
   popup: Popup;
-  wrapper: HTMLButtonElement;
-  pulseEl: HTMLSpanElement;
-  coreEl: HTMLSpanElement;
-  color: string;
-  power: HistoricalEvent['power'];
 }
 
-interface ManagedComet {
-  marker: Marker;
-  streakRotator: HTMLDivElement;
+/** A glowing streak drawn on the 2D comet canvas (no DOM nodes, no GeoJSON uploads) */
+interface ActiveComet {
   coords: [number, number][];
   segLengths: number[];
   totalLength: number;
   speedPerSec: number;
   phaseOffset: number;
+  sprite: HTMLCanvasElement;
+  /** Last painted position in CSS px, so only that patch is cleared next frame */
+  painted: boolean;
+  lastX: number;
+  lastY: number;
 }
 
 interface ManagedShip {
@@ -156,13 +182,36 @@ interface ManagedShip {
   phaseOffset: number;
   stationary?: boolean;
   squadronMembers: { vesselIdx: number; trailOffset: number }[];
+  /** Screen position where the DOM hit target was last placed */
+  lastX: number;
+  lastY: number;
 }
+
+interface FleetLoopControl {
+  start: () => void;
+  stop: () => void;
+}
+
+/** Vessels that never travel by water, so their routes are not background sea lanes */
+const NON_SEA_LANE_KINDS = new Set<VesselKind>(['caravan', 'armor', 'spacecraft']);
+
+const EMPTY_FEATURES: FeatureCollection = {
+  type: 'FeatureCollection',
+  features: [],
+};
 
 const CARTO_DARK_MATTER_GL_STYLE =
   'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 
 const ESRI_WORLD_IMAGERY_TILES =
   'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+/** Natural-color physical geography. Esri publishes no tiles above zoom 8. */
+const ESRI_PHYSICAL_MAP_TILES =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}';
+
+const ESRI_SHADED_RELIEF_TILES =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}';
 
 const HOSTED_SEMIBOLD_FONT = [
   'Montserrat SemiBold',
@@ -275,6 +324,11 @@ function splitAndNormalizeAntimeridian(
   return segments;
 }
 
+/** Years around the scrubbed date that count as "now" (wider in deep prehistory) */
+function getNearYearSpan(year: number): number {
+  return year < -10000 ? 30000 : year < -500 ? 600 : year < 1450 ? 200 : 6;
+}
+
 function computeLineMetrics(coords: [number, number][]): {
   segLengths: number[];
   totalLength: number;
@@ -362,6 +416,185 @@ function sampleVesselPosition(
   return { lng: normalizeLng(last[0]), lat: last[1], headingDeg: 0 };
 }
 
+/** Allocation-free position lookup for the 60fps loop: writes the point into `out` */
+function samplePointInto(
+  coords: [number, number][],
+  segLengths: number[],
+  totalLength: number,
+  progress: number,
+  out: maplibregl.LngLat
+): void {
+  const targetDist = Math.max(0, Math.min(1, progress)) * totalLength;
+  const lastSeg = segLengths.length - 1;
+  let accumulated = 0;
+  for (let i = 0; i <= lastSeg; i++) {
+    const segLen = segLengths[i];
+    if (accumulated + segLen >= targetDist || i === lastSeg) {
+      const t = segLen === 0 ? 0 : Math.min(1, (targetDist - accumulated) / segLen);
+      const a = coords[i];
+      const b = coords[i + 1];
+      out.lng = normalizeLng(a[0] + (b[0] - a[0]) * t);
+      out.lat = a[1] + (b[1] - a[1]) * t;
+      return;
+    }
+    accumulated += segLen;
+  }
+}
+
+/** True when the point lies on the far side of the globe */
+function isBehindGlobe(map: MapLibreMap, lngLat: maplibregl.LngLat): boolean {
+  const transform = map.transform as unknown as {
+    isLocationOccluded?: (ll: maplibregl.LngLat) => boolean;
+  };
+  return transform.isLocationOccluded?.(lngLat) ?? false;
+}
+
+const COMET_SPRITE_W = 24;
+const COMET_SPRITE_H = 42;
+const COMET_CLEAR_RADIUS = 26;
+const cometSpriteCache = new Map<string, HTMLCanvasElement>();
+
+/** Pre-renders one glowing streak per route color; frames then only call `drawImage` */
+function getCometSprite(color: string): HTMLCanvasElement {
+  const cached = cometSpriteCache.get(color);
+  if (cached) return cached;
+
+  const scale = 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = COMET_SPRITE_W * scale;
+  canvas.height = COMET_SPRITE_H * scale;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.scale(scale, scale);
+    const headY = 10;
+    const tailY = headY + 22;
+    const streak = ctx.createLinearGradient(0, headY, 0, tailY);
+    streak.addColorStop(0, '#FFFFFF');
+    streak.addColorStop(0.32, '#FFF5CC');
+    streak.addColorStop(0.72, color);
+    streak.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.strokeStyle = streak;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8 * scale;
+    ctx.beginPath();
+    ctx.moveTo(COMET_SPRITE_W / 2, headY);
+    ctx.lineTo(COMET_SPRITE_W / 2, tailY);
+    ctx.stroke();
+  }
+  cometSpriteCache.set(color, canvas);
+  return canvas;
+}
+
+function formatWikiYear(year: number): string {
+  return year < 0 ? `${Math.abs(year).toLocaleString('en-US')} BCE` : String(year);
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** Popup card for a Wikipedia archive entry, with an optional in-app preview button */
+function buildWikiPopupContent(
+  entry: SpanishAmericasWikiEntry,
+  onPreview?: (slug: string, title?: string) => void
+): HTMLDivElement {
+  const catMeta = WIKI_CATEGORY_META[entry.category];
+  const wikiUrl = `https://en.wikipedia.org/wiki/${entry.wikiSlug}`;
+  const popupEl = document.createElement('div');
+  popupEl.innerHTML = `
+    <div style="font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: ${catMeta.color}; font-weight: 700;">
+      ${formatWikiYear(entry.year)} · ${catMeta.label} · ${escapeHtml(entry.region)}
+    </div>
+    <div style="font-family: Cinzel, Georgia, serif; font-size: 14px; font-weight: 700; color: #FFFFFF; margin-top: 3px;">
+      ${escapeHtml(entry.title)}
+    </div>
+    <p style="font-size: 11.5px; line-height: 1.45; color: rgba(232,223,202,0.9); margin-top: 5px;">
+      ${escapeHtml(entry.blurb)}
+    </p>
+    <div data-wiki-actions style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 7px;">
+      <a href="${escapeHtml(wikiUrl)}" target="_blank" rel="noopener noreferrer" style="font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 700; color: #F4C430; text-decoration: underline;">
+        Read full Wikipedia article ↗
+      </a>
+    </div>
+  `;
+
+  if (onPreview) {
+    const previewBtn = document.createElement('button');
+    previewBtn.type = 'button';
+    previewBtn.textContent = 'Preview in Atlas';
+    previewBtn.style.cssText =
+      'cursor: pointer; border: 1px solid rgba(244,196,48,0.6); border-radius: 8px; background: rgba(244,196,48,0.16); padding: 5px 10px; font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 700; color: #F4C430;';
+    previewBtn.addEventListener('click', () =>
+      onPreview(entry.wikiSlug, entry.title)
+    );
+    popupEl.querySelector('[data-wiki-actions]')?.prepend(previewBtn);
+  }
+  return popupEl;
+}
+
+function buildWikiFeatures(entries: SpanishAmericasWikiEntry[]): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: entries.map((e) => ({
+      type: 'Feature',
+      properties: {
+        id: e.id,
+        year: e.year,
+        label: `${formatWikiYear(e.year)} · ${e.title}`,
+        color: WIKI_CATEGORY_META[e.category].color,
+      },
+      geometry: { type: 'Point', coordinates: [e.lng, e.lat] },
+    })),
+  };
+}
+
+function buildChapterNodeFeatures(events: HistoricalEvent[]): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: events.map((event, idx) => ({
+      type: 'Feature',
+      properties: {
+        idx,
+        year: event.year,
+        power: event.power,
+        color: getEventBeaconColor(event),
+        label: `${event.yearDisplay} · ${
+          event.title.length > 34 ? `${event.title.slice(0, 33)}…` : event.title
+        }`,
+      },
+      geometry: {
+        type: 'Point',
+        coordinates: [
+          event.beaconCoord?.lng ?? event.camera.lng,
+          event.beaconCoord?.lat ?? event.camera.lat,
+        ],
+      },
+    })),
+  };
+}
+
+/** Keeps the route tooltip beside the pointer and inside the viewport */
+function getHoverTooltipPosition(x: number, y: number): { left: number; top: number } {
+  return {
+    left: Math.min(x + 16, window.innerWidth - 315),
+    top: Math.min(Math.max(16, y - 36), window.innerHeight - 315),
+  };
+}
+
+/** Heading for the vessel-class card, since tanks, wagons & spacecraft are not ships */
+function getVesselClassLabel(kind?: VesselKind): string {
+  if (kind === 'spacecraft') return '🛰️ Spacecraft';
+  if (kind === 'armor') return '🛡️ Vehicle Type';
+  if (kind === 'caravan') return '🐎 Overland Column';
+  return '⛵ Ship Type';
+}
+
 /** Computes a cinematic 3D camera framing for any clicked route line */
 function flyCameraToRoute(map: MapLibreMap, route: RouteLine) {
   const pts = route.coordinates;
@@ -405,139 +638,250 @@ function flyCameraToRoute(map: MapLibreMap, route: RouteLine) {
   });
 }
 
-/** Configures Carto + ESRI layers into a bright Johnny Harris documentary satellite globe (or dark editorial) */
-function applyDocumentaryMapStyle(map: MapLibreMap, mode: MapVisualStyle) {
-  const isSatellite = mode === 'johnny-harris';
+type RasterLayerId =
+  | 'esri-satellite-layer'
+  | 'physical-relief-layer'
+  | 'shaded-relief-layer';
 
-  if (map.getLayer('esri-satellite-layer')) {
-    map.setLayoutProperty(
-      'esri-satellite-layer',
-      'visibility',
-      isSatellite ? 'visible' : 'none'
-    );
+/** Paint values for one basemap. Every mode sets every field, so no style leaks into the next. */
+interface BasemapPalette {
+  /** Visible raster layers and their paint; rasters not listed are hidden */
+  rasters: Partial<Record<RasterLayerId, Record<string, unknown>>>;
+  /** Shows Carto's own roads, land cover & buildings */
+  showLanduse: boolean;
+  background: string;
+  water: string;
+  waterShadow: string;
+  waterway: string;
+  borderCountry: string;
+  borderCountryWidth: number;
+  borderCountryOutline: string;
+  borderMinor: string;
+  waterLabel: string;
+  waterLabelHalo: string;
+  placeLabelMajor: string;
+  placeLabelMinor: string;
+  placeLabelHalo: string;
+  hillshadeShadow: string;
+  hillshadeHighlight: string;
+  hillshadeAccent: string;
+}
+
+const NIGHT_INK_LABELS = {
+  waterLabel: 'rgba(186, 222, 248, 0.78)',
+  waterLabelHalo: 'rgba(5, 12, 24, 0.92)',
+  placeLabelMajor: '#FFF6E0',
+  placeLabelMinor: 'rgba(246, 239, 222, 0.9)',
+  placeLabelHalo: 'rgba(6, 10, 18, 0.92)',
+  hillshadeShadow: 'rgba(5, 10, 22, 0.74)',
+  hillshadeHighlight: 'rgba(212, 204, 188, 0.22)',
+  hillshadeAccent: 'rgba(20, 34, 54, 0.38)',
+};
+
+const BASEMAP_PALETTES: Record<MapVisualStyle, BasemapPalette> = {
+  // Bright documentary satellite with warm cream/gold borders
+  'johnny-harris': {
+    ...NIGHT_INK_LABELS,
+    rasters: { 'esri-satellite-layer': {} },
+    showLanduse: false,
+    background: '#091526',
+    water: 'rgba(6, 18, 34, 0.34)',
+    waterShadow: 'rgba(4, 10, 20, 0.22)',
+    waterway: 'rgba(114, 224, 255, 0.38)',
+    borderCountry: 'rgba(248, 233, 192, 0.58)',
+    borderCountryWidth: 1.35,
+    borderCountryOutline: 'rgba(6, 10, 18, 0.65)',
+    borderMinor: 'rgba(248, 233, 192, 0.22)',
+  },
+  // Slate-navy ocean against warm-charcoal continents
+  'dark-editorial': {
+    ...NIGHT_INK_LABELS,
+    rasters: {},
+    showLanduse: true,
+    background: '#141B29',
+    water: '#0A1526',
+    waterShadow: '#07101E',
+    waterway: 'rgba(92, 225, 230, 0.28)',
+    borderCountry: 'rgba(232, 223, 202, 0.42)',
+    borderCountryWidth: 1.35,
+    borderCountryOutline: 'rgba(6, 10, 18, 0.5)',
+    borderMinor: 'rgba(232, 223, 202, 0.16)',
+  },
+  // Natural-color physical geography. The physical map ends at zoom 8, so it fades there
+  // and lets the sharper shaded relief underneath carry the close-up terrain.
+  'physical-relief': {
+    ...NIGHT_INK_LABELS,
+    rasters: {
+      'shaded-relief-layer': {
+        'raster-opacity': 1,
+        'raster-saturation': 0.1,
+        'raster-hue-rotate': 0,
+        'raster-brightness-max': 0.84,
+        'raster-contrast': 0.14,
+      },
+      'physical-relief-layer': {
+        'raster-opacity': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          7.5,
+          1,
+          10.5,
+          0.5,
+        ],
+      },
+    },
+    showLanduse: false,
+    background: '#16324A',
+    water: 'rgba(8, 44, 82, 0.44)',
+    waterShadow: 'rgba(6, 30, 58, 0.2)',
+    waterway: 'rgba(28, 98, 158, 0.62)',
+    borderCountry: 'rgba(255, 250, 235, 0.86)',
+    borderCountryWidth: 1.5,
+    borderCountryOutline: 'rgba(20, 32, 30, 0.62)',
+    borderMinor: 'rgba(28, 38, 34, 0.32)',
+    hillshadeShadow: 'rgba(16, 26, 24, 0.5)',
+    hillshadeHighlight: 'rgba(255, 252, 238, 0.2)',
+    hillshadeAccent: 'rgba(40, 58, 48, 0.24)',
+  },
+  // Antique vellum land, sepia ink, and a deep nautical-chart ocean
+  'vintage-parchment': {
+    rasters: {
+      'shaded-relief-layer': {
+        'raster-opacity': 0.3,
+        'raster-saturation': -0.62,
+        'raster-hue-rotate': 28,
+        'raster-brightness-max': 0.72,
+        'raster-contrast': 0.4,
+      },
+    },
+    showLanduse: false,
+    background: '#D8C7A0',
+    water: '#1C2D3D',
+    waterShadow: '#162431',
+    waterway: 'rgba(28, 45, 61, 0.5)',
+    borderCountry: 'rgba(62, 42, 20, 0.82)',
+    borderCountryWidth: 1.3,
+    borderCountryOutline: 'rgba(203, 182, 139, 0.55)',
+    borderMinor: 'rgba(62, 42, 20, 0.34)',
+    waterLabel: 'rgba(226, 205, 160, 0.86)',
+    waterLabelHalo: 'rgba(20, 33, 46, 0.9)',
+    placeLabelMajor: '#2C1D0E',
+    placeLabelMinor: '#3E2A14',
+    placeLabelHalo: 'rgba(233, 218, 182, 0.9)',
+    hillshadeShadow: 'rgba(74, 48, 20, 0.5)',
+    hillshadeHighlight: 'rgba(255, 246, 220, 0.24)',
+    hillshadeAccent: 'rgba(112, 78, 38, 0.24)',
+  },
+};
+
+const RASTER_LAYER_IDS: RasterLayerId[] = [
+  'shaded-relief-layer',
+  'physical-relief-layer',
+  'esri-satellite-layer',
+];
+
+/** Layers this component adds, which basemap restyling must leave alone */
+const ATLAS_LAYER_PREFIXES = [
+  'tordesillas-',
+  'wind-gyres-',
+  'wiki-archive-',
+  'hispaniola-',
+  'five-tribes-',
+  'aztec-empire-',
+  'inca-suyus-',
+  'substage-',
+  'routes-',
+  'route-motion-',
+  'route-beacons',
+  'era-sea-lanes',
+  'chapter-nodes-',
+  'custom-overlay-',
+];
+
+const LANDUSE_LAYER_PREFIXES = [
+  'landcover',
+  'park_',
+  'landuse',
+  'aeroway',
+  'tunnel_',
+  'road_',
+  'rail',
+  'bridge_',
+  'building',
+  'roadname_',
+  'poi_',
+  'housenumber',
+];
+
+/** Restyles the Carto + Esri layers into one of the four documentary basemaps */
+function applyDocumentaryMapStyle(map: MapLibreMap, mode: MapVisualStyle) {
+  const palette = BASEMAP_PALETTES[mode];
+
+  for (const id of RASTER_LAYER_IDS) {
+    if (!map.getLayer(id)) continue;
+    const paint = palette.rasters[id];
+    map.setLayoutProperty(id, 'visibility', paint ? 'visible' : 'none');
+    for (const [prop, value] of Object.entries(paint ?? {})) {
+      map.setPaintProperty(id, prop as 'raster-opacity', value as number);
+    }
+  }
+
+  if (map.getLayer('terrain-hillshade')) {
+    map.setPaintProperty('terrain-hillshade', 'hillshade-shadow-color', palette.hillshadeShadow);
+    map.setPaintProperty('terrain-hillshade', 'hillshade-highlight-color', palette.hillshadeHighlight);
+    map.setPaintProperty('terrain-hillshade', 'hillshade-accent-color', palette.hillshadeAccent);
   }
 
   const layers = map.getStyle()?.layers ?? [];
   for (const layer of layers) {
     const id = layer.id;
-    // Skip our custom layers
     if (
-      id === 'esri-satellite-layer' ||
-      id === 'terrain-hillshade' ||
-      id.startsWith('tordesillas-') ||
-      id.startsWith('wind-gyres-') ||
-      id.startsWith('wiki-archive-') ||
-      id.startsWith('hispaniola-') ||
-      id.startsWith('five-tribes-') ||
-      id.startsWith('aztec-empire-') ||
-      id.startsWith('inca-suyus-') ||
-      id.startsWith('substage-') ||
-      id.startsWith('routes-') ||
-      id.startsWith('route-motion-') ||
-      id.startsWith('route-beacons') ||
-      id.startsWith('era-sea-lanes')
+      layer.type === 'raster' ||
+      layer.type === 'hillshade' ||
+      ATLAS_LAYER_PREFIXES.some((prefix) => id.startsWith(prefix))
     ) {
       continue;
     }
 
     if (id === 'background') {
-      map.setPaintProperty(id, 'background-color', isSatellite ? '#091526' : '#141B29');
-      continue;
-    }
-
-    // Hide modern highways, buildings, and opaque black land polygons in Johnny Harris mode
-    if (
-      id.startsWith('landcover') ||
-      id.startsWith('park_') ||
-      id.startsWith('landuse') ||
-      id.startsWith('aeroway') ||
-      id.startsWith('tunnel_') ||
-      id.startsWith('road_') ||
-      id.startsWith('rail') ||
-      id.startsWith('bridge_') ||
-      id.startsWith('building') ||
-      id.startsWith('roadname_') ||
-      id.startsWith('poi_') ||
-      id === 'housenumber'
-    ) {
-      map.setLayoutProperty(id, 'visibility', isSatellite ? 'none' : 'visible');
-      continue;
-    }
-
-    // Deep bathymetric ocean tint in satellite mode; brighter slate-navy ocean vs warm-charcoal continents in dark mode
-    if (id === 'water') {
-      map.setPaintProperty(
-        id,
-        'fill-color',
-        isSatellite ? 'rgba(6, 18, 34, 0.34)' : '#0A1526'
-      );
-      continue;
-    }
-    if (id === 'water_shadow') {
-      map.setPaintProperty(
-        id,
-        'fill-color',
-        isSatellite ? 'rgba(4, 10, 20, 0.22)' : '#07101E'
-      );
-      continue;
-    }
-    if (id === 'waterway') {
-      map.setPaintProperty(
-        id,
-        'line-color',
-        isSatellite ? 'rgba(114, 224, 255, 0.38)' : 'rgba(92, 225, 230, 0.28)'
-      );
-      continue;
-    }
-
-    //Johnny Harris signature warm cream/gold borders
-    if (id === 'boundary_country_inner') {
-      map.setPaintProperty(
-        id,
-        'line-color',
-        isSatellite ? 'rgba(248, 233, 192, 0.58)' : 'rgba(232, 223, 202, 0.42)'
-      );
-      map.setPaintProperty(id, 'line-width', 1.35);
-      continue;
-    }
-    if (id === 'boundary_country_outline') {
-      map.setPaintProperty(
-        id,
-        'line-color',
-        isSatellite ? 'rgba(6, 10, 18, 0.65)' : 'rgba(6, 10, 18, 0.5)'
-      );
-      continue;
-    }
-    if (id === 'boundary_state' || id === 'boundary_county') {
-      map.setPaintProperty(
-        id,
-        'line-color',
-        isSatellite ? 'rgba(248, 233, 192, 0.22)' : 'rgba(232, 223, 202, 0.16)'
-      );
-      continue;
-    }
-
-    // High-contrast documentary labels (warm parchment text + dark ink halo)
-    if (layer.type === 'symbol') {
+      map.setPaintProperty(id, 'background-color', palette.background);
+    } else if (LANDUSE_LAYER_PREFIXES.some((prefix) => id.startsWith(prefix))) {
+      map.setLayoutProperty(id, 'visibility', palette.showLanduse ? 'visible' : 'none');
+    } else if (id === 'water') {
+      map.setPaintProperty(id, 'fill-color', palette.water);
+    } else if (id === 'water_shadow') {
+      map.setPaintProperty(id, 'fill-color', palette.waterShadow);
+    } else if (id === 'waterway') {
+      map.setPaintProperty(id, 'line-color', palette.waterway);
+    } else if (id === 'boundary_country_inner') {
+      map.setPaintProperty(id, 'line-color', palette.borderCountry);
+      map.setPaintProperty(id, 'line-width', palette.borderCountryWidth);
+    } else if (id === 'boundary_country_outline') {
+      map.setPaintProperty(id, 'line-color', palette.borderCountryOutline);
+    } else if (id === 'boundary_state' || id === 'boundary_county') {
+      map.setPaintProperty(id, 'line-color', palette.borderMinor);
+    } else if (layer.type === 'symbol') {
       if (id.startsWith('watername_') || id === 'waterway_label') {
-        map.setPaintProperty(id, 'text-color', 'rgba(186, 222, 248, 0.78)');
-        map.setPaintProperty(id, 'text-halo-color', 'rgba(5, 12, 24, 0.92)');
+        map.setPaintProperty(id, 'text-color', palette.waterLabel);
+        map.setPaintProperty(id, 'text-halo-color', palette.waterLabelHalo);
         map.setPaintProperty(id, 'text-halo-width', 1.6);
       } else {
         map.setPaintProperty(
           id,
           'text-color',
           id.startsWith('place_continent') || id.startsWith('place_country')
-            ? '#FFF6E0'
-            : 'rgba(246, 239, 222, 0.9)'
+            ? palette.placeLabelMajor
+            : palette.placeLabelMinor
         );
-        map.setPaintProperty(id, 'text-halo-color', 'rgba(6, 10, 18, 0.92)');
+        map.setPaintProperty(id, 'text-halo-color', palette.placeLabelHalo);
         map.setPaintProperty(id, 'text-halo-width', 1.85);
       }
     }
   }
 }
 
+/** Flat vessel icon, shown when the 3D fleet canvas is unavailable */
 function getVesselSvgMarkup(kind: VesselKind, color: string, size: number): string {
   if (kind === 'caravan') {
     return `
@@ -558,6 +902,56 @@ function getVesselSvgMarkup(kind: VesselKind, color: string, size: number): stri
         <rect x="12.5" y="11" width="7" height="9" rx="1.5" fill="#0B101B"/>
         <circle cx="14.3" cy="14.5" r="1.3" fill="#FFFFFF"/>
         <circle cx="17.7" cy="14.5" r="1.3" fill="#FFFFFF"/>
+      </svg>
+    `;
+  }
+
+  if (kind === 'galley') {
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none">
+        <circle cx="16" cy="16" r="13.5" fill="${color}" fill-opacity="0.26"/>
+        <path d="M5 11 L12 13 M5 15 L12 16.5 M5 19 L12 20 M27 11 L20 13 M27 15 L20 16.5 M27 19 L20 20" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="M16 2.5 C19.5 8 20.4 13 20 22 L16 29 L12 22 C11.6 13 12.5 8 16 2.5 Z" fill="${color}" stroke="#FFFFFF" stroke-width="1.4"/>
+        <path d="M9.5 12.5 Q16 9 22.5 12.5 L21.5 18 Q16 15 10.5 18 Z" fill="#E3A548" stroke="#A8321F" stroke-width="1.2"/>
+      </svg>
+    `;
+  }
+
+  if (kind === 'warship') {
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none">
+        <circle cx="16" cy="16" r="13.5" fill="${color}" fill-opacity="0.26"/>
+        <path d="M16 2 L20.5 11 L20.5 26 L18.5 29 L13.5 29 L11.5 26 L11.5 11 Z" fill="#64748B" stroke="#FFFFFF" stroke-width="1.4"/>
+        <path d="M16 6 V11 M16 26.5 V22.5" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="16" cy="11.5" r="1.9" fill="#0B101B"/>
+        <circle cx="16" cy="22.5" r="1.9" fill="#0B101B"/>
+        <rect x="13.6" y="14.2" width="4.8" height="5.6" rx="1" fill="${color}"/>
+      </svg>
+    `;
+  }
+
+  if (kind === 'armor') {
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none">
+        <circle cx="16" cy="16" r="13.5" fill="${color}" fill-opacity="0.26"/>
+        <rect x="8" y="9" width="4" height="17" rx="1.6" fill="#0B101B"/>
+        <rect x="20" y="9" width="4" height="17" rx="1.6" fill="#0B101B"/>
+        <path d="M11 11 L13 8.5 H19 L21 11 V25 H11 Z" fill="${color}" stroke="#FFFFFF" stroke-width="1.4"/>
+        <path d="M16 17 V3.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="16" cy="18" r="3.4" fill="#0B101B" stroke="#FFFFFF" stroke-width="1.4"/>
+      </svg>
+    `;
+  }
+
+  if (kind === 'spacecraft') {
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none">
+        <circle cx="16" cy="16" r="13.5" fill="${color}" fill-opacity="0.26"/>
+        <path d="M11 16 H21" stroke="#FFFFFF" stroke-width="1.4"/>
+        <rect x="2.5" y="12.5" width="8.5" height="7" fill="#2563EB" stroke="#CFE8FF" stroke-width="1.1"/>
+        <rect x="21" y="12.5" width="8.5" height="7" fill="#2563EB" stroke="#CFE8FF" stroke-width="1.1"/>
+        <path d="M16 4.5 L19.5 11.5 V22 H12.5 V11.5 Z" fill="#F4C430" stroke="#FFFFFF" stroke-width="1.4"/>
+        <path d="M13.8 23.5 L16 28.5 L18.2 23.5 Z" fill="#67E8F9"/>
       </svg>
     `;
   }
@@ -593,16 +987,35 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       activeSubStageId = null,
       onSelectSubStage,
       isDrawerCollapsed = false,
-      terrainEnabled = true,
+      terrainEnabled: terrainEnabledProp,
       recenterTick = 0,
       cameraNavTick = 0,
       onCameraMove,
       onActiveShipCountChange,
+      customOverlayGeoJSON = null,
+      showWikiPins = true,
+      extraWikiEntries,
+      onOpenWikiSlug,
+      performanceTier = 'auto',
     },
     ref
   ) => {
+    const {
+      isLowPowerDevice,
+      isPageVisible,
+      maxMapPixelRatio,
+      maxThreePixelRatio,
+      maxTileCacheSize,
+      maxCometsPerRoute,
+      recommendedDefaultTerrain,
+    } = usePerformanceProfile(performanceTier);
+    const terrainEnabled = terrainEnabledProp ?? recommendedDefaultTerrain;
+
     const containerRef = useRef<HTMLDivElement | null>(null);
     const fleetCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const cometCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    /** Overlay size in CSS px plus the comet canvas pixel ratio */
+    const overlaySizeRef = useRef({ width: 1, height: 1, cometDpr: 1 });
     const fleet3DRef = useRef<Fleet3DRenderer | null>(null);
     const mapRef = useRef<MapLibreMap | null>(null);
     const mapLoadedRef = useRef(false);
@@ -611,7 +1024,10 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     const fleetFrameRef = useRef<number | null>(null);
     const beaconsRef = useRef<ManagedBeacon[]>([]);
     const shipsRef = useRef<ManagedShip[]>([]);
-    const cometsRef = useRef<ManagedComet[]>([]);
+    const fleetLoopRef = useRef<FleetLoopControl | null>(null);
+    const prewarmTimerRef = useRef<number | null>(null);
+    /** Chapter whose popup opens once its beacon mounts (set when its map node is clicked) */
+    const pendingBeaconPopupRef = useRef<number | null>(null);
     const milestonePopupRef = useRef<Popup | null>(null);
     const lastAnimatedEventKeyRef = useRef<string>('');
 
@@ -642,6 +1058,27 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     eventsRef.current = events;
     const onSelectIndexRef = useRef(onSelectIndex);
     onSelectIndexRef.current = onSelectIndex;
+    const onCameraMoveRef = useRef(onCameraMove);
+    onCameraMoveRef.current = onCameraMove;
+    const onOpenWikiSlugRef = useRef(onOpenWikiSlug);
+    onOpenWikiSlugRef.current = onOpenWikiSlug;
+    const isPageVisibleRef = useRef(isPageVisible);
+    isPageVisibleRef.current = isPageVisible;
+    const maxThreePixelRatioRef = useRef(maxThreePixelRatio);
+    maxThreePixelRatioRef.current = maxThreePixelRatio;
+
+    const wikiEntriesById = useMemo(() => {
+      const byId = new Map<string, SpanishAmericasWikiEntry>();
+      for (const entry of [
+        ...SPANISH_AMERICAS_WIKI_ARCHIVE,
+        ...(extraWikiEntries ?? []),
+      ]) {
+        if (!byId.has(entry.id)) byId.set(entry.id, entry);
+      }
+      return byId;
+    }, [extraWikiEntries]);
+    const wikiEntriesByIdRef = useRef(wikiEntriesById);
+    wikiEntriesByIdRef.current = wikiEntriesById;
 
     const [hoveredRoute, setHoveredRoute] = useState<HoveredRouteInfo | null>(
       null
@@ -654,6 +1091,8 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     const [subStageLightboxImg, setSubStageLightboxImg] =
       useState<CampaignSubStageImage | null>(null);
     const prevSubStageIdRef = useRef<string | null>(null);
+    const hoverTooltipRef = useRef<HTMLDivElement | null>(null);
+    const hoveredRouteIdRef = useRef('');
 
     const activeEvent = events[activeIndex];
     const activeSubTimeline = activeEvent
@@ -683,6 +1122,40 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     const selectedHotspot: HispaniolaHotspot | null =
       HISPANIOLA_INFOGRAPHIC_HOTSPOTS.find((h) => h.id === selectedHotspotId) ??
       null;
+
+    const closeAllPopups = () => {
+      beaconsRef.current.forEach((b) => b.popup.remove());
+      shipsRef.current.forEach((ship) => ship.popup.remove());
+      milestonePopupRef.current?.remove();
+    };
+
+    const openWikiPopup = (map: MapLibreMap, entry: SpanishAmericasWikiEntry) => {
+      closeAllPopups();
+      milestonePopupRef.current = new maplibregl.Popup({
+        offset: 14,
+        closeButton: true,
+        closeOnClick: false,
+        maxWidth: '295px',
+        className: 'atlas-dark-popup',
+      })
+        .setLngLat([entry.lng, entry.lat])
+        .setDOMContent(buildWikiPopupContent(entry, onOpenWikiSlugRef.current))
+        .addTo(map);
+    };
+
+    /** Sizes the 3D fleet & 2D comet canvases to the globe within the pixel-ratio budget */
+    const resizeOverlayCanvases = (width: number, height: number) => {
+      if (width <= 0 || height <= 0) return;
+      const maxDpr = maxThreePixelRatioRef.current;
+      const cometDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      overlaySizeRef.current = { width, height, cometDpr };
+      if (cometCanvasRef.current) {
+        cometCanvasRef.current.width = Math.round(width * cometDpr);
+        cometCanvasRef.current.height = Math.round(height * cometDpr);
+      }
+      fleet3DRef.current?.setMaxPixelRatio(maxDpr);
+      fleet3DRef.current?.setSize(width, height);
+    };
 
     // Expose Google Earth camera controls & route-focus methods to parent HUD / StoryDrawer
     useImperativeHandle(ref, () => ({
@@ -775,40 +1248,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         const map = mapRef.current;
         if (!map) return;
 
-        beaconsRef.current.forEach((b) => b.popup.remove());
-        shipsRef.current.forEach((s) => s.popup.remove());
-        milestonePopupRef.current?.remove();
-
-        const catMeta = WIKI_CATEGORY_META[entry.category];
-        const wikiUrl = `https://en.wikipedia.org/wiki/${entry.wikiSlug}`;
-        const popupEl = document.createElement('div');
-        popupEl.innerHTML = `
-          <div style="font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: ${catMeta.color}; font-weight: 700;">
-            ${entry.year} · ${catMeta.label} · ${entry.region}
-          </div>
-          <div style="font-family: Cinzel, Georgia, serif; font-size: 14px; font-weight: 700; color: #FFFFFF; margin-top: 3px;">
-            ${entry.title}
-          </div>
-          <p style="font-size: 11.5px; line-height: 1.45; color: rgba(232,223,202,0.9); margin-top: 5px;">
-            ${entry.blurb}
-          </p>
-          <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block; margin-top:7px; font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 700; color: #F4C430; text-decoration: underline;">
-            Read full Wikipedia article ↗
-          </a>
-        `;
-
-        const popup = new maplibregl.Popup({
-          offset: 14,
-          closeButton: true,
-          closeOnClick: false,
-          maxWidth: '295px',
-          className: 'atlas-dark-popup',
-        })
-          .setLngLat([entry.lng, entry.lat])
-          .setDOMContent(popupEl)
-          .addTo(map);
-
-        milestonePopupRef.current = popup;
+        openWikiPopup(map, entry);
 
         map.easeTo({
           center: [entry.lng, entry.lat],
@@ -837,11 +1277,15 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         touchZoomRotate: true,
         doubleClickZoom: true,
         fadeDuration: 280,
-        maxTileCacheSize: 900,
+        // Fixed for the life of the map: MapLibre has no public setter for this option
+        maxTileCacheSize,
         cancelPendingTileRequestsWhileZooming: true,
         refreshExpiredTiles: false,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
-        canvasContextAttributes: { antialias: true, powerPreference: 'high-performance' },
+        pixelRatio: Math.min(window.devicePixelRatio || 1, maxMapPixelRatio),
+        canvasContextAttributes: {
+          antialias: !isLowPowerDevice,
+          powerPreference: 'high-performance',
+        },
         style: CARTO_DARK_MATTER_GL_STYLE,
         center: [-24, 18],
         zoom: 1.85,
@@ -921,8 +1365,58 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           });
         }
 
+        // Relief basemaps (hidden sources request no tiles until their style is chosen)
+        if (!map.getSource('physical-relief-tiles')) {
+          map.addSource('physical-relief-tiles', {
+            type: 'raster',
+            tiles: [ESRI_PHYSICAL_MAP_TILES],
+            tileSize: 256,
+            maxzoom: 8,
+            attribution: 'Tiles &copy; Esri',
+          });
+        }
+        if (!map.getSource('shaded-relief-tiles')) {
+          map.addSource('shaded-relief-tiles', {
+            type: 'raster',
+            tiles: [ESRI_SHADED_RELIEF_TILES],
+            tileSize: 256,
+            maxzoom: 13,
+            attribution: 'Tiles &copy; Esri',
+          });
+        }
+
         const styleLayers = map.getStyle()?.layers ?? [];
         const afterBackgroundId = styleLayers[1]?.id;
+
+        if (!map.getLayer('shaded-relief-layer')) {
+          map.addLayer(
+            {
+              id: 'shaded-relief-layer',
+              type: 'raster',
+              source: 'shaded-relief-tiles',
+              layout: { visibility: 'none' },
+              paint: { 'raster-fade-duration': 420 },
+            },
+            afterBackgroundId
+          );
+        }
+        if (!map.getLayer('physical-relief-layer')) {
+          map.addLayer(
+            {
+              id: 'physical-relief-layer',
+              type: 'raster',
+              source: 'physical-relief-tiles',
+              layout: { visibility: 'none' },
+              paint: {
+                'raster-brightness-max': 0.92,
+                'raster-contrast': 0.12,
+                'raster-saturation': 0.24,
+                'raster-fade-duration': 420,
+              },
+            },
+            afterBackgroundId
+          );
+        }
 
         if (!map.getLayer('esri-satellite-layer')) {
           map.addLayer(
@@ -1204,29 +1698,10 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           },
         });
 
-        // Geo-Plotted Wikipedia Archive of the Spanish in the Americas (1492–1821)
+        // Geo-Plotted Wikipedia Archive (built-in entries + `extraWikiEntries`)
         map.addSource('wiki-archive-source', {
           type: 'geojson',
-          data: {
-            type: 'FeatureCollection',
-            features: SPANISH_AMERICAS_WIKI_ARCHIVE.map((e) => ({
-              type: 'Feature',
-              properties: {
-                id: e.id,
-                year: e.year,
-                title: e.title,
-                wikiSlug: e.wikiSlug,
-                region: e.region,
-                category: e.category,
-                blurb: e.blurb,
-                color: WIKI_CATEGORY_META[e.category].color,
-              },
-              geometry: {
-                type: 'Point',
-                coordinates: [e.lng, e.lat],
-              },
-            })),
-          },
+          data: buildWikiFeatures([...wikiEntriesByIdRef.current.values()]),
         });
 
         map.addLayer({
@@ -1263,12 +1738,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           source: 'wiki-archive-source',
           layout: {
             visibility: 'none',
-            'text-field': [
-              'concat',
-              ['to-string', ['get', 'year']],
-              ' · ',
-              ['get', 'title'],
-            ],
+            'text-field': ['get', 'label'],
             'text-size': 10.5,
             'text-offset': [0, 1.35],
             'text-anchor': 'top',
@@ -1280,52 +1750,6 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             'text-halo-color': '#050912',
             'text-halo-width': 1.8,
           },
-        });
-
-        map.on('mouseenter', 'wiki-archive-dots', () => {
-          map.getCanvas().style.cursor = 'pointer';
-        });
-        map.on('mouseleave', 'wiki-archive-dots', () => {
-          map.getCanvas().style.cursor = '';
-        });
-        map.on('click', 'wiki-archive-dots', (ev: MapLayerMouseEvent) => {
-          const feat = ev.features?.[0];
-          const p = feat?.properties;
-          if (!p) return;
-          const entry = SPANISH_AMERICAS_WIKI_ARCHIVE.find(
-            (x) => x.id === String(p.id)
-          );
-          if (!entry) return;
-          beaconsRef.current.forEach((b) => b.popup.remove());
-          shipsRef.current.forEach((s) => s.popup.remove());
-          milestonePopupRef.current?.remove();
-          const catMeta = WIKI_CATEGORY_META[entry.category];
-          const wikiUrl = `https://en.wikipedia.org/wiki/${entry.wikiSlug}`;
-          const popupEl = document.createElement('div');
-          popupEl.innerHTML = `
-            <div style="font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: ${catMeta.color}; font-weight: 700;">
-              ${entry.year} · ${catMeta.label} · ${entry.region}
-            </div>
-            <div style="font-family: Cinzel, Georgia, serif; font-size: 14px; font-weight: 700; color: #FFFFFF; margin-top: 3px;">
-              ${entry.title}
-            </div>
-            <p style="font-size: 11.5px; line-height: 1.45; color: rgba(232,223,202,0.9); margin-top: 5px;">
-              ${entry.blurb}
-            </p>
-            <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block; margin-top:7px; font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 700; color: #F4C430; text-decoration: underline;">
-              Read full Wikipedia article ↗
-            </a>
-          `;
-          milestonePopupRef.current = new maplibregl.Popup({
-            offset: 12,
-            closeButton: true,
-            closeOnClick: false,
-            maxWidth: '295px',
-            className: 'atlas-dark-popup',
-          })
-            .setLngLat([entry.lng, entry.lat])
-            .setDOMContent(popupEl)
-            .addTo(map);
         });
 
         const cacicazgosGeo = buildHispaniolaCacicazgosGeoJSON();
@@ -1568,6 +1992,109 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           },
         });
 
+        // 0d. Caller-supplied historical overlay (migrations, empires, fronts, cables), kept
+        //     beneath sea lanes, routes & beacons and styled by its own feature properties
+        map.addSource('custom-overlay-polygons', { type: 'geojson', data: EMPTY_FEATURES });
+        map.addSource('custom-overlay-lines', { type: 'geojson', data: EMPTY_FEATURES });
+        map.addSource('custom-overlay-labels', { type: 'geojson', data: EMPTY_FEATURES });
+        map.addLayer(
+          {
+            id: 'custom-overlay-polygons-fill',
+            type: 'fill',
+            source: 'custom-overlay-polygons',
+            paint: {
+              'fill-color': ['coalesce', ['get', 'color'], '#F4C430'],
+              'fill-opacity': ['coalesce', ['get', 'opacity'], 0.18],
+            },
+          },
+          firstSymbolId
+        );
+        map.addLayer(
+          {
+            id: 'custom-overlay-polygons-outline',
+            type: 'line',
+            source: 'custom-overlay-polygons',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': ['coalesce', ['get', 'color'], '#F4C430'],
+              'line-width': 1.8,
+              'line-opacity': 0.85,
+            },
+          },
+          firstSymbolId
+        );
+        map.addLayer(
+          {
+            id: 'custom-overlay-lines-glow',
+            type: 'line',
+            source: 'custom-overlay-lines',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': ['coalesce', ['get', 'color'], '#F4C430'],
+              'line-width': ['*', ['coalesce', ['get', 'width'], 2.4], 3.6],
+              'line-opacity': 0.22,
+              'line-blur': 5,
+            },
+          },
+          firstSymbolId
+        );
+        map.addLayer(
+          {
+            id: 'custom-overlay-lines-solid',
+            type: 'line',
+            source: 'custom-overlay-lines',
+            filter: ['!=', ['get', 'dashed'], true],
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': ['coalesce', ['get', 'color'], '#F4C430'],
+              'line-width': ['coalesce', ['get', 'width'], 2.4],
+              'line-opacity': ['coalesce', ['get', 'opacity'], 0.9],
+            },
+          },
+          firstSymbolId
+        );
+        map.addLayer(
+          {
+            id: 'custom-overlay-lines-dashed',
+            type: 'line',
+            source: 'custom-overlay-lines',
+            filter: ['==', ['get', 'dashed'], true],
+            layout: { 'line-join': 'round', 'line-cap': 'butt' },
+            paint: {
+              'line-color': ['coalesce', ['get', 'color'], '#F4C430'],
+              'line-width': ['coalesce', ['get', 'width'], 2.4],
+              'line-opacity': ['coalesce', ['get', 'opacity'], 0.9],
+              'line-dasharray': [3, 2.2],
+            },
+          },
+          firstSymbolId
+        );
+        map.addLayer({
+          id: 'custom-overlay-labels-text',
+          type: 'symbol',
+          source: 'custom-overlay-labels',
+          layout: {
+            'text-field': [
+              'coalesce',
+              ['get', 'label'],
+              ['get', 'name'],
+              ['get', 'title'],
+              '',
+            ],
+            'text-font': HOSTED_SEMIBOLD_FONT,
+            'text-size': ['coalesce', ['get', 'size'], 11],
+            'text-letter-spacing': 0.08,
+            'text-max-width': 13,
+            'text-anchor': 'center',
+            'text-allow-overlap': false,
+          },
+          paint: {
+            'text-color': ['coalesce', ['get', 'color'], '#FFF6E0'],
+            'text-halo-color': 'rgba(5, 9, 16, 0.96)',
+            'text-halo-width': 2.2,
+          },
+        });
+
         // Background historical sea-lanes active during the current era
         map.addSource('era-sea-lanes', {
           type: 'geojson',
@@ -1748,6 +2275,55 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           },
         });
 
+        // 3b. Every chapter as a GPU circle. Only the active chapter also gets a DOM beacon.
+        map.addSource('chapter-nodes', {
+          type: 'geojson',
+          data: buildChapterNodeFeatures(eventsRef.current),
+        });
+        map.addLayer({
+          id: 'chapter-nodes-glow',
+          type: 'circle',
+          source: 'chapter-nodes',
+          layout: { visibility: 'none' },
+          paint: {
+            'circle-radius': 13,
+            'circle-color': ['get', 'color'],
+            'circle-opacity': 0.36,
+            'circle-blur': 0.55,
+          },
+        });
+        map.addLayer({
+          id: 'chapter-nodes-core',
+          type: 'circle',
+          source: 'chapter-nodes',
+          layout: { visibility: 'none' },
+          paint: {
+            'circle-radius': 4.2,
+            'circle-color': ['get', 'color'],
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#FFFFFF',
+          },
+        });
+        map.addLayer({
+          id: 'chapter-nodes-label',
+          type: 'symbol',
+          source: 'chapter-nodes',
+          layout: {
+            visibility: 'none',
+            'text-font': HOSTED_SEMIBOLD_FONT,
+            'text-size': 10.5,
+            'text-max-width': 14,
+            'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+            'text-radial-offset': 1.25,
+            'text-justify': 'auto',
+          },
+          paint: {
+            'text-color': '#FFF7E2',
+            'text-halo-color': 'rgba(6, 10, 18, 0.95)',
+            'text-halo-width': 1.9,
+          },
+        });
+
         // 4. Campaign Sub-Timeline Highlighted Path & Landmark Pins (Cortés & Pizarro)
         map.addLayer({
           id: 'substage-route-glow',
@@ -1814,21 +2390,22 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         const handleRouteHover = (e: MapLayerMouseEvent) => {
           const feat = e.features?.[0];
           if (!feat || !feat.properties) {
-            setHoveredRoute(null);
-            map.getCanvas().style.cursor = '';
-            if (map.getLayer('routes-hover-highlight')) {
-              map.setFilter('routes-hover-highlight', [
-                '==',
-                ['get', 'routeId'],
-                '',
-              ]);
-            }
+            handleRouteLeave();
             return;
           }
 
           map.getCanvas().style.cursor = 'pointer';
           const p = feat.properties;
           const routeId = String(p.routeId || '');
+
+          // Still on the same line: slide the tooltip without re-rendering the globe component
+          if (routeId === hoveredRouteIdRef.current && hoverTooltipRef.current) {
+            const { left, top } = getHoverTooltipPosition(e.point.x, e.point.y);
+            hoverTooltipRef.current.style.left = `${left}px`;
+            hoverTooltipRef.current.style.top = `${top}px`;
+            return;
+          }
+          hoveredRouteIdRef.current = routeId;
 
           if (map.getLayer('routes-hover-highlight')) {
             map.setFilter('routes-hover-highlight', [
@@ -1849,6 +2426,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             shipClass: String(p.shipClass || ''),
             rigSummary: String(p.rigSummary || ''),
             shipClassColor: String(p.shipClassColor || '#F4C430'),
+            shipClassLabel: String(p.shipClassLabel || getVesselClassLabel()),
             cargo: String(p.cargo || ''),
             powerLabel: String(p.powerLabel || ''),
             yearDisplay: String(p.yearDisplay || ''),
@@ -1860,6 +2438,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         };
 
         const handleRouteLeave = () => {
+          hoveredRouteIdRef.current = '';
           setHoveredRoute(null);
           map.getCanvas().style.cursor = '';
           if (map.getLayer('routes-hover-highlight')) {
@@ -1871,12 +2450,10 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           }
         };
 
-        const handleRouteClick = (e: MapLayerMouseEvent) => {
-          const feat = e.features?.[0];
-          if (!feat?.properties) return;
-          const routeId = String(feat.properties.routeId || '');
-          const ownerEventIndex = Number(feat.properties.eventIndex ?? -1);
-          const isSeaLane = Boolean(feat.properties.isSeaLane);
+        const handleRouteClick = (props: Record<string, unknown>) => {
+          const routeId = String(props.routeId || '');
+          const ownerEventIndex = Number(props.eventIndex ?? -1);
+          const isSeaLane = Boolean(props.isSeaLane);
 
           // Find route and smoothly fly camera to frame it!
           for (const ev of eventsRef.current) {
@@ -1895,18 +2472,66 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         interactiveLineLayers.forEach((layerId) => {
           map.on('mousemove', layerId, handleRouteHover);
           map.on('mouseleave', layerId, handleRouteLeave);
-          map.on('click', layerId, handleRouteClick);
+        });
+
+        const pointLayers = [
+          'chapter-nodes-core',
+          'chapter-nodes-glow',
+          'wiki-archive-dots',
+        ];
+        map.on('mouseenter', pointLayers, () => {
+          map.getCanvas().style.cursor = 'pointer';
+        });
+        map.on('mouseleave', pointLayers, () => {
+          map.getCanvas().style.cursor = '';
+        });
+
+        // One click handler with a fixed priority, so stacked targets never fire together.
+        // The chapter glow ranks below Wikipedia dots: it only widens the tap target.
+        const clickPriority = [
+          'chapter-nodes-core',
+          'wiki-archive-dots',
+          'chapter-nodes-glow',
+          ...interactiveLineLayers,
+        ];
+        map.on('click', (e: MapMouseEvent) => {
+          const hits = map.queryRenderedFeatures(e.point, {
+            layers: clickPriority,
+          });
+          for (const layerId of clickPriority) {
+            const props = hits.find((h) => h.layer.id === layerId)?.properties;
+            if (!props) continue;
+            if (layerId === 'wiki-archive-dots') {
+              const entry = wikiEntriesByIdRef.current.get(String(props.id));
+              if (entry) openWikiPopup(map, entry);
+            } else if (layerId.startsWith('chapter-nodes-')) {
+              const clickedIdx = Number(props.idx);
+              closeAllPopups();
+              pendingBeaconPopupRef.current = clickedIdx;
+              onSelectIndexRef.current(clickedIdx);
+            } else {
+              handleRouteClick(props);
+            }
+            return;
+          }
         });
       });
 
+      // Camera telemetry re-renders the whole app, so it is rounded, capped at ~12fps, and
+      // skipped while only the center moves. `moveend` then reports the resting position.
       let lastTelemetryPush = 0;
-      const emitCameraTelemetry = (force = false) => {
-        if (!onCameraMove) return;
-        const now = performance.now();
-        if (!force && now - lastTelemetryPush < 80) return;
-        lastTelemetryPush = now;
+      let lastBearing = NaN;
+      let lastPitch = NaN;
+      let lastZoom = NaN;
+      let settleTimer: number | null = null;
+
+      const emitCameraTelemetry = () => {
         const center = map.getCenter();
-        onCameraMove({
+        lastTelemetryPush = performance.now();
+        lastBearing = Math.round(map.getBearing());
+        lastPitch = Math.round(map.getPitch());
+        lastZoom = Math.round(map.getZoom() * 20);
+        onCameraMoveRef.current?.({
           bearing: map.getBearing(),
           pitch: map.getPitch(),
           zoom: map.getZoom(),
@@ -1916,13 +2541,24 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       };
 
       map.on('move', () => {
-        emitCameraTelemetry(false);
         syncSpatialOverlaysRef.current();
+        if (performance.now() - lastTelemetryPush < 80) return;
+        if (
+          Math.round(map.getBearing()) === lastBearing &&
+          Math.round(map.getPitch()) === lastPitch &&
+          Math.round(map.getZoom() * 20) === lastZoom
+        ) {
+          return;
+        }
+        emitCameraTelemetry();
       });
 
       map.on('moveend', () => {
-        emitCameraTelemetry(true);
         syncSpatialOverlaysRef.current();
+        // The intro orbit and Shift-drag call jumpTo(), which fires `moveend` every frame,
+        // so wait for the camera to rest before reporting.
+        if (settleTimer !== null) window.clearTimeout(settleTimer);
+        settleTimer = window.setTimeout(emitCameraTelemetry, 90);
       });
 
       mapRef.current = map;
@@ -1930,21 +2566,20 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       // Initialize hardware-accelerated 3D Historical Ship Models overlay
       let resizeObs: ResizeObserver | null = null;
       if (fleetCanvasRef.current && !fleet3DRef.current) {
-        const fleet3D = new Fleet3DRenderer(fleetCanvasRef.current);
-        fleet3D.setSize(
+        try {
+          fleet3DRef.current = new Fleet3DRenderer(fleetCanvasRef.current);
+        } catch (err) {
+          // Phones can refuse a second WebGL context; vessels then use flat SVG icons
+          console.warn('3D fleet renderer unavailable, using flat vessel icons', err);
+        }
+        resizeOverlayCanvases(
           containerRef.current.clientWidth,
           containerRef.current.clientHeight
         );
-        fleet3DRef.current = fleet3D;
 
         resizeObs = new ResizeObserver((entries) => {
-          const entry = entries[0];
-          if (entry && fleet3DRef.current) {
-            fleet3DRef.current.setSize(
-              entry.contentRect.width,
-              entry.contentRect.height
-            );
-          }
+          const rect = entries[0]?.contentRect;
+          if (rect) resizeOverlayCanvases(rect.width, rect.height);
         });
         resizeObs.observe(containerRef.current);
       }
@@ -1963,8 +2598,9 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
         if (orbitFrameRef.current) cancelAnimationFrame(orbitFrameRef.current);
         if (fleetFrameRef.current) cancelAnimationFrame(fleetFrameRef.current);
-        cometsRef.current.forEach(({ marker }) => marker.remove());
-        cometsRef.current = [];
+        if (settleTimer !== null) window.clearTimeout(settleTimer);
+        if (prewarmTimerRef.current !== null) window.clearTimeout(prewarmTimerRef.current);
+        fleetLoopRef.current = null;
         shipsRef.current.forEach(({ marker, popup }) => {
           popup.remove();
           marker.remove();
@@ -1982,7 +2618,21 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // 1b. Switch Map Visual Style dynamically (Johnny Harris Satellite vs Editorial Dark Relief)
+    // 1a. Follow pixel-ratio budget changes (tier override, window crossing the phone breakpoint)
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const mapDpr = Math.min(window.devicePixelRatio || 1, maxMapPixelRatio);
+      if (map.getPixelRatio() !== mapDpr) map.setPixelRatio(mapDpr);
+      resizeOverlayCanvases(
+        overlaySizeRef.current.width,
+        overlaySizeRef.current.height
+      );
+      // `maxCometsPerRoute` mounts or unmounts the comet canvas, which then needs a size
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [maxMapPixelRatio, maxThreePixelRatio, maxCometsPerRoute]);
+
+    // 1b. Switch between the four documentary basemaps
     useEffect(() => {
       const map = mapRef.current;
       if (!map) return;
@@ -2069,46 +2719,40 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       }
     }, [terrainEnabled]);
 
-    // 4. Manage Clickable Historical Beacons (Clicking ALWAYS flies camera to that beacon!)
+    // 4. Mount the ONE pulsing DOM beacon, for the active chapter (hidden on the intro globe)
     useEffect(() => {
       const map = mapRef.current;
-      if (!map) return;
+      const event = hasEntered ? events[activeIndex] : undefined;
+      if (!map || !event) return;
 
-      beaconsRef.current.forEach(({ marker, popup }) => {
-        popup.remove();
-        marker.remove();
-      });
+      const color = getEventBeaconColor(event);
+      const powerLabel = POWER_META[event.power].shortLabel;
 
-      beaconsRef.current = events.map((event, idx) => {
-        const color = getEventBeaconColor(event);
-        const powerLabel = POWER_META[event.power].shortLabel;
+      const wrapper = document.createElement('button');
+      wrapper.type = 'button';
+      wrapper.setAttribute('aria-label', `${event.yearDisplay}: ${event.title}`);
+      wrapper.className =
+        'group flex h-7 w-7 cursor-pointer items-center justify-center focus:outline-none';
 
-        const wrapper = document.createElement('button');
-        wrapper.type = 'button';
-        wrapper.setAttribute(
-          'aria-label',
-          `${event.yearDisplay}: ${event.title}`
-        );
-        wrapper.className =
-          'group flex h-7 w-7 cursor-pointer items-center justify-center focus:outline-none';
+      const pulseEl = document.createElement('span');
+      pulseEl.className = 'absolute h-5 w-5 animate-ping rounded-full';
+      pulseEl.style.backgroundColor = color;
+      pulseEl.style.opacity = '0.82';
 
-        const pulseEl = document.createElement('span');
-        pulseEl.className =
-          'absolute h-5 w-5 rounded-full opacity-60 transition-all duration-300';
-        pulseEl.style.backgroundColor = color;
+      const coreEl = document.createElement('span');
+      coreEl.className =
+        'relative z-10 h-3 w-3 rounded-full border-2 border-white shadow-lg';
+      coreEl.style.backgroundColor = '#FFFFFF';
+      coreEl.style.transform = 'scale(1.45)';
+      coreEl.style.boxShadow = `0 0 16px ${color}`;
 
-        const coreEl = document.createElement('span');
-        coreEl.className =
-          'relative z-10 h-3 w-3 rounded-full border-2 border-white shadow-lg transition-transform duration-300 group-hover:scale-150';
-        coreEl.style.backgroundColor = color;
+      wrapper.appendChild(pulseEl);
+      wrapper.appendChild(coreEl);
 
-        wrapper.appendChild(pulseEl);
-        wrapper.appendChild(coreEl);
-
-        const leadGalleryImg = getChapterGallery(event.id)[0];
-        const popupContent = document.createElement('div');
-        popupContent.className = 'atlas-popup-card';
-        popupContent.innerHTML = `
+      const leadGalleryImg = getChapterGallery(event.id)[0];
+      const popupContent = document.createElement('div');
+      popupContent.className = 'atlas-popup-card';
+      popupContent.innerHTML = `
           ${
             leadGalleryImg
               ? `<img src="${leadGalleryImg.url}" alt="${leadGalleryImg.title.replace(/"/g, '&quot;')}" loading="lazy" onload="this.style.objectFit=(this.naturalWidth/Math.max(1,this.naturalHeight)<1.25)?'contain':'cover'" onerror="this.style.display='none'" style="width: 100%; height: 124px; object-fit: contain; object-position: center 28%; background: #060B15; border-radius: 8px; margin-bottom: 7px; border: 1px solid rgba(255,255,255,0.14); display: block;" />`
@@ -2125,96 +2769,160 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           </p>
         `;
 
-        const beaconLng = event.beaconCoord?.lng ?? event.camera.lng;
-        const beaconLat = event.beaconCoord?.lat ?? event.camera.lat;
+      const beaconLng = event.beaconCoord?.lng ?? event.camera.lng;
+      const beaconLat = event.beaconCoord?.lat ?? event.camera.lat;
 
-        const popup = new maplibregl.Popup({
-          offset: 16,
-          closeButton: true,
-          closeOnClick: false,
-          maxWidth: '275px',
-          className: 'atlas-dark-popup',
-        })
-          .setLngLat([beaconLng, beaconLat])
-          .setDOMContent(popupContent);
+      const popup = new maplibregl.Popup({
+        offset: 16,
+        closeButton: true,
+        closeOnClick: false,
+        maxWidth: '275px',
+        className: 'atlas-dark-popup',
+      })
+        .setLngLat([beaconLng, beaconLat])
+        .setDOMContent(popupContent);
 
-        const marker = new maplibregl.Marker({
-          element: wrapper,
-          anchor: 'center',
-          opacityWhenCovered: '0',
-          subpixelPositioning: true,
-        })
-          .setLngLat([beaconLng, beaconLat])
-          .addTo(map);
+      const marker = new maplibregl.Marker({
+        element: wrapper,
+        anchor: 'center',
+        opacityWhenCovered: '0',
+        subpixelPositioning: true,
+      })
+        .setLngLat([beaconLng, beaconLat])
+        .addTo(map);
 
-        wrapper.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const wasOpen = popup.isOpen();
-          beaconsRef.current.forEach((b) => b.popup.remove());
-          shipsRef.current.forEach((s) => s.popup.remove());
-          milestonePopupRef.current?.remove();
-          if (!wasOpen) {
-            popup.setLngLat([beaconLng, beaconLat]).addTo(map);
-          }
-          // If already viewing this high-zoom landmark, zoom in even closer onto the exact beacon!
-          const alreadyFocusedHere =
-            eventsRef.current[idx]?.id === event.id &&
-            map.getZoom() >= event.camera.zoom - 0.6 &&
-            event.camera.zoom >= 13;
-          const nextZoom = alreadyFocusedHere
-            ? Math.min(15.2, Math.max(map.getZoom() + 0.55, 14.9))
-            : event.camera.zoom;
-
-          map.flyTo({
-            center: alreadyFocusedHere
-              ? [beaconLng, beaconLat]
-              : [event.camera.lng, event.camera.lat],
-            zoom: nextZoom,
-            pitch: event.camera.pitch,
-            bearing: event.camera.bearing,
-            speed: nextZoom >= 13 ? 1.35 : 0.85,
-            curve: 1.35,
-            essential: true,
-          });
-          onSelectIndex(idx);
-        });
-
-        return {
-          marker,
-          popup,
-          wrapper,
-          pulseEl,
-          coreEl,
-          color,
-          power: event.power,
-        };
-      });
-    }, [events, onSelectIndex]);
-
-        // 5. Highlight Active Beacon & Respect Power Filters (Hide all beacons on intro globe so no dots float in space!)
-    useEffect(() => {
-      beaconsRef.current.forEach(
-        ({ wrapper, pulseEl, coreEl, color, power }, idx) => {
-          const isActive = hasEntered && idx === activeIndex;
-          const isPowerVisible = powerFilters[power] || isActive;
-          wrapper.style.display = hasEntered && isPowerVisible ? 'flex' : 'none';
-
-          if (isActive) {
-            pulseEl.classList.add('animate-ping');
-            pulseEl.style.opacity = '0.82';
-            coreEl.style.transform = 'scale(1.45)';
-            coreEl.style.backgroundColor = '#FFFFFF';
-            coreEl.style.boxShadow = `0 0 16px ${color}`;
-          } else {
-            pulseEl.classList.remove('animate-ping');
-            pulseEl.style.opacity = hasEntered ? '0.35' : '0.2';
-            coreEl.style.transform = 'scale(1)';
-            coreEl.style.backgroundColor = color;
-            coreEl.style.boxShadow = '0 0 6px rgba(0,0,0,0.65)';
-          }
+      wrapper.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const wasOpen = popup.isOpen();
+        closeAllPopups();
+        if (!wasOpen) {
+          popup.setLngLat([beaconLng, beaconLat]).addTo(map);
         }
-      );
+        // If already viewing this high-zoom landmark, zoom in even closer onto the exact beacon!
+        const alreadyFocusedHere =
+          map.getZoom() >= event.camera.zoom - 0.6 && event.camera.zoom >= 13;
+        const nextZoom = alreadyFocusedHere
+          ? Math.min(15.2, Math.max(map.getZoom() + 0.55, 14.9))
+          : event.camera.zoom;
+
+        map.flyTo({
+          center: alreadyFocusedHere
+            ? [beaconLng, beaconLat]
+            : [event.camera.lng, event.camera.lat],
+          zoom: nextZoom,
+          pitch: event.camera.pitch,
+          bearing: event.camera.bearing,
+          speed: nextZoom >= 13 ? 1.35 : 0.85,
+          curve: 1.35,
+          essential: true,
+        });
+        onSelectIndexRef.current(activeIndex);
+      });
+
+      beaconsRef.current = [{ marker, popup }];
+      // Arriving by clicking this chapter's map node also opens its card
+      if (pendingBeaconPopupRef.current === activeIndex) popup.addTo(map);
+      pendingBeaconPopupRef.current = null;
+
+      return () => {
+        popup.remove();
+        marker.remove();
+        beaconsRef.current = [];
+      };
+    }, [events, activeIndex, hasEntered]);
+
+    // 5. Chapter nodes: every other chapter as GPU circles, filtered by empire
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const run = () => {
+        (map.getSource('chapter-nodes') as GeoJSONSource | undefined)?.setData(
+          buildChapterNodeFeatures(events)
+        );
+      };
+      // Before `load`, the source is created from `eventsRef` and needs no update
+      if (mapLoadedRef.current) run();
+    }, [events]);
+
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const run = () => {
+        const visibility = hasEntered ? 'visible' : 'none';
+        const enabledPowers = Object.entries(powerFilters)
+          .filter(([, enabled]) => enabled)
+          .map(([power]) => power);
+        const isPowerEnabled: FilterSpecification = [
+          'in',
+          ['get', 'power'],
+          ['literal', enabledPowers],
+        ];
+        const isActive: FilterSpecification = ['==', ['get', 'idx'], activeIndex];
+
+        for (const id of ['chapter-nodes-glow', 'chapter-nodes-core']) {
+          map.setLayoutProperty(id, 'visibility', visibility);
+          map.setFilter(id, ['all', isPowerEnabled, ['!', isActive]]);
+        }
+        map.setLayoutProperty('chapter-nodes-label', 'visibility', visibility);
+        map.setFilter('chapter-nodes-label', ['any', isPowerEnabled, isActive]);
+      };
+      if (mapLoadedRef.current) run();
+      else map.once('load', run);
     }, [activeIndex, hasEntered, powerFilters]);
+
+    // 5b. Label chapters near the scrubbed year when zoomed out, and all of them up close
+    const labelYear = selectedYear ?? activeEvent?.year ?? 1492;
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const run = () => {
+        map.setLayoutProperty('chapter-nodes-label', 'text-field', [
+          'step',
+          ['zoom'],
+          [
+            'case',
+            ['<=', ['abs', ['-', ['get', 'year'], labelYear]], getNearYearSpan(labelYear)],
+            ['get', 'label'],
+            '',
+          ],
+          5.2,
+          ['get', 'label'],
+        ]);
+      };
+      if (mapLoadedRef.current) run();
+      else map.once('load', run);
+    }, [labelYear]);
+
+    // 5c. Push the caller's historical overlay to its GPU layers
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const run = () => {
+        const overlay = hasEntered ? customOverlayGeoJSON : null;
+        for (const kind of ['polygons', 'lines', 'labels'] as const) {
+          (
+            map.getSource(`custom-overlay-${kind}`) as GeoJSONSource | undefined
+          )?.setData(overlay?.[kind] ?? EMPTY_FEATURES);
+        }
+      };
+      if (mapLoadedRef.current) run();
+      else map.once('load', run);
+    }, [customOverlayGeoJSON, hasEntered]);
+
+    // 5d. Refresh Wikipedia dots when the merged archive changes after load
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map || !mapLoadedRef.current) return;
+      (map.getSource('wiki-archive-source') as GeoJSONSource | undefined)?.setData(
+        buildWikiFeatures([...wikiEntriesById.values()])
+      );
+    }, [wikiEntriesById]);
+
+    // 5e. Sleep the fleet loop while the tab is hidden
+    useEffect(() => {
+      if (isPageVisible) fleetLoopRef.current?.start();
+      else fleetLoopRef.current?.stop();
+    }, [isPageVisible]);
 
     // Track whether the user explicitly clicked Recenter / Next-Prev Chapter vs. scrubbed the timeline
     const lastRecenterTickRef = useRef(recenterTick);
@@ -2270,13 +2978,21 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
 
         // Silently pre-warm browser cache with satellite tiles for adjacent chapters
         // so clicking Next/Prev glides in with minimal loading blocks
+        const prewarm =
+          mapVisualStyleRef.current === 'johnny-harris'
+            ? { tiles: ESRI_WORLD_IMAGERY_TILES, maxZoom: 8 }
+            : mapVisualStyleRef.current === 'physical-relief'
+            ? { tiles: ESRI_PHYSICAL_MAP_TILES, maxZoom: 8 }
+            : null;
         const prewarmNeighbors = () => {
+          prewarmTimerRef.current = null;
+          if (!prewarm) return;
           const neighborIdxs = [activeIndex + 1, activeIndex - 1].filter(
             (i) => i >= 0 && i < events.length
           );
           for (const nIdx of neighborIdxs) {
             const cam = events[nIdx].camera;
-            const z = Math.max(2, Math.min(8, Math.round(cam.zoom)));
+            const z = Math.max(2, Math.min(prewarm.maxZoom, Math.round(cam.zoom)));
             const n = Math.pow(2, z);
             const cx = Math.floor(((cam.lng + 180) / 360) * n);
             const latRad = (cam.lat * Math.PI) / 180;
@@ -2291,14 +3007,21 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
                 const ty = Math.max(0, Math.min(n - 1, cy + dy));
                 const img = new Image();
                 img.decoding = 'async';
-                img.src = ESRI_WORLD_IMAGERY_TILES.replace('{z}', String(z))
+                img.src = prewarm.tiles.replace('{z}', String(z))
                   .replace('{y}', String(ty))
                   .replace('{x}', String(tx));
               }
             }
           }
         };
-        window.setTimeout(prewarmNeighbors, 750);
+        // Scrubbing passes many chapters quickly; only the one it stops on prewarms tiles
+        if (prewarmTimerRef.current !== null) {
+          window.clearTimeout(prewarmTimerRef.current);
+        }
+        prewarmTimerRef.current =
+          prewarm && performanceTier !== 'saver'
+            ? window.setTimeout(prewarmNeighbors, 750)
+            : null;
 
         if (typeof map.setSky === 'function') {
           map.setSky({
@@ -2326,13 +3049,15 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       if (!map || !activeEvent) return;
 
       const cleanupShips = () => {
-        if (fleetFrameRef.current) {
-          cancelAnimationFrame(fleetFrameRef.current);
-          fleetFrameRef.current = null;
-        }
+        fleetLoopRef.current?.stop();
+        fleetLoopRef.current = null;
         fleet3DRef.current?.clearVessels();
-        cometsRef.current.forEach(({ marker }) => marker.remove());
-        cometsRef.current = [];
+        const cometCanvas = cometCanvasRef.current;
+        const cometCtx = cometCanvas?.getContext('2d');
+        if (cometCanvas && cometCtx) {
+          cometCtx.setTransform(1, 0, 0, 1, 0, 0);
+          cometCtx.clearRect(0, 0, cometCanvas.width, cometCanvas.height);
+        }
         shipsRef.current.forEach(({ marker, popup }) => {
           popup.remove();
           marker.remove();
@@ -2428,6 +3153,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             shipClass: shipClassInfo.shipClass,
             rigSummary: shipClassInfo.rigSummary,
             shipClassColor: shipClassInfo.accentColor,
+            shipClassLabel: getVesselClassLabel(v?.vesselKind),
             cargo,
             powerLabel: POWER_META[power].shortLabel,
             yearDisplay: ownerEvent.yearDisplay,
@@ -2461,7 +3187,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             if (ev.id === activeEvent.id) return;
             ev.routes.forEach((r) => {
               const v = r.vessel;
-              if (!v || !v.activeEraYears || v.vesselKind === 'caravan') return;
+              if (!v || !v.activeEraYears || NON_SEA_LANE_KINDS.has(v.vesselKind)) return;
               const [startYr, endYr] = v.activeEraYears;
               if (
                 activeEvent.year >= startYr &&
@@ -2540,8 +3266,8 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
 
           const badge = document.createElement('div');
           badge.className = isFeatured
-            ? 'pointer-events-none absolute left-10 top-1/2 hidden -translate-y-1/2 rounded-lg border border-white/20 bg-[#0B101B]/92 px-2 py-0.5 text-left shadow-xl backdrop-blur-md sm:block'
-            : 'pointer-events-none absolute left-9 top-1/2 hidden -translate-y-1/2 rounded-md border border-white/15 bg-[#0B101B]/92 px-2 py-0.5 text-left opacity-0 shadow-lg transition-opacity group-hover:opacity-100 sm:block';
+            ? 'pointer-events-none absolute left-10 top-1/2 hidden -translate-y-1/2 rounded-lg border border-white/20 bg-[#0B101B]/90 px-2 py-0.5 text-left shadow-xl backdrop-blur-md sm:block'
+            : 'pointer-events-none absolute left-9 top-1/2 hidden -translate-y-1/2 rounded-md border border-white/15 bg-[#0B101B]/90 px-2 py-0.5 text-left opacity-0 shadow-lg transition-opacity group-hover:opacity-100 sm:block';
 
           const shortChar =
             vessel.character.length > 26
@@ -2561,6 +3287,12 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             </div>
           `;
           el.appendChild(badge);
+          if (!fleet3DRef.current) {
+            el.insertAdjacentHTML(
+              'afterbegin',
+              getVesselSvgMarkup(vessel.vesselKind, color, isFeatured ? 32 : 26)
+            );
+          }
 
           const corridor = ROUTE_CORRIDORS[route.id] ?? route.name;
           const gallery = getChapterGallery(ownerEvent.id);
@@ -2595,7 +3327,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             </div>
             <div style="margin-top: 5px; padding: 4px 7px; border-radius: 7px; background: ${shipClassInfo.accentColor}22; border: 1px solid ${shipClassInfo.accentColor}66;">
               <div style="font-family: ui-monospace, monospace; font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: ${shipClassInfo.accentColor};">
-                ⛵ Ship Type: ${shipClassInfo.shipClass}
+                ${getVesselClassLabel(vessel.vesselKind)}: ${shipClassInfo.shipClass}
               </div>
               <div style="font-size: 9.5px; color: rgba(255,248,231,0.88); margin-top: 1px;">
                 ${shipClassInfo.rigSummary}
@@ -2708,6 +3440,8 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             phaseOffset: route.stationaryShowcase ? 0.5 : (0.42 + idxSeed * 0.29) % 1,
             stationary: route.stationaryShowcase,
             squadronMembers,
+            lastX: Infinity,
+            lastY: Infinity,
           });
         };
 
@@ -2782,169 +3516,180 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           });
         }
 
-        // Spawn directional glowing Comet Streak Markers along active routes (zero Worker/WebGL re-uploads!)
-        const managedComets: ManagedComet[] = [];
+        // Directional glowing comet streaks, painted on one 2D canvas (no DOM or GeoJSON churn)
+        const activeComets: ActiveComet[] = [];
         preparedActive.forEach(({ route, color, densified, segLengths, totalLength }, rIdx) => {
           if (route.stationaryShowcase) return;
           if (totalLength === 0 || densified.length < 2) return;
-          const cometsPerRoute = 3;
-          for (let c = 0; c < cometsPerRoute; c++) {
-            const wrap = document.createElement('div');
-            wrap.className = 'pointer-events-none flex h-6 w-6 items-center justify-center';
-            const rotator = document.createElement('div');
-            rotator.style.cssText = `
-              width: 3.5px;
-              height: 22px;
-              border-radius: 999px;
-              background: linear-gradient(to bottom, #FFFFFF 0%, #FFF5CC 32%, ${color} 72%, transparent 100%);
-              box-shadow: 0 0 8px ${color};
-            `;
-            wrap.appendChild(rotator);
-
-            const startPt = sampleVesselPosition(
-              densified,
-              segLengths,
-              totalLength,
-              c / cometsPerRoute
-            );
-            const marker = new maplibregl.Marker({
-              element: wrap,
-              anchor: 'center',
-              opacityWhenCovered: '0',
-              subpixelPositioning: true,
-            })
-              .setLngLat([startPt.lng, startPt.lat])
-              .addTo(map);
-
-            managedComets.push({
-              marker,
-              streakRotator: rotator,
+          for (let c = 0; c < maxCometsPerRoute; c++) {
+            activeComets.push({
               coords: densified,
               segLengths,
               totalLength,
               speedPerSec: 0.065,
-              phaseOffset: (c / cometsPerRoute + rIdx * 0.17) % 1,
+              phaseOffset: (c / maxCometsPerRoute + rIdx * 0.17) % 1,
+              sprite: getCometSprite(color),
+              painted: false,
+              lastX: 0,
+              lastY: 0,
             });
           }
         });
-        cometsRef.current = managedComets;
 
         shipsRef.current = managedShips;
         onActiveShipCountChange?.(managedShips.length);
 
-        // Continuous 60fps Fleet & Directional Comet Gradient Streak Loop (pure GPU DOM transforms!)
-        const loopStart = performance.now();
-
-        const stepFleetAndPulses = (now: number) => {
-          const elapsedSec = (now - loopStart) / 1000;
-          const mapBearing = map.getBearing();
-
-          // 1. Advance directional comet streaks along active routes
-          for (let i = 0; i < managedComets.length; i++) {
-            const cm = managedComets[i];
-            const prog = (elapsedSec * cm.speedPerSec + cm.phaseOffset) % 1;
-            const pos = sampleVesselPosition(
-              cm.coords,
-              cm.segLengths,
-              cm.totalLength,
-              prog
-            );
-            cm.marker.setLngLat([pos.lng, pos.lat]);
-            cm.streakRotator.style.transform = `rotate(${Math.round(
-              pos.headingDeg - mapBearing
-            )}deg)`;
-          }
-
-          // 2. Advance live 3D historical ships, convoys & caravans
+        // Fleet & comet loop. Chapters with neither (speeches, treaties) never start it;
+        // `cleanupShips` has already blanked both canvases.
+        if (managedShips.length > 0 || activeComets.length > 0) {
+          // Everything the 60fps loop needs is allocated once, here
+          const scratch = new maplibregl.LngLat(0, 0);
+          const cometCtx = cometCanvasRef.current?.getContext('2d') ?? null;
           const poses3D: VesselScreenPose[] = [];
-          const transformAny = map.transform as unknown as {
-            isLocationOccluded?: (ll: maplibregl.LngLat) => boolean;
-          };
+          managedShips.forEach((ship) =>
+            ship.squadronMembers.forEach(({ vesselIdx }) => {
+              poses3D[vesselIdx] = { x: 0, y: 0, aheadX: 0, aheadY: 0, visible: false };
+            })
+          );
+          let elapsedSec = 0;
+          let lastFrame = 0;
 
-          for (let i = 0; i < managedShips.length; i++) {
-            const s = managedShips[i];
-            const prog = s.stationary
-              ? s.phaseOffset
-              : (elapsedSec / s.cycleSeconds + s.phaseOffset) % 1;
-            const pos = sampleVesselPosition(
-              s.coords,
-              s.segLengths,
-              s.totalLength,
-              prog
-            );
-            s.marker.setLngLat([pos.lng, pos.lat]);
-            if (s.popup.isOpen()) {
-              s.popup.setLngLat([pos.lng, pos.lat]);
+          const paintComets = (ctx: CanvasRenderingContext2D) => {
+            const { width, height, cometDpr } = overlaySizeRef.current;
+            ctx.globalAlpha = 1;
+            ctx.setTransform(cometDpr, 0, 0, cometDpr, 0, 0);
+            for (let i = 0; i < activeComets.length; i++) {
+              const cm = activeComets[i];
+              if (!cm.painted) continue;
+              ctx.clearRect(
+                cm.lastX - COMET_CLEAR_RADIUS,
+                cm.lastY - COMET_CLEAR_RADIUS,
+                COMET_CLEAR_RADIUS * 2,
+                COMET_CLEAR_RADIUS * 2
+              );
+              cm.painted = false;
             }
 
-            // Compute projected screen pose + horizon occlusion for every 3D ship in this squadron
-            for (let m = 0; m < s.squadronMembers.length; m++) {
-              const mem = s.squadronMembers[m];
-              const mProg = (((prog + mem.trailOffset) % 1) + 1) % 1;
-              const mPos =
-                mem.trailOffset === 0
-                  ? pos
-                  : sampleVesselPosition(
-                      s.coords,
-                      s.segLengths,
-                      s.totalLength,
-                      mProg
-                    );
-
-              const occluded =
-                transformAny?.isLocationOccluded?.(
-                  new maplibregl.LngLat(mPos.lng, mPos.lat)
-                ) ?? false;
-
-              if (occluded) {
-                poses3D[mem.vesselIdx] = {
-                  x: 0,
-                  y: 0,
-                  aheadX: 0,
-                  aheadY: 0,
-                  visible: false,
-                };
+            for (let i = 0; i < activeComets.length; i++) {
+              const cm = activeComets[i];
+              const prog = (elapsedSec * cm.speedPerSec + cm.phaseOffset) % 1;
+              samplePointInto(cm.coords, cm.segLengths, cm.totalLength, prog, scratch);
+              if (isBehindGlobe(map, scratch)) continue;
+              const pt = map.project(scratch);
+              if (pt.x < -30 || pt.x > width + 30 || pt.y < -30 || pt.y > height + 30) {
                 continue;
               }
 
-              const stepDelta = 0.008;
-              const isNearEnd = mProg >= 1 - stepDelta;
-              const refProg = isNearEnd ? mProg - stepDelta : mProg + stepDelta;
-              const refPos = sampleVesselPosition(
-                s.coords,
-                s.segLengths,
-                s.totalLength,
-                Math.max(0, Math.min(1, refProg))
+              // Aim along the projected track, looking backward near the end of the route
+              const step = prog > 0.99 ? -0.006 : 0.006;
+              samplePointInto(cm.coords, cm.segLengths, cm.totalLength, prog + step, scratch);
+              const ref = map.project(scratch);
+              const dx = (ref.x - pt.x) * Math.sign(step);
+              const dy = (ref.y - pt.y) * Math.sign(step);
+              const len = Math.hypot(dx, dy);
+              const sin = len > 1e-6 ? dx / len : 0;
+              const cos = len > 1e-6 ? -dy / len : 1;
+
+              ctx.globalAlpha = Math.min(1, prog / 0.04, (1 - prog) / 0.04);
+              ctx.setTransform(
+                cometDpr * cos,
+                cometDpr * sin,
+                -cometDpr * sin,
+                cometDpr * cos,
+                pt.x * cometDpr,
+                pt.y * cometDpr
               );
-
-              const pt = map.project([mPos.lng, mPos.lat]);
-              const refPt = map.project([refPos.lng, refPos.lat]);
-              const aheadX = isNearEnd ? pt.x + (pt.x - refPt.x) : refPt.x;
-              const aheadY = isNearEnd ? pt.y + (pt.y - refPt.y) : refPt.y;
-
-              poses3D[mem.vesselIdx] = {
-                x: pt.x,
-                y: pt.y,
-                aheadX,
-                aheadY,
-                visible: true,
-              };
+              ctx.drawImage(
+                cm.sprite,
+                -COMET_SPRITE_W / 2,
+                -COMET_SPRITE_H / 2,
+                COMET_SPRITE_W,
+                COMET_SPRITE_H
+              );
+              cm.painted = true;
+              cm.lastX = pt.x;
+              cm.lastY = pt.y;
             }
-          }
+          };
 
-          if (fleet3DRef.current) {
-            fleet3DRef.current.renderFrame(
+          const stepFleetAndPulses = (now: number) => {
+            // Accumulate frame time so vessels resume where they paused after a hidden tab
+            if (lastFrame > 0) elapsedSec += Math.min((now - lastFrame) / 1000, 0.1);
+            lastFrame = now;
+
+            if (cometCtx) paintComets(cometCtx);
+
+            for (let i = 0; i < managedShips.length; i++) {
+              const s = managedShips[i];
+              const prog = s.stationary
+                ? s.phaseOffset
+                : (elapsedSec / s.cycleSeconds + s.phaseOffset) % 1;
+              samplePointInto(s.coords, s.segLengths, s.totalLength, prog, scratch);
+              const leadPt = map.project(scratch);
+
+              // Move the DOM hit target only once the ship has visibly moved. While the camera
+              // moves, MapLibre re-projects the marker itself.
+              if (
+                Math.abs(leadPt.x - s.lastX) + Math.abs(leadPt.y - s.lastY) > 1
+              ) {
+                s.lastX = leadPt.x;
+                s.lastY = leadPt.y;
+                const lngLat: [number, number] = [scratch.lng, scratch.lat];
+                s.marker.setLngLat(lngLat);
+                if (s.popup.isOpen()) s.popup.setLngLat(lngLat);
+              }
+
+              // Compute projected screen pose + horizon occlusion for every 3D ship in this squadron
+              for (let m = 0; m < s.squadronMembers.length; m++) {
+                const mem = s.squadronMembers[m];
+                const pose = poses3D[mem.vesselIdx];
+                const mProg = (((prog + mem.trailOffset) % 1) + 1) % 1;
+                samplePointInto(s.coords, s.segLengths, s.totalLength, mProg, scratch);
+                pose.visible = !isBehindGlobe(map, scratch);
+                if (!pose.visible) continue;
+                const pt = mem.trailOffset === 0 ? leadPt : map.project(scratch);
+
+                const stepDelta = 0.008;
+                const isNearEnd = mProg >= 1 - stepDelta;
+                samplePointInto(
+                  s.coords,
+                  s.segLengths,
+                  s.totalLength,
+                  isNearEnd ? mProg - stepDelta : mProg + stepDelta,
+                  scratch
+                );
+                const refPt = map.project(scratch);
+                pose.x = pt.x;
+                pose.y = pt.y;
+                pose.aheadX = isNearEnd ? pt.x + (pt.x - refPt.x) : refPt.x;
+                pose.aheadY = isNearEnd ? pt.y + (pt.y - refPt.y) : refPt.y;
+              }
+            }
+
+            fleet3DRef.current?.renderFrame(
               poses3D,
               map.getPitch(),
               map.getZoom(),
               elapsedSec
             );
-          }
 
-          fleetFrameRef.current = requestAnimationFrame(stepFleetAndPulses);
-        };
+            fleetFrameRef.current = requestAnimationFrame(stepFleetAndPulses);
+          };
 
-        fleetFrameRef.current = requestAnimationFrame(stepFleetAndPulses);
+          fleetLoopRef.current = {
+            start: () => {
+              if (fleetFrameRef.current !== null) return;
+              lastFrame = 0;
+              fleetFrameRef.current = requestAnimationFrame(stepFleetAndPulses);
+            },
+            stop: () => {
+              if (fleetFrameRef.current === null) return;
+              cancelAnimationFrame(fleetFrameRef.current);
+              fleetFrameRef.current = null;
+            },
+          };
+          if (isPageVisibleRef.current) fleetLoopRef.current.start();
+        }
 
         if (preparedActive.length === 0) {
           lastAnimatedEventKeyRef.current = activeEvent.id;
@@ -3083,6 +3828,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       powerFilters,
       showSeaLanes,
       onActiveShipCountChange,
+      maxCometsPerRoute,
     ]);
 
     // 8. Reset selected Hispaniola hotspot when changing chapters or clicking Recenter
@@ -3182,13 +3928,18 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         const map = mapRef.current;
         const container = containerRef.current;
         if (!map || !container) return;
+        // Runs on every camera frame, so leave before touching layout when nothing is mounted
+        if (
+          !isTordesillasActive &&
+          !isHispaniolaChapter &&
+          activeGeoPhotoPins.length === 0
+        ) {
+          return;
+        }
 
         const w = container.clientWidth;
         const h = container.clientHeight;
         const zoom = map.getZoom();
-        const transformAny = map.transform as unknown as {
-          isLocationOccluded?: (ll: maplibregl.LngLat) => boolean;
-        };
         const drawerOpenDesktop =
           !isDrawerCollapsedRef.current && w >= 768;
         const leftSafeX = drawerOpenDesktop ? 464 : 18;
@@ -3207,9 +3958,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             continue;
           }
           const occluded =
-            transformAny?.isLocationOccluded?.(
-              new maplibregl.LngLat(spec.lng, spec.lat)
-            ) ?? false;
+            isBehindGlobe(map, new maplibregl.LngLat(spec.lng, spec.lat));
           if (occluded) {
             el.style.display = 'none';
             continue;
@@ -3252,9 +4001,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           }
 
           const occluded =
-            transformAny?.isLocationOccluded?.(
-              new maplibregl.LngLat(hs.lng, hs.lat)
-            ) ?? false;
+            isBehindGlobe(map, new maplibregl.LngLat(hs.lng, hs.lat));
           const pt = map.project([hs.lng, hs.lat]);
           const outOfBounds =
             occluded ||
@@ -3333,9 +4080,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             continue;
           }
           const occluded =
-            transformAny?.isLocationOccluded?.(
-              new maplibregl.LngLat(pin.lng, pin.lat)
-            ) ?? false;
+            isBehindGlobe(map, new maplibregl.LngLat(pin.lng, pin.lat));
           const pt = map.project([pin.lng, pin.lat]);
           if (
             occluded ||
@@ -3442,10 +4187,9 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           }
         });
 
-        const wikiVis = hasEntered ? 'visible' : 'none';
-        const curYr = selectedYear ?? activeEvent?.year ?? 1492;
-        const nearSpan =
-          curYr < -10000 ? 30000 : curYr < -500 ? 600 : curYr < 1450 ? 200 : 6;
+        const wikiVis = hasEntered && showWikiPins ? 'visible' : 'none';
+        const curYr = labelYear;
+        const nearSpan = getNearYearSpan(curYr);
         const midSpan = nearSpan * 3.5;
         if (map.getLayer('wiki-archive-dots')) {
           map.setLayoutProperty('wiki-archive-dots', 'visibility', wikiVis);
@@ -3511,8 +4255,9 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     }, [
       activeEvent?.id,
       activeEvent?.year,
-      selectedYear,
+      labelYear,
       hasEntered,
+      showWikiPins,
       isTordesillasActive,
       showWindGyres,
       isHispaniolaChapter,
@@ -3561,6 +4306,14 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     return (
       <div className="relative h-screen w-screen overflow-hidden bg-[#070D19]">
         <div ref={containerRef} className="h-full w-full" />
+
+        {/* Directional comet streaks along active routes */}
+        {maxCometsPerRoute > 0 && (
+          <canvas
+            ref={cometCanvasRef}
+            className="pointer-events-none absolute inset-0 z-[8] h-full w-full"
+          />
+        )}
 
         {/* Hardware-Accelerated Three.js 3D Historical Ships & Squadrons Layer */}
         <canvas
@@ -3668,7 +4421,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
                     : 'inca'
                 )
               }
-              className={`pointer-events-auto fixed top-3.5 z-20 hidden cursor-pointer items-center gap-2 rounded-xl border border-[#F4C430]/55 bg-[#070D19]/92 px-3.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[#F4C430] shadow-2xl backdrop-blur-xl transition hover:scale-105 hover:bg-[#F4C430]/20 lg:flex ${
+              className={`pointer-events-auto fixed top-3.5 z-20 hidden cursor-pointer items-center gap-2 rounded-xl border border-[#F4C430]/55 bg-[#070D19]/90 px-3.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[#F4C430] shadow-2xl backdrop-blur-xl transition hover:scale-105 hover:bg-[#F4C430]/20 lg:flex ${
                 isDrawerCollapsed ? 'left-1/2 -translate-x-1/2' : 'left-[466px]'
               }`}
             >
@@ -3755,7 +4508,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
                       className="h-28 w-full"
                       imgClassName="group-hover:scale-[1.03]"
                     />
-                    <div className="absolute inset-x-0 bottom-0 z-[2] bg-gradient-to-t from-black/92 via-black/55 to-transparent px-1.5 py-1">
+                    <div className="absolute inset-x-0 bottom-0 z-[2] bg-gradient-to-t from-black/90 via-black/55 to-transparent px-1.5 py-1">
                       <p className="truncate text-[9px] font-semibold text-white">
                         {img.title}
                       </p>
@@ -4052,7 +4805,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
                             ? `0 0 22px ${hs.color}55`
                             : '0 10px 25px rgba(0,0,0,0.65)',
                         }}
-                        className={`pointer-events-auto absolute top-0 left-0 w-[186px] cursor-pointer rounded-xl border bg-[#070D19]/92 px-2.5 py-1.5 text-left backdrop-blur-md transition-transform hover:scale-105 focus:outline-none ${
+                        className={`pointer-events-auto absolute top-0 left-0 w-[186px] cursor-pointer rounded-xl border bg-[#070D19]/90 px-2.5 py-1.5 text-left backdrop-blur-md transition-transform hover:scale-105 focus:outline-none ${
                           isSelected ? 'ring-2 ring-white/75' : ''
                         }`}
                       >
@@ -4165,13 +4918,10 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         {/* Floating Johnny Harris-style Travel Line Explorer Hover Tooltip */}
         {hoveredRoute && (
           <div
+            ref={hoverTooltipRef}
             className="pointer-events-none fixed z-50 max-w-xs rounded-xl border border-white/20 bg-[#080E1A]/95 px-3.5 py-2.5 text-left shadow-2xl backdrop-blur-xl"
             style={{
-              left: Math.min(hoveredRoute.x + 16, window.innerWidth - 315),
-              top: Math.min(
-                Math.max(16, hoveredRoute.y - 36),
-                window.innerHeight - 315
-              ),
+              ...getHoverTooltipPosition(hoveredRoute.x, hoveredRoute.y),
               borderColor: `${hoveredRoute.color}66`,
             }}
           >
@@ -4219,7 +4969,7 @@ export const AtlasGlobe = forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
                   className="font-mono text-[9.5px] font-extrabold uppercase tracking-wider"
                   style={{ color: hoveredRoute.shipClassColor }}
                 >
-                  ⛵ Ship Type: {hoveredRoute.shipClass}
+                  {hoveredRoute.shipClassLabel}: {hoveredRoute.shipClass}
                 </p>
                 {hoveredRoute.rigSummary && (
                   <p className="mt-0.5 text-[9.5px] leading-snug text-[#FFF8E7]/90">
