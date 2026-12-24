@@ -456,6 +456,8 @@ const ENTITY_PAIRS: [phrase: string, slug: string][] = [
   ['Madjedbebe', 'Madjedbebe'],
   ['candombe', 'Candombe'],
   ['Maimonides', 'Maimonides'],
+  ['Francisco de Toledo', 'Francisco_de_Toledo'],
+  ['Viceroy Toledo', 'Francisco_de_Toledo'],
   ['Toledo', 'Toledo,_Spain'],
   ['Pyrenees', 'Pyrenees'],
   ['Anatolia', 'Anatolia'],

@@ -126,7 +126,7 @@ export type AncestryKey = 'european' | 'indigenous' | 'african' | 'asian';
 
 export interface AdmixtureSample {
   label: string;
-  /** Percentages as published. Rounding can move the total by about 1 point. */
+  /** Percentages as published. Rounding can move the total by a point or two. */
   shares: Partial<Record<AncestryKey, number>>;
   source: Citation;
 }
@@ -238,7 +238,7 @@ const CITE = {
   klimentidis2009: cite('Klimentidis et al., AJPA 2009', '10.1002/ajpa.20945'),
   via2011: cite('Via et al., PLOS ONE 2011', '10.1371/journal.pone.0016513'),
   marcheco2014: cite('Marcheco-Teruel et al., PLOS Genetics 2014', '10.1371/journal.pgen.1004488'),
-  bryc2010: cite('Bryc et al., PNAS 2010', '10.1073/pnas.0914618107'),
+  dAtanasio2020: cite('D’Atanasio et al., Genome Biology and Evolution 2020', '10.1093/gbe/evaa176'),
   martinezCruzado2005: cite('Martínez-Cruzado et al., AJPA 2005', '10.1002/ajpa.20108'),
   morenoEstrada2013: cite('Moreno-Estrada et al., PLOS Genetics 2013', '10.1371/journal.pgen.1003925'),
   homburger2015: cite('Homburger et al., PLOS Genetics 2015', '10.1371/journal.pgen.1005602'),
@@ -1678,7 +1678,7 @@ export const AMERICAS_ADMIXTURE_PROFILES: AmericasAdmixtureProfile[] = [
       'By the late 1700s, Genízaros and their descendants made up almost one-third of New Mexico’s population.',
     narrative: [
       'A small founder population arrived with Juan de Oñate in 1598 and Diego de Vargas after 1692. It lived in relative isolation for two centuries and mixed with Pueblo, Apache, Diné, and Plains peoples. Tlaxcalans from central Mexico settled the Barrio de Analco in Santa Fe.',
-      'Genízaros were Indigenous captives raised in Hispanic households. Their descendants founded Abiquiú and other villages. Other studies put Indigenous ancestry in Nuevomexicanos at 30–40%, higher than many families expect.',
+      'Genízaros were Indigenous captives raised in Hispanic households. Their descendants founded Abiquiú and other villages. In a study of 170 New Mexicans, Hispanic participants tended to underestimate how much Indigenous ancestry they had.',
       'Some founding families had converso ancestors, and the Inquisition tried Governor Bernardo López de Mendizábal and his wife for secret Judaism in the 1660s. A disease variant common in Jewish populations (BRCA1 185delAG) appears in the San Luis Valley. A 2006 Y-DNA study found no more Jewish ancestry than in Spain itself, so the extent of crypto-Jewish descent is still debated.',
     ],
     foundingPeoples: ['Pueblo peoples', 'Diné (Navajo)', 'Apache', 'Genízaros', 'Tlaxcalans', 'Castilians', 'Andalusians', 'Mexican Mestizos', 'Conversos'],
@@ -1695,20 +1695,19 @@ export const AMERICAS_ADMIXTURE_PROFILES: AmericasAdmixtureProfile[] = [
     samples: [
       { label: 'Puerto Rico', shares: { european: 63.7, african: 21.2, indigenous: 15.2 }, source: CITE.via2011 },
       { label: 'Cuba', shares: { european: 72, african: 20, indigenous: 8 }, source: CITE.marcheco2014 },
-      { label: 'Dominicans', shares: { european: 51, african: 42, indigenous: 8 }, source: CITE.bryc2010 },
     ],
     highlight:
       '61.3% of Puerto Ricans in an island-wide survey carry an Indigenous maternal line, though colonial records declared the Taíno extinct.',
     narrative: [
-      'Taíno women survived conquest, forced labor, and epidemics, and their maternal lines persist. About a third of Cubans and roughly 15–30% of Dominicans carry Indigenous mtDNA. “Paper genocide” describes how censuses erased people who were still there.',
+      'Taíno women survived conquest, forced labor, and epidemics, and their maternal lines persist. About a third of Cubans carry one. “Paper genocide” describes how censuses erased people who were still there.',
       'Ancient DNA from the islands shows that the ancestors of the Taíno came from South America and that present-day islanders still carry some of their ancestry.',
-      'Canary Islanders shaped the Spanish side, and brought some Indigenous Canarian (Guanche) DNA. West and Central African ancestry is highest in eastern Puerto Rico, eastern Cuba, and the Dominican Republic.',
+      'Canary Islanders shaped the Spanish side, and brought some Indigenous Canarian (Guanche) DNA. West and Central African ancestry is highest in eastern Puerto Rico, eastern Cuba, and the Dominican Republic. In a study of 182 Dominicans, 38% of paternal lines were African, 59% European or North African, and 3% Indigenous, while maternal lines were mostly African.',
     ],
     foundingPeoples: ['Taíno', 'Canary Islanders', 'Andalusians', 'Yoruba', 'Kongo', 'Akan', 'Mandinka'],
     flyTarget: { lng: -72, lat: 19.5, zoom: 4.8 },
     relatedRouteId: 'african-diaspora-forced-migration',
     wikiLinks: [w('Taíno'), w('Afro-Cubans'), w('Afro–Puerto Ricans'), w('Dominican Republic'), w('Canary Islanders'), w('Guanches'), w('Santería'), w('Anacaona')],
-    citations: [CITE.martinezCruzado2005, CITE.via2011, CITE.marcheco2014, CITE.bryc2010, CITE.fernandes2021, CITE.morenoEstrada2013],
+    citations: [CITE.martinezCruzado2005, CITE.via2011, CITE.marcheco2014, CITE.dAtanasio2020, CITE.fernandes2021, CITE.morenoEstrada2013],
   },
   {
     id: 'admixture-colombia-venezuela',
