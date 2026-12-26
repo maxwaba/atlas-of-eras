@@ -1,0 +1,27 @@
+{
+  "name": "Atlas of Eras — 3D Human History",
+  "short_name": "Atlas of Eras",
+  "description": "210 chapters of human history, from 3.3 million BCE to 2026 CE, on an interactive 3D globe.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070D19",
+  "theme_color": "#070D19",
+  "categories": ["education", "books"],
+  "icons": [
+    {
+      "src": "./icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

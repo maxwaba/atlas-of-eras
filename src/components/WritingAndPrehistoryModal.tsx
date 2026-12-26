@@ -81,6 +81,22 @@ const RANGE = 'h-11 w-full min-w-0 cursor-pointer accent-[#F4C430] md:h-8';
 const pickStyle = (active: boolean) =>
   active ? 'border-[#F4C430]/70 bg-[#F4C430]/15' : 'border-white/10 bg-white/[0.035] hover:border-white/30';
 
+/** Pins a bar to the top of the scroll area and covers the text that passes under it. */
+const PINNED_BAR =
+  "sticky top-0 z-20 -mx-3 border-b border-white/10 bg-[#080E1A]/95 px-3 py-2 backdrop-blur-md after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-gradient-to-b after:from-[#080E1A]/80 after:to-transparent after:content-['']";
+/** A canvas takes 30% of a phone screen. Short landscape screens have no room to pin it. */
+const PINNED_CANVAS = '[&>canvas]:!h-[clamp(190px,30dvh,300px)] [@media(max-height:500px)]:relative';
+
+/**
+ * Keeps a canvas in view on phones while its controls scroll below it. Put the stage directly
+ * inside the column that holds those controls, because a sticky box can't leave its parent.
+ */
+const StickyStage: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div data-lab-stage className={useIsDesktop() ? undefined : `${PINNED_BAR} ${PINNED_CANVAS}`}>
+    {children}
+  </div>
+);
+
 const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <h4 className="font-serif text-[17px] font-semibold leading-snug text-[#FBF6E9]">{children}</h4>
 );
@@ -500,6 +516,7 @@ const MorphLab: React.FC<
   const [playing, setPlaying] = useState(false);
   const [reversed, setReversed] = useState(false);
   const sliderId = useId();
+  const isDesktop = useIsDesktop();
   const copy = LETTERS.find((l) => l.id === letterId)!;
   const wordLetters = useMemo(() => [...word.replace(/ /g, '')].flatMap(romanLettersFor).slice(0, 14), [word]);
   const showWord = mode === 'word' && wordLetters.length > 0;
@@ -509,38 +526,45 @@ const MorphLab: React.FC<
     setPosition(next);
   };
 
+  const letterPicker = (
+    <div key="letters" role="group" aria-label="Letter" className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-1.5 md:grid-cols-[repeat(23,minmax(0,1fr))] md:gap-1">
+      {ROMAN_LETTERS.map((id) => (
+        <button
+          key={id}
+          type="button"
+          data-letter={id}
+          aria-pressed={!showWord && id === letterId}
+          onClick={() => onPickLetter(id)}
+          className={`grid h-11 place-items-center rounded-lg border font-sans text-[17px] font-bold transition md:h-10 md:text-[15px] ${FOCUS_RING} ${pickStyle(!showWord && id === letterId)} ${
+            !showWord && id === letterId ? 'text-[#F4C430]' : 'text-[#F5EFE0]'
+          }`}
+        >
+          {id}
+        </button>
+      ))}
+    </div>
+  );
+  const stageCanvas = (
+    <StickyStage key="stage">
+      <AlphabetMorphCanvas
+        letters={showWord ? wordLetters : [letterId]}
+        position={position}
+        playing={playing}
+        greekReversed={reversed}
+        onScrub={go}
+        onProgress={setPosition}
+        onPlayEnd={() => {
+          setPlaying(false);
+          setPosition(STAGE_COUNT - 1);
+        }}
+      />
+    </StickyStage>
+  );
+
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
       <div className="min-w-0 space-y-3">
-        <div role="group" aria-label="Letter" className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-1.5 md:grid-cols-[repeat(23,minmax(0,1fr))] md:gap-1">
-          {ROMAN_LETTERS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              data-letter={id}
-              aria-pressed={!showWord && id === letterId}
-              onClick={() => onPickLetter(id)}
-              className={`grid h-11 place-items-center rounded-lg border font-sans text-[17px] font-bold transition md:h-10 md:text-[15px] ${FOCUS_RING} ${pickStyle(!showWord && id === letterId)} ${
-                !showWord && id === letterId ? 'text-[#F4C430]' : 'text-[#F5EFE0]'
-              }`}
-            >
-              {id}
-            </button>
-          ))}
-        </div>
-
-        <AlphabetMorphCanvas
-          letters={showWord ? wordLetters : [letterId]}
-          position={position}
-          playing={playing}
-          greekReversed={reversed}
-          onScrub={go}
-          onProgress={setPosition}
-          onPlayEnd={() => {
-            setPlaying(false);
-            setPosition(STAGE_COUNT - 1);
-          }}
-        />
+        {isDesktop ? [letterPicker, stageCanvas] : [stageCanvas, letterPicker]}
 
         <div className={`${CARD} p-2.5 md:p-3`}>
           <label htmlFor={sliderId} className="sr-only">
@@ -807,53 +831,77 @@ const NameWriter: React.FC<{ word: string; onWord: (word: string) => void; onPic
       : [greekSigns, greekSigns];
   const greekSize = fitSize(greekLines[0].length, 44, 15, isDesktop ? 380 : 270);
 
+  const nameInput = (
+    <>
+      <label htmlFor={inputId} className="sr-only">
+        Name or word in Latin letters
+      </label>
+      <input
+        id={inputId}
+        type="text"
+        value={word}
+        maxLength={MAX_WORD_LENGTH}
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        placeholder="Type a name"
+        onChange={(e) => {
+          const cleaned = cleanInput(e.target.value);
+          setRejected(e.target.value.trim() !== '' && cleaned.length < e.target.value.normalize('NFC').length);
+          onWord(cleaned);
+        }}
+        className="min-h-[52px] w-full min-w-0 rounded-xl border border-[#F4C430]/45 bg-[#050C18] px-4 font-sans text-[20px] font-bold tracking-[0.06em] text-[#FBF6E9] outline-none placeholder:font-medium placeholder:tracking-normal placeholder:text-[#E8DFCA]/40 focus:border-[#F4C430] md:flex-1"
+      />
+    </>
+  );
+  const samples = (
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sample words">
+      {SAMPLE_WORDS.map((sample) => (
+        <button
+          key={sample}
+          type="button"
+          aria-pressed={sample === word}
+          onClick={() => {
+            setRejected(false);
+            onWord(sample);
+          }}
+          className={`${QUIET_BUTTON} flex-1 !px-3 !text-[13px] md:flex-none`}
+        >
+          {sample[0] + sample.slice(1).toLowerCase()}
+        </button>
+      ))}
+    </div>
+  );
+  const note = (
+    <Note>
+      {rejected
+        ? 'The converter reads the letters A to Z, so it left out the other characters.'
+        : 'The lab respells the word sound by sound. Real scribes wrote their own language and often chose other signs.'}
+    </Note>
+  );
+
   return (
     <section className="space-y-3" aria-label="Write a name in ancient scripts">
-      <div className={`${CARD} space-y-3 p-4 md:p-5`}>
-        <SectionTitle>Write any name in four ancient scripts</SectionTitle>
-        <div className="flex flex-col gap-2.5 md:flex-row md:items-center">
-          <label htmlFor={inputId} className="sr-only">
-            Name or word in Latin letters
-          </label>
-          <input
-            id={inputId}
-            type="text"
-            value={word}
-            maxLength={MAX_WORD_LENGTH}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            placeholder="Type a name"
-            onChange={(e) => {
-              const cleaned = cleanInput(e.target.value);
-              setRejected(e.target.value.trim() !== '' && cleaned.length < e.target.value.normalize('NFC').length);
-              onWord(cleaned);
-            }}
-            className="min-h-[52px] w-full min-w-0 rounded-xl border border-[#F4C430]/45 bg-[#050C18] px-4 font-sans text-[20px] font-bold tracking-[0.06em] text-[#FBF6E9] outline-none placeholder:font-medium placeholder:tracking-normal placeholder:text-[#E8DFCA]/40 focus:border-[#F4C430] md:flex-1"
-          />
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sample words">
-            {SAMPLE_WORDS.map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                aria-pressed={sample === word}
-                onClick={() => {
-                  setRejected(false);
-                  onWord(sample);
-                }}
-                className={`${QUIET_BUTTON} flex-1 !px-3 !text-[13px] md:flex-none`}
-              >
-                {sample[0] + sample.slice(1).toLowerCase()}
-              </button>
-            ))}
+      {isDesktop ? (
+        <div className={`${CARD} space-y-3 p-5`}>
+          <SectionTitle>Write any name in four ancient scripts</SectionTitle>
+          <div className="flex items-center gap-2.5">
+            {nameInput}
+            {samples}
           </div>
+          {note}
         </div>
-        <Note>
-          {rejected
-            ? 'The converter reads the letters A to Z, so it left out the other characters.'
-            : 'The lab respells the word sound by sound. Real scribes wrote their own language and often chose other signs.'}
-        </Note>
-      </div>
+      ) : (
+        <>
+          <SectionTitle>Write any name in four ancient scripts</SectionTitle>
+          {/* Stays in view, so the cards below change as the visitor types. */}
+          <div data-name-bar className={PINNED_BAR}>
+            {nameInput}
+          </div>
+          {samples}
+          {note}
+        </>
+      )}
 
       {words.length === 0 ? (
         <p className={`${CARD} p-6 text-center font-sans text-[15px] text-[#E8DFCA]/80`}>Type a name to see it in all four scripts.</p>
@@ -1178,19 +1226,31 @@ const REBUS_PUZZLES: RebusPuzzle[] = [
   },
 ];
 
-const RebusBuilder: React.FC = () => {
+/** Puzzle state. It lives above the builder because phones show the canvas in the pinned stage. */
+const useRebus = () => {
   const [puzzleId, setPuzzleId] = useState('english');
   const [picks, setPicks] = useState<string[]>([]);
   const puzzle = REBUS_PUZZLES.find((p) => p.id === puzzleId)!;
   const full = picks.length === puzzle.answer.length;
   const solved = full && picks.every((id, i) => id === puzzle.answer[i]);
-  const tileOf = (id: string) => puzzle.tiles.find((t) => t.id === id)!;
-  const position = REBUS_PUZZLES.indexOf(puzzle);
-  const next = REBUS_PUZZLES[(position + 1) % REBUS_PUZZLES.length];
   const open = (id: string) => {
     setPuzzleId(id);
     setPicks([]);
   };
+  return { puzzle, picks, setPicks, full, solved, open };
+};
+
+/** `stage` holds the canvas on desktop. Phones pin the canvas above this builder instead. */
+const RebusBuilder: React.FC<ReturnType<typeof useRebus> & { stage: React.ReactNode }> = ({
+  puzzle,
+  picks,
+  setPicks,
+  full,
+  solved,
+  open,
+  stage,
+}) => {
+  const next = REBUS_PUZZLES[(REBUS_PUZZLES.indexOf(puzzle) + 1) % REBUS_PUZZLES.length];
 
   return (
     <div className="space-y-3">
@@ -1200,9 +1260,9 @@ const RebusBuilder: React.FC = () => {
             key={p.id}
             type="button"
             data-puzzle={p.id}
-            aria-pressed={p.id === puzzleId}
+            aria-pressed={p.id === puzzle.id}
             onClick={() => open(p.id)}
-            className={`min-h-[48px] min-w-0 rounded-xl border px-1 py-1 text-center font-sans transition ${FOCUS_RING} ${pickStyle(p.id === puzzleId)}`}
+            className={`min-h-[48px] min-w-0 rounded-xl border px-1 py-1 text-center font-sans transition ${FOCUS_RING} ${pickStyle(p.id === puzzle.id)}`}
           >
             <span className="block text-[13.5px] font-semibold leading-tight text-[#F5EFE0]">{p.label}</span>
             <span className="hidden text-[12.5px] leading-tight text-[#E8DFCA]/70 sm:block">{p.date}</span>
@@ -1210,14 +1270,7 @@ const RebusBuilder: React.FC = () => {
         ))}
       </div>
       <p className="font-sans text-[16px] font-semibold leading-snug text-[#FBF6E9]">{puzzle.goal}</p>
-      <RebusCanvas
-        key={puzzle.id}
-        slots={puzzle.answer.length}
-        picked={picks.map(tileOf)}
-        solved={solved}
-        spoken={puzzle.spoken}
-        meaning={puzzle.meaning}
-      />
+      {stage}
       <div className={`grid gap-2 ${puzzle.tiles.length === 3 ? 'grid-cols-3' : 'grid-cols-4'}`} role="group" aria-label="Signs to choose from">
         {puzzle.tiles.map((tile) => (
           <button
@@ -1271,33 +1324,53 @@ const TokenSimulator: React.FC<LabProps> = ({ onOpenWikiSlug, onJump }) => {
   const [flattened, setFlattened] = useState(false);
   const [replay, setReplay] = useState(0);
   const [smoothed, setSmoothed] = useState(0);
+  const rebus = useRebus();
+  const isDesktop = useIsDesktop();
   const copy = WRITING_STEPS[step];
   const change = (kind: TokenKind, by: number) => setLedger((now) => ({ ...now, [kind]: Math.min(MAX_TOKENS, Math.max(0, now[kind] + by)) }));
+
+  const stepPicker = (
+    <div key="steps" role="group" aria-label="Step" className="grid grid-cols-4 gap-1.5 md:gap-2">
+      {WRITING_STEPS.map((s, i) => (
+        <button
+          key={s.title}
+          type="button"
+          data-step={i}
+          aria-pressed={i === step}
+          onClick={() => setStep(i)}
+          className={`min-h-[54px] min-w-0 rounded-xl border px-1.5 py-1.5 text-center font-sans transition md:px-3 md:text-left ${FOCUS_RING} ${pickStyle(i === step)}`}
+        >
+          <span className={`block text-[14px] font-semibold leading-tight ${i === step ? 'text-[#F4C430]' : 'text-[#F5EFE0]'}`}>
+            {i + 1}. {s.title}
+          </span>
+          <span className="block text-[12.5px] leading-tight text-[#E8DFCA]/70">{s.date}</span>
+        </button>
+      ))}
+    </div>
+  );
+  const stageCanvas = (
+    <StickyStage key="stage">
+      {step < 3 ? (
+        <TokenLedgerCanvas step={step as 0 | 1 | 2} ledger={ledger} sealed={sealed} flattened={flattened} replay={replay} smoothed={smoothed} />
+      ) : (
+        <RebusCanvas
+          key={rebus.puzzle.id}
+          slots={rebus.puzzle.answer.length}
+          picked={rebus.picks.map((id) => rebus.puzzle.tiles.find((t) => t.id === id)!)}
+          solved={rebus.solved}
+          spoken={rebus.puzzle.spoken}
+          meaning={rebus.puzzle.meaning}
+        />
+      )}
+    </StickyStage>
+  );
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
       <div className="min-w-0 space-y-3">
-        <div role="group" aria-label="Step" className="grid grid-cols-4 gap-1.5 md:gap-2">
-          {WRITING_STEPS.map((s, i) => (
-            <button
-              key={s.title}
-              type="button"
-              data-step={i}
-              aria-pressed={i === step}
-              onClick={() => setStep(i)}
-              className={`min-h-[54px] min-w-0 rounded-xl border px-1.5 py-1.5 text-center font-sans transition md:px-3 md:text-left ${FOCUS_RING} ${pickStyle(i === step)}`}
-            >
-              <span className={`block text-[14px] font-semibold leading-tight ${i === step ? 'text-[#F4C430]' : 'text-[#F5EFE0]'}`}>
-                {i + 1}. {s.title}
-              </span>
-              <span className="block text-[12.5px] leading-tight text-[#E8DFCA]/70">{s.date}</span>
-            </button>
-          ))}
-        </div>
-
+        {!isDesktop ? [stageCanvas, stepPicker] : step < 3 ? [stepPicker, stageCanvas] : [stepPicker]}
         {step < 3 ? (
           <>
-            <TokenLedgerCanvas step={step as 0 | 1 | 2} ledger={ledger} sealed={sealed} flattened={flattened} replay={replay} smoothed={smoothed} />
             <div className="flex flex-wrap gap-2">
               {step === 0 && (
                 <button type="button" onClick={() => setSealed((v) => !v)} className={`${PRIMARY_BUTTON} flex-1 sm:flex-none`}>
@@ -1360,7 +1433,7 @@ const TokenSimulator: React.FC<LabProps> = ({ onOpenWikiSlug, onJump }) => {
             </div>
           </>
         ) : (
-          <RebusBuilder />
+          <RebusBuilder {...rebus} stage={isDesktop && stageCanvas} />
         )}
       </div>
       <section className={`${CARD} h-fit min-w-0 space-y-3 p-4`}>
@@ -1911,120 +1984,149 @@ const StoneAgeLab: React.FC<LabProps> = ({ onOpenWikiSlug, onJump }) => {
   const strike = () => setStrikes((now) => ({ ...now, [industry.id]: Math.min(total, now[industry.id] + 1) }));
   const setDone = (value: number) => setStrikes((now) => ({ ...now, [industry.id]: value }));
   const edge = industry.edge ? (industry.edge * done) / total : 0;
+  const isDesktop = useIsDesktop();
   const formatEdge = (cm: number) => (cm >= 100 ? `${(cm / 100).toFixed(1)} m` : `${cm < 10 && cm % 1 ? cm.toFixed(1) : Math.round(cm)} cm`);
+
+  const eraPicker = (
+    <div className={`${CARD} p-3 md:p-4`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <label htmlFor={sliderId} className="font-sans text-[14.5px] font-semibold text-[#F5EFE0]">
+          Travel through 3.3 million years
+        </label>
+        <output htmlFor={sliderId} className="font-sans text-[16px] font-bold text-[#F4C430]">{formatAgo(years)}</output>
+      </div>
+      <input
+        id={sliderId}
+        type="range"
+        min={0}
+        max={1000}
+        value={Math.round(yearsToSlider(years))}
+        aria-valuetext={`${formatAgo(years)}, ${industry.name}`}
+        onChange={(e) => setYears(sliderToYears(Number(e.target.value)))}
+        className={RANGE}
+      />
+      <div role="group" aria-label="Toolmaking tradition" className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
+        {INDUSTRIES.map((i) => (
+          <button
+            key={i.id}
+            type="button"
+            data-industry={i.id}
+            aria-pressed={i.id === industry.id}
+            onClick={() => setYears(i.span[0])}
+            className={`min-h-[50px] min-w-0 rounded-xl border px-2.5 py-1.5 text-left font-sans transition ${FOCUS_RING} ${pickStyle(i.id === industry.id)}`}
+          >
+            <span className={`block text-[14px] font-semibold leading-tight ${i.id === industry.id ? 'text-[#F4C430]' : 'text-[#F5EFE0]'}`}>{i.shortName}</span>
+            <span className="block text-[12.5px] leading-tight text-[#E8DFCA]/70">{formatAgo(i.span[0]).replace(' million years ago', ' M years').replace(' years ago', ' years')}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  const stage = (
+    <StickyStage>
+      <LithicToolkitCanvas industry={industry.id} strikes={done} tin={tin} onStrike={strike} />
+    </StickyStage>
+  );
+  const controls = (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={strike} disabled={done >= total} className={`${PRIMARY_BUTTON} flex-1 sm:flex-none`}>
+          {industry.id === 'metal' && done >= total - 1 ? 'Pour' : industry.action}
+        </button>
+        <button type="button" onClick={() => setDone(total)} disabled={done >= total} className={QUIET_BUTTON}>
+          Finish it
+        </button>
+        <button type="button" onClick={() => setDone(0)} disabled={!done} className={QUIET_BUTTON}>
+          ↺ New {industry.id === 'metal' ? 'melt' : 'stone'}
+        </button>
+        <p role="status" className="w-full font-sans text-[14.5px] text-[#E8DFCA] sm:ml-auto sm:w-auto">
+          {industry.edge ? (
+            <>Edge so far: <strong className="text-[#F4C430]">{formatEdge(edge)}</strong> per kg</>
+          ) : industry.id === 'neolithic' ? (
+            <>Ground smooth: <strong className="text-[#F4C430]">{Math.round((done / total) * 100)}%</strong></>
+          ) : (
+            <>Furnace: <strong className="text-[#F4C430]">{furnaceHeat(Math.min(done, total - 1)).toLocaleString('en-US')} °C</strong></>
+          )}
+        </p>
+      </div>
+
+      {industry.id === 'metal' && (
+        <div className={`${CARD} space-y-1 p-3.5`}>
+          <label htmlFor={tinId} className="flex justify-between gap-3 font-sans text-[14.5px] font-semibold text-[#F5EFE0]">
+            Tin in the melt <span className="font-mono text-[#F4C430]">{tin}%</span>
+          </label>
+          <input id={tinId} type="range" min={0} max={12} value={tin} onChange={(e) => setTin(Number(e.target.value))} className={RANGE} />
+          <p className="font-sans text-[14px] leading-snug text-[#E8DFCA]" role="status">
+            Melts at about <strong className="text-white">{meltingPoint(tin).toLocaleString('en-US')} °C</strong>. Hardness after casting: about{' '}
+            <strong className="text-white">{(1 + tin * 0.11).toFixed(1)}×</strong> pure copper.
+          </p>
+          <Note>Rounded values. Hammering the edge hardens both metals further.</Note>
+        </div>
+      )}
+
+      {industry.id === 'blades' && (
+        <div className={`${CARD} space-y-2.5 p-3.5`}>
+          <SectionTitle>A longer arm</SectionTitle>
+          <AtlatlCanvas throws={throws} />
+          <button type="button" onClick={() => setThrows((n) => n + 1)} className={`${PRIMARY_BUTTON} w-full sm:w-auto`}>
+            Throw both
+          </button>
+          <Note>
+            In a 2023 test, novices threw a javelin at {THROW_SPEEDS.hand} m/s and an atlatl dart at {THROW_SPEEDS.atlatl} m/s,
+            about 1.7 times as fast. Without air resistance, that turns {Math.round(throwRange(THROW_SPEEDS.hand))} m into{' '}
+            {Math.round(throwRange(THROW_SPEEDS.atlatl))} m. Experts throw darts faster than 20 m/s.
+          </Note>
+        </div>
+      )}
+    </>
+  );
+  const story = (
+    <section className={`${CARD} h-fit min-w-0 space-y-3 p-4`} aria-live="polite">
+      <div>
+        <SectionTitle>{industry.name}</SectionTitle>
+        <p className="font-sans text-[13.5px] leading-snug text-[#E8DFCA]/75">{industry.dates}<br />{industry.makers}</p>
+      </div>
+      {industry.story.map((p) => (
+        <Prose key={p}>
+          <WikiRichText text={p} onOpenWikiSlug={onOpenWikiSlug} />
+        </Prose>
+      ))}
+      <ul className="space-y-2">
+        {industry.milestones.map(([icon, note]) => (
+          <li key={note} className="flex gap-2.5 font-sans text-[14px] leading-snug text-[#E8DFCA]">
+            <span aria-hidden="true" className="text-[18px] leading-none">{icon}</span>
+            <span>{note}</span>
+          </li>
+        ))}
+      </ul>
+      <WikiChips links={industry.links} onOpenWikiSlug={onOpenWikiSlug} />
+      <JumpButton onJump={onJump} chapterId={industry.chapterId} label={industry.chapterLabel} />
+    </section>
+  );
 
   return (
     <div className="space-y-4">
-      <div className={`${CARD} p-3 md:p-4`}>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <label htmlFor={sliderId} className="font-sans text-[14.5px] font-semibold text-[#F5EFE0]">
-            Travel through 3.3 million years
-          </label>
-          <output htmlFor={sliderId} className="font-sans text-[16px] font-bold text-[#F4C430]">{formatAgo(years)}</output>
-        </div>
-        <input
-          id={sliderId}
-          type="range"
-          min={0}
-          max={1000}
-          value={Math.round(yearsToSlider(years))}
-          aria-valuetext={`${formatAgo(years)}, ${industry.name}`}
-          onChange={(e) => setYears(sliderToYears(Number(e.target.value)))}
-          className={RANGE}
-        />
-        <div role="group" aria-label="Toolmaking tradition" className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
-          {INDUSTRIES.map((i) => (
-            <button
-              key={i.id}
-              type="button"
-              data-industry={i.id}
-              aria-pressed={i.id === industry.id}
-              onClick={() => setYears(i.span[0])}
-              className={`min-h-[50px] min-w-0 rounded-xl border px-2.5 py-1.5 text-left font-sans transition ${FOCUS_RING} ${pickStyle(i.id === industry.id)}`}
-            >
-              <span className={`block text-[14px] font-semibold leading-tight ${i.id === industry.id ? 'text-[#F4C430]' : 'text-[#F5EFE0]'}`}>{i.shortName}</span>
-              <span className="block text-[12.5px] leading-tight text-[#E8DFCA]/70">{formatAgo(i.span[0]).replace(' million years ago', ' M years').replace(' years ago', ' years')}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
-        <div className="min-w-0 space-y-3">
-          <LithicToolkitCanvas industry={industry.id} strikes={done} tin={tin} onStrike={strike} />
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={strike} disabled={done >= total} className={`${PRIMARY_BUTTON} flex-1 sm:flex-none`}>
-              {industry.id === 'metal' && done >= total - 1 ? 'Pour' : industry.action}
-            </button>
-            <button type="button" onClick={() => setDone(total)} disabled={done >= total} className={QUIET_BUTTON}>
-              Finish it
-            </button>
-            <button type="button" onClick={() => setDone(0)} disabled={!done} className={QUIET_BUTTON}>
-              ↺ New {industry.id === 'metal' ? 'melt' : 'stone'}
-            </button>
-            <p role="status" className="w-full font-sans text-[14.5px] text-[#E8DFCA] sm:ml-auto sm:w-auto">
-              {industry.edge ? (
-                <>Edge so far: <strong className="text-[#F4C430]">{formatEdge(edge)}</strong> per kg</>
-              ) : industry.id === 'neolithic' ? (
-                <>Ground smooth: <strong className="text-[#F4C430]">{Math.round((done / total) * 100)}%</strong></>
-              ) : (
-                <>Furnace: <strong className="text-[#F4C430]">{furnaceHeat(Math.min(done, total - 1)).toLocaleString('en-US')} °C</strong></>
-              )}
-            </p>
-          </div>
-
-          {industry.id === 'metal' && (
-            <div className={`${CARD} space-y-1 p-3.5`}>
-              <label htmlFor={tinId} className="flex justify-between gap-3 font-sans text-[14.5px] font-semibold text-[#F5EFE0]">
-                Tin in the melt <span className="font-mono text-[#F4C430]">{tin}%</span>
-              </label>
-              <input id={tinId} type="range" min={0} max={12} value={tin} onChange={(e) => setTin(Number(e.target.value))} className={RANGE} />
-              <p className="font-sans text-[14px] leading-snug text-[#E8DFCA]" role="status">
-                Melts at about <strong className="text-white">{meltingPoint(tin).toLocaleString('en-US')} °C</strong>. Hardness after casting: about{' '}
-                <strong className="text-white">{(1 + tin * 0.11).toFixed(1)}×</strong> pure copper.
-              </p>
-              <Note>Rounded values. Hammering the edge hardens both metals further.</Note>
+      {isDesktop ? (
+        <>
+          {eraPicker}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
+            <div className="min-w-0 space-y-3">
+              {stage}
+              {controls}
             </div>
-          )}
-
-          {industry.id === 'blades' && (
-            <div className={`${CARD} space-y-2.5 p-3.5`}>
-              <SectionTitle>A longer arm</SectionTitle>
-              <AtlatlCanvas throws={throws} />
-              <button type="button" onClick={() => setThrows((n) => n + 1)} className={`${PRIMARY_BUTTON} w-full sm:w-auto`}>
-                Throw both
-              </button>
-              <Note>
-                In a 2023 test, novices threw a javelin at {THROW_SPEEDS.hand} m/s and an atlatl dart at {THROW_SPEEDS.atlatl} m/s,
-                about 1.7 times as fast. Without air resistance, that turns {Math.round(throwRange(THROW_SPEEDS.hand))} m into{' '}
-                {Math.round(throwRange(THROW_SPEEDS.atlatl))} m. Experts throw darts faster than 20 m/s.
-              </Note>
-            </div>
-          )}
-        </div>
-
-        <section className={`${CARD} h-fit min-w-0 space-y-3 p-4`} aria-live="polite">
-          <div>
-            <SectionTitle>{industry.name}</SectionTitle>
-            <p className="font-sans text-[13.5px] leading-snug text-[#E8DFCA]/75">{industry.dates}<br />{industry.makers}</p>
+            {story}
           </div>
-          {industry.story.map((p) => (
-            <Prose key={p}>
-              <WikiRichText text={p} onOpenWikiSlug={onOpenWikiSlug} />
-            </Prose>
-          ))}
-          <ul className="space-y-2">
-            {industry.milestones.map(([icon, note]) => (
-              <li key={note} className="flex gap-2.5 font-sans text-[14px] leading-snug text-[#E8DFCA]">
-                <span aria-hidden="true" className="text-[18px] leading-none">{icon}</span>
-                <span>{note}</span>
-              </li>
-            ))}
-          </ul>
-          <WikiChips links={industry.links} onOpenWikiSlug={onOpenWikiSlug} />
-          <JumpButton onJump={onJump} chapterId={industry.chapterId} label={industry.chapterLabel} />
-        </section>
-      </div>
+        </>
+      ) : (
+        <>
+          <div className="space-y-3">
+            {stage}
+            {eraPicker}
+            {controls}
+          </div>
+          {story}
+        </>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className={`${CARD} min-w-0 space-y-3 p-4`}>
@@ -2126,6 +2228,38 @@ function useScriptFonts() {
   }, []);
 }
 
+/** Closes the phone sheet when the visitor drags its header down far enough, or flicks it. */
+function useSwipeDownToClose(panelRef: React.RefObject<HTMLElement>, onClose: () => void): React.HTMLAttributes<HTMLElement> {
+  const start = useRef<{ y: number; time: number } | null>(null);
+  const movePanel = (offset: number | null) => {
+    if (!panelRef.current) return;
+    panelRef.current.style.translate = offset === null ? '' : `0 ${offset}px`;
+    panelRef.current.style.transitionProperty = offset === null ? '' : 'none';
+  };
+  const release = () => {
+    start.current = null;
+    movePanel(null);
+  };
+  return {
+    onPointerDown: (e) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+      start.current = { y: e.clientY, time: e.timeStamp };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e) => {
+      if (start.current) movePanel(Math.max(0, e.clientY - start.current.y));
+    },
+    onPointerUp: (e) => {
+      if (!start.current) return;
+      const distance = e.clientY - start.current.y;
+      const speed = distance / Math.max(1, e.timeStamp - start.current.time);
+      release();
+      if (distance > 120 || (distance > 40 && speed > 0.6)) onClose();
+    },
+    onPointerCancel: release,
+  };
+}
+
 const LabPanel: React.FC<Omit<WritingAndPrehistoryModalProps, 'isOpen'>> = ({
   initialTab = 'alphabet',
   onClose,
@@ -2139,6 +2273,7 @@ const LabPanel: React.FC<Omit<WritingAndPrehistoryModalProps, 'isOpen'>> = ({
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const swipeProps = useSwipeDownToClose(panelRef, onClose);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useScriptFonts();
@@ -2192,13 +2327,17 @@ const LabPanel: React.FC<Omit<WritingAndPrehistoryModalProps, 'isOpen'>> = ({
           // The atlas listens on window for arrow keys and the search shortcut.
           if (e.key.startsWith('Arrow') || (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.key !== 'Escape')) e.stopPropagation();
         }}
-        className="relative flex h-[100dvh] w-full max-w-[1200px] flex-col overflow-hidden border-[#F4C430]/40 bg-[#080E1A]/[0.98] text-[#E8DFCA] shadow-[0_24px_64px_rgba(0,0,0,0.85)] outline-none backdrop-blur-xl md:h-[min(900px,calc(100dvh-40px))] md:rounded-2xl md:border"
+        className="relative flex h-[100dvh] w-full max-w-[1200px] flex-col overflow-hidden border-[#F4C430]/40 bg-[#080E1A]/[0.98] text-[#E8DFCA] shadow-[0_24px_64px_rgba(0,0,0,0.85)] outline-none backdrop-blur-xl max-md:transition-[translate] max-md:duration-200 motion-reduce:transition-none md:h-[min(900px,calc(100dvh-40px))] md:rounded-2xl md:border"
         style={isDesktop ? panelStyle : undefined}
       >
         <header
-          {...(isDesktop ? dragHandleProps : {})}
-          className="flex shrink-0 items-center gap-3 px-4 pb-1 pt-[max(0.6rem,env(safe-area-inset-top))] md:cursor-grab md:pt-3"
+          {...(isDesktop ? dragHandleProps : swipeProps)}
+          className="relative flex shrink-0 items-center gap-3 px-4 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))] max-md:touch-none max-md:select-none md:cursor-grab md:pt-3"
         >
+          <span
+            aria-hidden="true"
+            className="absolute left-1/2 top-[max(0.25rem,calc(env(safe-area-inset-top)-0.375rem))] h-1 w-10 -translate-x-1/2 rounded-full bg-white/25 md:hidden"
+          />
           <span aria-hidden="true" className="hidden select-none font-mono text-[14px] text-[#E8DFCA]/35 md:block">
             ⋮⋮
           </span>
@@ -2253,7 +2392,7 @@ const LabPanel: React.FC<Omit<WritingAndPrehistoryModalProps, 'isOpen'>> = ({
           id={`${id}-panel`}
           role="tabpanel"
           aria-labelledby={`${id}-tab-${tab}`}
-          className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:px-5 md:pt-4"
+          className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-5 md:pb-[max(1.5rem,env(safe-area-inset-bottom))] md:pt-4"
         >
           {tab === 'alphabet' && <AlphabetLab onOpenWikiSlug={onOpenWikiSlug} onJump={jump} />}
           {tab === 'cradles' && <CradlesLab onOpenWikiSlug={onOpenWikiSlug} onJump={jump} />}
