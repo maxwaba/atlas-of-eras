@@ -18,7 +18,11 @@ import { ArchivalImageFrame } from './ArchivalImageFrame';
  *
  *   const overlays = useHistoricalOverlays(selectedYear, activeEvent);
  *
- *   const globeOverlay = useGlobeOverlay(overlays.visibleIds, migrationRouteId);
+ *   const globeOverlay = useGlobeOverlay(overlays.visibleIds, migrationRouteId, 1, {
+ *     selectedYear,
+ *     showPaleogeography,
+ *     dynamicBorders,
+ *   });
  *
  *   <AtlasGlobe customOverlayGeoJSON={globeOverlay.geojson} … />
  *   <MapsOverlayDrawer
@@ -27,13 +31,23 @@ import { ArchivalImageFrame } from './ArchivalImageFrame';
  *     overlays={overlays}
  *     activeYear={selectedYear}
  *     onFlyToCamera={(camera) => globeRef.current?.flyToCamera(camera)}
+ *     showPaleogeography={showPaleogeography}
+ *     onTogglePaleogeography={() => setShowPaleogeography((v) => !v)}
+ *     paleoPhaseLabel={globeOverlay.paleoPhaseLabel}
+ *     dynamicBorders={dynamicBorders}
+ *     onToggleDynamicBorders={() => setDynamicBorders((v) => !v)}
  *     … />
- *   {!isMapsOpen && (
+ *   {(overlays.visibleIds.length > 0 || globeOverlay.paleoPhaseLabel) && (
  *     <ActiveMapOverlayLegend
  *       overlays={overlays}
  *       onOpenDrawer={() => setIsMapsOpen(true)}
+ *       paleoPhaseLabel={globeOverlay.paleoPhaseLabel}
+ *       dynamicBorders={dynamicBorders}
  *     />
  *   )}
+ *
+ * The legend also shows the climate phase, so render it when `paleoPhaseLabel` is set,
+ * even with no overlay on.
  *
  * To turn on the Overlay Intensity slider, keep a number in state, pass it to both
  * components as `overlayOpacity` with its setter as `onChangeOverlayOpacity`, and pass
@@ -108,6 +122,10 @@ const OverlayIntensitySlider: React.FC<{
     </label>
   );
 };
+
+/** Leaves out colors that only year-synced borders use, unless they're on. */
+const visibleLegendItems = (meta: HistoricalOverlayMeta, dynamicBorders: boolean) =>
+  meta.legendItems.filter((item) => dynamicBorders || !item.dynamicOnly);
 
 const LegendSwatch: React.FC<{ item: HistoricalOverlayLegendItem }> = ({ item }) => (
   <span className="flex items-center gap-1.5 whitespace-nowrap">
@@ -287,10 +305,11 @@ const OverlayRow: React.FC<{
   meta: HistoricalOverlayMeta;
   isVisible: boolean;
   isAuto: boolean;
+  dynamicBorders: boolean;
   onToggle: () => void;
   onFly: () => void;
   onOpenWiki?: (slug: string, title: string) => void;
-}> = ({ meta, isVisible, isAuto, onToggle, onFly, onOpenWiki }) => {
+}> = ({ meta, isVisible, isAuto, dynamicBorders, onToggle, onFly, onOpenWiki }) => {
   const [isWikiOpen, setIsWikiOpen] = useState(false);
 
   return (
@@ -329,7 +348,7 @@ const OverlayRow: React.FC<{
             {meta.description}
           </p>
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[#E8DFCA]/90">
-            {meta.legendItems.map((item) => (
+            {visibleLegendItems(meta, dynamicBorders).map((item) => (
               <LegendSwatch key={item.label} item={item} />
             ))}
           </div>
@@ -366,6 +385,47 @@ const OverlayRow: React.FC<{
     </li>
   );
 };
+
+/** One switch that ties the globe to the timeline year. */
+const TimelineSwitch: React.FC<{
+  title: string;
+  hint: string;
+  color: string;
+  checked: boolean;
+  onToggle: () => void;
+  /** What the switch shows right now. */
+  status?: string | null;
+}> = ({ title, hint, color, checked, onToggle, status }) => (
+  <li className="px-3 py-2.5">
+    <div className="flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-[12px] font-semibold leading-snug text-white">{title}</p>
+        <p className="mt-0.5 text-[10px] leading-snug text-white/60">{hint}</p>
+      </div>
+      <Toggle checked={checked} color={color} label={title} onChange={onToggle} />
+    </div>
+    {checked && status && (
+      <p className="mt-1.5 text-[11px] font-semibold leading-snug" style={{ color }}>
+        {status}
+      </p>
+    )}
+  </li>
+);
+
+const ICE_LEGEND: HistoricalOverlayLegendItem[] = [
+  { label: 'Ice Sheets', color: '#DCEEFF', kind: 'fill' },
+  { label: 'Exposed Land', color: '#D4A373', kind: 'fill' },
+];
+
+/** Names the climate phase on the globe, with its two colors. */
+const PaleoPhasePill: React.FC<{ label: string }> = ({ label }) => (
+  <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-xl border border-[#93C5FD]/45 bg-[#93C5FD]/15 px-2.5 py-1 text-[10px] text-[#E0F2FE]">
+    <span className="min-w-0 font-semibold">{label}</span>
+    {ICE_LEGEND.map((item) => (
+      <LegendSwatch key={item.label} item={item} />
+    ))}
+  </div>
+);
 
 interface GlobeLayerToggle {
   label: string;
@@ -684,6 +744,15 @@ export interface MapsOverlayDrawerProps {
   /** The Wikipedia dots row appears only when this handler is set. */
   showWikiDots?: boolean;
   onToggleWikiDots?: () => void;
+
+  /** Ice sheets and land bridges. The switch appears only when its handler is set. */
+  showPaleogeography?: boolean;
+  onTogglePaleogeography?: () => void;
+  /** `paleoPhaseLabel` from `useGlobeOverlay`. */
+  paleoPhaseLabel?: string | null;
+  /** Borders that follow the year. The switch appears only when its handler is set. */
+  dynamicBorders?: boolean;
+  onToggleDynamicBorders?: () => void;
 }
 
 /** Drag distance, in pixels, that dismisses the phone bottom sheet. */
@@ -710,6 +779,11 @@ export const MapsOverlayDrawer: React.FC<MapsOverlayDrawerProps> = ({
   onToggleGeoPhotoPins,
   showWikiDots = false,
   onToggleWikiDots,
+  showPaleogeography = false,
+  onTogglePaleogeography,
+  paleoPhaseLabel = null,
+  dynamicBorders = false,
+  onToggleDynamicBorders,
 }) => {
   const [openMapIndex, setOpenMapIndex] = useState<number | null>(null);
   const [sheetDrag, setSheetDrag] = useState(0);
@@ -837,6 +911,33 @@ export const MapsOverlayDrawer: React.FC<MapsOverlayDrawerProps> = ({
         </header>
 
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          {(onTogglePaleogeography || onToggleDynamicBorders) && (
+            <section>
+              <SectionHeading title="Follow the timeline" hint={formatYear(activeYear)} />
+              <ul className="divide-y divide-white/10 rounded-xl border border-white/15 bg-white/[0.05]">
+                {onTogglePaleogeography && (
+                  <TimelineSwitch
+                    title="🧊 Ice Age Sheets & Land Bridges"
+                    hint="Auto-renders Laurentide/Fennoscandian ice & Beringia/Sundaland/Doggerland ≤ 6,200 BCE"
+                    color="#93C5FD"
+                    checked={showPaleogeography}
+                    onToggle={onTogglePaleogeography}
+                    status={paleoPhaseLabel}
+                  />
+                )}
+                {onToggleDynamicBorders && (
+                  <TimelineSwitch
+                    title="⏳ Year-Synced Dynamic Borders"
+                    hint="Expands & contracts empires within active overlays as you scrub years"
+                    color="#F4C430"
+                    checked={dynamicBorders}
+                    onToggle={onToggleDynamicBorders}
+                  />
+                )}
+              </ul>
+            </section>
+          )}
+
           <BasemapSection value={mapVisualStyle} onChange={onChangeMapStyle} />
 
           <section>
@@ -882,6 +983,7 @@ export const MapsOverlayDrawer: React.FC<MapsOverlayDrawerProps> = ({
                     meta={meta}
                     isVisible={isVisible}
                     isAuto={autoSync && eraIds.includes(meta.id)}
+                    dynamicBorders={dynamicBorders}
                     onToggle={() => overlays.toggleOverlay(meta.id)}
                     onFly={() => {
                       if (!isVisible) overlays.toggleOverlay(meta.id);
@@ -975,9 +1077,20 @@ export interface ActiveMapOverlayLegendProps {
   onChangeOverlayOpacity?: (val: number) => void;
   /** Replaces the default position classes. */
   positionClassName?: string;
+  /** `paleoPhaseLabel` from `useGlobeOverlay`. Shows a pill, even with no overlay on. */
+  paleoPhaseLabel?: string | null;
+  /** Marks the legend, and adds the colors of border stages, when borders follow the year. */
+  dynamicBorders?: boolean;
+  /**
+   * Accepted so that one set of timeline props fits the drawer and the legend. The
+   * switches themselves live in the drawer.
+   */
+  showPaleogeography?: boolean;
+  onTogglePaleogeography?: () => void;
+  onToggleDynamicBorders?: () => void;
 }
 
-/** Compact legend for the overlays on the globe. Renders nothing when none are. */
+/** Compact legend for what is on the globe. Renders nothing for an unchanged globe. */
 export const ActiveMapOverlayLegend: React.FC<ActiveMapOverlayLegendProps> = ({
   overlays,
   onOpenDrawer,
@@ -986,21 +1099,47 @@ export const ActiveMapOverlayLegend: React.FC<ActiveMapOverlayLegendProps> = ({
   // Phone: centered under the top bar. Larger: under the camera controls, clear of
   // the story panel, the timeline, and the globe.
   positionClassName = 'fixed z-20 top-[3.75rem] left-1/2 -translate-x-1/2 md:top-[9.5rem] md:right-4 md:left-auto md:w-[19rem] md:translate-x-0',
+  paleoPhaseLabel = null,
+  dynamicBorders = false,
 }) => {
   const [isExpanded, setIsExpanded] = useState(() => !isPhoneViewport());
   const active = overlays.visibleIds
     .map((id) => OVERLAY_META_BY_ID.get(id))
     .filter((meta): meta is HistoricalOverlayMeta => Boolean(meta));
 
-  if (active.length === 0) return null;
+  if (active.length === 0 && !paleoPhaseLabel) return null;
+
+  const cardClassName = `pointer-events-auto max-md:w-max max-w-[calc(100vw-1.25rem)] rounded-2xl border border-white/15 bg-[#090F1C]/90 text-[10px] text-[#E8DFCA] shadow-xl backdrop-blur-xl ${positionClassName}`;
+  const openDrawerButton = onOpenDrawer && (
+    <button
+      type="button"
+      onClick={onOpenDrawer}
+      aria-label="Open maps and overlays"
+      title="Open Maps & Overlays"
+      className="shrink-0 cursor-pointer rounded-lg px-1.5 py-1 transition hover:bg-white/15"
+    >
+      🗺️
+    </button>
+  );
+
+  if (active.length === 0) {
+    return (
+      <div className={cardClassName}>
+        <div className="flex items-center gap-1 p-1.5">
+          <div className="min-w-0 flex-1">
+            {paleoPhaseLabel && <PaleoPhasePill label={paleoPhaseLabel} />}
+          </div>
+          {openDrawerButton}
+        </div>
+      </div>
+    );
+  }
 
   const heading =
     active.length === 1 ? active[0].title : `${active.length} map overlays`;
 
   return (
-    <div
-      className={`pointer-events-auto max-md:w-max max-w-[calc(100vw-1.25rem)] rounded-2xl border border-white/15 bg-[#090F1C]/90 text-[10px] text-[#E8DFCA] shadow-xl backdrop-blur-xl ${positionClassName}`}
-    >
+    <div className={cardClassName}>
       <div className="flex items-center gap-1.5 py-1.5 pr-1.5 pl-3">
         <button
           type="button"
@@ -1012,7 +1151,7 @@ export const ActiveMapOverlayLegend: React.FC<ActiveMapOverlayLegendProps> = ({
           {!isExpanded && (
             <span aria-hidden="true" className="flex shrink-0 gap-0.5">
               {active
-                .flatMap((meta) => meta.legendItems)
+                .flatMap((meta) => visibleLegendItems(meta, dynamicBorders))
                 .slice(0, 5)
                 .map((item) => (
                   <span
@@ -1031,21 +1170,21 @@ export const ActiveMapOverlayLegend: React.FC<ActiveMapOverlayLegendProps> = ({
               Auto
             </span>
           )}
+          {dynamicBorders && (
+            <span
+              role="img"
+              aria-label="Borders follow the selected year"
+              title="Borders follow the selected year"
+              className="shrink-0"
+            >
+              ⏳
+            </span>
+          )}
           <span aria-hidden="true" className="shrink-0 text-white/60">
             {isExpanded ? '▴' : '▾'}
           </span>
         </button>
-        {onOpenDrawer && (
-          <button
-            type="button"
-            onClick={onOpenDrawer}
-            aria-label="Open maps and overlays"
-            title="Open Maps & Overlays"
-            className="shrink-0 cursor-pointer rounded-lg px-1.5 py-1 transition hover:bg-white/15"
-          >
-            🗺️
-          </button>
-        )}
+        {openDrawerButton}
         <button
           type="button"
           onClick={overlays.clear}
@@ -1054,6 +1193,12 @@ export const ActiveMapOverlayLegend: React.FC<ActiveMapOverlayLegendProps> = ({
           ✕ Clear Overlay
         </button>
       </div>
+
+      {paleoPhaseLabel && (
+        <div className="px-1.5 pb-1.5">
+          <PaleoPhasePill label={paleoPhaseLabel} />
+        </div>
+      )}
 
       {isExpanded && (
         <div className="max-h-[30dvh] space-y-1.5 overflow-y-auto border-t border-white/10 px-3 py-2">
@@ -1066,7 +1211,7 @@ export const ActiveMapOverlayLegend: React.FC<ActiveMapOverlayLegendProps> = ({
                 <p className="mb-0.5 font-semibold text-white/60">{meta.title}</p>
               )}
               <div className="flex flex-wrap gap-x-3 gap-y-1">
-                {meta.legendItems.map((item) => (
+                {visibleLegendItems(meta, dynamicBorders).map((item) => (
                   <LegendSwatch key={item.label} item={item} />
                 ))}
               </div>

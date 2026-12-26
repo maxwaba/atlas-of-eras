@@ -14,6 +14,10 @@ import type { HistoricalOverlayId } from './historicalOverlayEras';
  *             glow (boolean)
  *   labels    overlayId, label, color, size, kind ('region' | 'line' | 'place')
  *
+ * Features also carry `validYears`, `fadeYears`, and `view` when they belong to part of an
+ * era. Pass a year and `dynamicBorders` to draw each overlay as it stood in that year; see
+ * `OVERLAY_ERAS`. Without them, the function returns every overlay in full.
+ *
  * Give the MapLibre layers a shared id prefix (for example
  * `historical-overlay-`) and add that prefix to the skip list in
  * `applyDocumentaryMapStyle`, so basemap restyling leaves them alone.
@@ -38,6 +42,8 @@ export interface HistoricalOverlayLegendItem {
   label: string;
   color: string;
   kind: 'fill' | 'line';
+  /** The color appears only while borders follow the year. */
+  dynamicOnly?: boolean;
 }
 
 export interface HistoricalOverlayMeta {
@@ -114,6 +120,7 @@ export const HISTORICAL_OVERLAY_META: HistoricalOverlayMeta[] = [
       { label: 'Han & Tang China', color: '#FACC15', kind: 'fill' },
       { label: 'Umayyad–Abbasid Caliphate', color: '#10B981', kind: 'fill' },
       { label: 'Mongol Empire (1279)', color: '#38BDF8', kind: 'fill' },
+      { label: 'Byzantine Empire', color: '#C084FC', kind: 'fill', dynamicOnly: true },
       { label: 'Silk Road', color: '#FDE68A', kind: 'line' },
     ],
     defaultCamera: { lng: 58, lat: 36, zoom: 2.2, pitch: 24, bearing: 0 },
@@ -261,6 +268,7 @@ export const HISTORICAL_OVERLAY_META: HistoricalOverlayMeta[] = [
       { label: 'USSR', color: '#EF4444', kind: 'fill' },
       { label: 'Warsaw Pact', color: '#F97316', kind: 'fill' },
       { label: 'NATO in Europe', color: '#3B82F6', kind: 'fill' },
+      { label: 'Post-Soviet Republics', color: '#2DD4BF', kind: 'fill', dynamicOnly: true },
       { label: 'Iron Curtain', color: '#FFFDF7', kind: 'line' },
       { label: 'Trans-Siberian & Baikonur', color: '#FDE047', kind: 'line' },
     ],
@@ -423,6 +431,22 @@ function buildSiteCircle([lng, lat]: LngLat, radiusKm: number): LngLat[] {
 
 type LabelKind = 'region' | 'line' | 'place';
 
+/** First and last year, inclusive. Negative years are BCE. */
+type YearWindow = [startYear: number, endYear: number];
+
+/** When a feature appears while borders follow the timeline. */
+interface FeatureTiming {
+  /** Without it, the feature appears throughout the overlay's era. */
+  validYears?: YearWindow;
+  /** Years over which the feature fades in after its start and out before its end. */
+  fadeYears?: number;
+  /** Limits a feature to the full overlay or to year-synced borders. */
+  view?: 'static' | 'dynamic';
+}
+
+/** Marks a border that still stands. */
+const TODAY = 2026;
+
 interface LineStyle {
   width?: number;
   opacity?: number;
@@ -436,6 +460,7 @@ interface OverlaySite {
   at: LngLat;
   /** Second line of the label. */
   note?: string;
+  validYears?: YearWindow;
 }
 
 const LABEL_SIZE: Record<LabelKind, number> = { region: 13, line: 11, place: 10.5 };
@@ -445,8 +470,33 @@ class OverlayBuilder {
   private readonly polygons: Feature<Polygon>[] = [];
   private readonly lines: Feature<LineString>[] = [];
   private readonly labels: Feature<Point>[] = [];
+  private timing: FeatureTiming = {};
 
   constructor(private readonly overlayId: HistoricalOverlayId) {}
+
+  /** Dates the features added after this call. The full overlay also shows them. */
+  during(validYears: YearWindow, fadeYears = 0) {
+    this.timing = { validYears, ...(fadeYears > 0 && { fadeYears }) };
+    return this;
+  }
+
+  /** Like `during`, for a border that only year-synced borders show. */
+  stage(validYears: YearWindow, fadeYears = 0) {
+    this.during(validYears, fadeYears).timing.view = 'dynamic';
+    return this;
+  }
+
+  /** Limits the features added after this call to the full overlay. */
+  staticOnly() {
+    this.timing = { view: 'static' };
+    return this;
+  }
+
+  /** Removes the dates from the features added after this call. */
+  always() {
+    this.timing = {};
+    return this;
+  }
 
   /** Adds a territory from encoded polygons in `TERRITORY_SHAPES`. */
   territory(shape: keyof typeof TERRITORY_SHAPES, name: string, color: string, opacity: number) {
@@ -459,7 +509,7 @@ class OverlayBuilder {
   polygon(id: string, name: string, color: string, opacity: number, rings: LngLat[][]) {
     this.polygons.push({
       type: 'Feature',
-      properties: { overlayId: this.overlayId, id, name, color, opacity },
+      properties: { overlayId: this.overlayId, id, name, color, opacity, ...this.timing },
       geometry: { type: 'Polygon', coordinates: rings },
     });
     return this;
@@ -485,6 +535,7 @@ class OverlayBuilder {
           opacity,
           lineStyle: dashed ? 'dashed' : 'solid',
           glow,
+          ...this.timing,
         },
         geometry: { type: 'LineString', coordinates: part },
       });
@@ -498,7 +549,13 @@ class OverlayBuilder {
   }
 
   /** Adds a circle with a label at its center. */
-  site({ name, at, note }: OverlaySite, color: string, radiusKm: number, kind: LabelKind = 'place') {
+  site(
+    { name, at, note, validYears }: OverlaySite,
+    color: string,
+    radiusKm: number,
+    kind: LabelKind = 'place'
+  ) {
+    if (validYears) this.during(validYears);
     return this.polygon(`site-${slugify(name)}`, name, color, 0.5, [
       buildSiteCircle(at, radiusKm),
     ]).label(kind, at, note ? `${name}\n${note}` : name, color);
@@ -507,7 +564,14 @@ class OverlayBuilder {
   label(kind: LabelKind, at: LngLat, label: string, color: string) {
     this.labels.push({
       type: 'Feature',
-      properties: { overlayId: this.overlayId, label, color, kind, size: LABEL_SIZE[kind] },
+      properties: {
+        overlayId: this.overlayId,
+        label,
+        color,
+        kind,
+        size: LABEL_SIZE[kind],
+        ...this.timing,
+      },
       geometry: { type: 'Point', coordinates: at },
     });
     return this;
@@ -539,10 +603,14 @@ function buildHomininRanges(): HistoricalOverlayGeoJSON {
   const kelp = '#2DD4BF';
 
   return new OverlayBuilder('hominin-ranges')
+    .during([-400000, -38000], 20000)
     .territory('neanderthal', 'Neanderthal range', neanderthal, 0.26)
+    .during([-200000, -30000], 20000)
     .territory('denisovan', 'Denisovan range (fossil and sediment DNA evidence)', denisovan, 0.28)
     .territory('denisovanIsles', 'Denisovan range (inferred from living people’s DNA)', denisovan, 0.15)
+    .during([-300000, -9000], 30000)
     .territory('sapiens', 'Early Homo sapiens range in Africa', sapiens, 0.24)
+    .during([-34000, -9000])
     .polygon('beringia', 'Beringia land bridge at the glacial maximum', beringia, 0.3, [
       densify([
         [172, 69.9], [176, 71.6], [182, 72.8], [190, 72.9], [197, 72.2], [202, 71.4],
@@ -550,12 +618,14 @@ function buildHomininRanges(): HistoricalOverlayGeoJSON {
         [183, 59.6], [179.4, 61.4], [177, 62.6], [172, 64.4], [172, 69.9],
       ]),
     ])
+    .during([-200000, -45000])
     .line('gateway-sinai', 'Northern gateway: Nile, Sinai & Levant', gateway, [
       [31.6, 24.4], [32.4, 27.4], [32.7, 29.9], [34.4, 30.8], [35.5, 32.4], [36.8, 34.8], [39.4, 36.9],
     ], { width: 3, glow: true })
     .line('gateway-bab-el-mandeb', 'Southern gateway: Bab-el-Mandeb & Arabian coast', gateway, [
       [40.4, 9.4], [42.4, 11.7], [43.4, 12.6], [45, 13.4], [49, 14.6], [53, 16.8], [57.4, 19.6], [58.8, 22.6], [56.4, 25.2], [57.6, 26.8], [62, 26], [67, 25.4],
     ], { width: 3, glow: true })
+    .always()
     .line('wallace-line', 'Wallace Line', faunal, [
       [114.6, -11.2], [115.72, -9], [115.78, -8.2], [116.6, -6.2], [117.8, -3.4], [118.6, 0],
       [119.8, 2.6], [122.6, 4.1], [125.4, 4.75], [127.6, 5.8], [129.4, 7.2],
@@ -569,9 +639,11 @@ function buildHomininRanges(): HistoricalOverlayGeoJSON {
       [121.4, -12.6], [126, -10.6], [129.6, -9.2], [131.5, -8.8], [133.2, -7], [133.6, -5.6],
       [132, -4.2], [130.9, -2.9], [129.1, -1.4], [128.9, -0.4], [129, 0.9], [129.6, 2.6], [131, 4.4],
     ], { width: 1.8, dashed: true })
+    .during([-11800, -9000])
     .line('ice-free-corridor', 'Ice-free corridor (open by c. 13,800 years ago)', corridor, [
       [-161, 65.8], [-150, 65], [-139, 64.4], [-128.5, 61], [-120.4, 57], [-114.6, 52.4], [-111.4, 48], [-106.4, 42.4], [-103.6, 36.4],
     ], { width: 2.6, dashed: true })
+    .during([-16000, -9000])
     .line('pacific-kelp-highway', 'Pacific Kelp Highway', kelp, [
       [156.2, 49.6], [160.4, 52], [165.4, 53.4], [169.4, 55], [173, 59], [179, 60.6], [184, 60.2],
       [188, 57.6], [192, 55.4], [196.4, 53.8], [202, 54.6], [206, 56], [209, 58], [213, 59.2],
@@ -580,45 +652,58 @@ function buildHomininRanges(): HistoricalOverlayGeoJSON {
       [256, 17.6], [263, 14.6], [270, 12.2], [276, 7.2], [278.4, 3], [278.3, -2.6], [278, -6],
       [281.4, -11.4], [284.6, -16.4], [288.4, -20.4], [288.6, -28], [286, -35], [285.2, -41.6],
     ], { width: 2.8, dashed: true, glow: true })
+    .during([-400000, -38000])
     .label('region', [38, 48.6], 'NEANDERTHAL RANGE\nc. 400,000–40,000 years ago', neanderthal)
+    .during([-75000, -38000])
     .label('place', [44.2, 36.8], 'Shanidar Cave', neanderthal)
+    .during([-400000, -38000])
     .label('place', [7, 51.2], 'Neander Valley', neanderthal)
+    .during([-200000, -30000])
     .label('region', [101, 40.4], 'DENISOVAN RANGE\nAltai to Tibet to Southeast Asia', denisovan)
     .label('place', [84.7, 51.4], 'Denisova Cave', denisovan)
     .label('place', [102.6, 35.4], 'Baishiya Karst Cave', denisovan)
+    .during([-300000, -9000])
     .label('region', [29, -14.6], 'EARLY HOMO SAPIENS\nAfrica-wide by c. 300,000 years ago', sapiens)
     .label('place', [-8.9, 31.9], 'Jebel Irhoud', sapiens)
+    .during([-233000, -9000])
     .label('place', [36, 4.8], 'Omo Kibish', sapiens)
+    .during([-100000, -70000])
     .label('place', [21.2, -34.4], 'Blombos Cave', sapiens)
+    .during([-34000, -9000])
     .label('region', [-171, 64.2], 'BERINGIA\nLand bridge at the glacial maximum', beringia)
+    .during([-200000, -45000])
     .label('line', [30.4, 28.6], 'SINAI GATEWAY', gateway)
     .label('line', [47.4, 11.2], 'BAB-EL-MANDEB GATEWAY', gateway)
+    .always()
     .label('line', [117.4, -5.4], 'WALLACE LINE', faunal)
     .label('line', [118.2, 14.6], 'HUXLEY LINE', faunal)
     .label('line', [131.4, -7.4], 'LYDEKKER LINE\nWallacea meets Sahul', faunal)
+    .during([-11800, -9000])
     .label('line', [-117.4, 55], 'ICE-FREE CORRIDOR', corridor)
+    .during([-16000, -9000])
     .label('line', [-133.8, 49.4], 'PACIFIC KELP HIGHWAY', kelp)
+    .during([-12500, -9000])
     .label('place', [-73.2, -41.5], 'Monte Verde', kelp)
     .build();
 }
 
 /** Key early finds in the four cradles of writing. */
 const EARLY_WRITING_SITES: OverlaySite[] = [
-  { name: 'Uruk', at: [45.64, 31.32] },
-  { name: 'Abydos', at: [31.92, 26.19] },
-  { name: 'Yinxu, Anyang', at: [114.32, 36.12] },
-  { name: 'Cascajal Block', at: [-94.7, 17.8], note: 'c. 900 BCE (debated)' },
-  { name: 'Monte Albán', at: [-96.77, 17.04], note: 'c. 500 BCE' },
-  { name: 'San Bartolo', at: [-89.35, 17.53], note: 'c. 300 BCE' },
+  { name: 'Uruk', at: [45.64, 31.32], validYears: [-3400, 75] },
+  { name: 'Abydos', at: [31.92, 26.19], validYears: [-3300, 400] },
+  { name: 'Yinxu, Anyang', at: [114.32, 36.12], validYears: [-1300, TODAY] },
+  { name: 'Cascajal Block', at: [-94.7, 17.8], note: 'c. 900 BCE (debated)', validYears: [-900, 1550] },
+  { name: 'Monte Albán', at: [-96.77, 17.04], note: 'c. 500 BCE', validYears: [-500, 1550] },
+  { name: 'San Bartolo', at: [-89.35, 17.53], note: 'c. 300 BCE', validYears: [-300, 1550] },
 ];
 
 const MEGALITH_SITES: OverlaySite[] = [
-  { name: 'Antequera', at: [-4.55, 37.02], note: 'c. 3700 BCE' },
-  { name: 'Los Millares', at: [-2.52, 36.96], note: 'From c. 3200 BCE' },
-  { name: 'Carnac', at: [-3.06, 47.6], note: 'From c. 4500 BCE' },
-  { name: 'Stonehenge', at: [-1.83, 51.18], note: 'From c. 3000 BCE' },
-  { name: 'Newgrange', at: [-6.48, 53.69], note: 'c. 3200 BCE' },
-  { name: 'Ġgantija, Malta', at: [14.27, 36.05], note: 'c. 3600 BCE' },
+  { name: 'Antequera', at: [-4.55, 37.02], note: 'c. 3700 BCE', validYears: [-3700, -1200] },
+  { name: 'Los Millares', at: [-2.52, 36.96], note: 'From c. 3200 BCE', validYears: [-3200, -1200] },
+  { name: 'Carnac', at: [-3.06, 47.6], note: 'From c. 4500 BCE', validYears: [-4500, -1200] },
+  { name: 'Stonehenge', at: [-1.83, 51.18], note: 'From c. 3000 BCE', validYears: [-3000, -1200] },
+  { name: 'Newgrange', at: [-6.48, 53.69], note: 'c. 3200 BCE', validYears: [-3200, -1200] },
+  { name: 'Ġgantija, Malta', at: [14.27, 36.05], note: 'c. 3600 BCE', validYears: [-3600, -1200] },
 ];
 
 function buildCradles(): HistoricalOverlayGeoJSON {
@@ -634,66 +719,113 @@ function buildCradles(): HistoricalOverlayGeoJSON {
   const trunk = { width: 2.8, glow: true };
 
   const builder = new OverlayBuilder('cradles-of-writing-agriculture')
+    .during([-4800, -1200], 200)
     .territory('megalithic', 'Megalith builders of the Atlantic and western Mediterranean', megaliths, 0.2)
+    .during([-9600, TODAY])
     .territory('cropFertileCrescent', 'Fertile Crescent: wheat, barley, sheep, and cattle', crops, 0.3)
+    .during([-7000, TODAY], 400)
     .territory('cropYangtze', 'Yangtze basin: rice', crops, 0.3)
+    .during([-6500, TODAY], 400)
     .territory('cropYellowRiver', 'Yellow River basin: millet', crops, 0.3)
+    .during([-7000, TODAY], 400)
     .territory('cropNewGuinea', 'New Guinea Highlands: taro and banana', crops, 0.34)
+    .during([-2500, TODAY], 200)
     .territory('cropSahel', 'West African Sahel: pearl millet', crops, 0.28)
+    .during([-7000, TODAY], 400)
     .territory('cropMesoamerica', 'Balsas valley and Oaxaca: maize, squash, and beans', americanCrops, 0.34)
+    .during([-6000, TODAY], 400)
     .territory('cropAndes', 'Central Andes: potato, quinoa, and llama', americanCrops, 0.34)
+    .during([-3000, TODAY], 400)
     .territory('cropEasternWoodlands', 'Eastern North America: squash and sunflower', americanCrops, 0.3)
+    .during([-2600, -1900], 100)
     .territory('scriptIndus', 'Indus Valley: undeciphered seals', undeciphered, 0.24)
+    .during([600, 1550], 100)
     .territory('quipuAndes', 'Andean quipu zone: records on knotted cords', undeciphered, 0.24)
+    .during([-3400, 75], 100)
     .territory('writingSumer', 'Sumer: cuneiform', writing, 0.42)
+    .during([-3300, 400], 100)
     .territory('writingEgypt', 'Nile valley and delta: Egyptian hieroglyphs', writing, 0.42)
+    .during([-1300, TODAY])
     .territory('writingAnyang', 'Shang heartland: oracle-bone script', writing, 0.42)
+    .during([-900, 1550], 100)
     .territory('writingMesoamerica', 'Oaxaca, Veracruz, and the Maya lowlands: Mesoamerican scripts', writing, 0.34)
+    .during([-1900, -1000], 100)
     .line('alphabet-sinai-phoenicia', 'First alphabet: Serabit el-Khadem to Tyre and Byblos', sinai, [
       [33.46, 29.04], [33.9, 30.2], [34.5, 31.1], [34.85, 31.56], [35.1, 32.4], [35.35, 33.2],
       [35.5, 33.6], [35.72, 34.12],
     ], trunk)
+    .during([-1100, 500], 100)
     .lane('alphabet-tyre-crete', 'Phoenician alphabet: Tyre to Cyprus and Crete', phoenician, trunk)
+    .during([-800, 500], 50)
     .lane('alphabet-crete-athens', 'Greek alphabet: Crete to Athens', phoenician, trunk)
+    .during([-750, 500], 50)
     .lane('alphabet-athens-rome', 'Latin alphabet: Greek letters to Cumae and Rome', phoenician, trunk)
+    .during([-814, 500], 50)
     .lane('alphabet-crete-carthage', 'Phoenician alphabet: Crete to Carthage', phoenician, trunk)
     .lane('alphabet-carthage-gades', 'Phoenician alphabet: Carthage to Gades', phoenician, trunk)
+    .during([-800, 500], 100)
     .line('aramaic-script-road', 'Aramaic script: Damascus to Babylon, Persia, and Taxila', aramaic, [
       [36.3, 33.5], [38.27, 34.55], [40.9, 34.5], [42.8, 33.6], [44.42, 32.54], [46.4, 32.6],
       [48.25, 32.19], [50.4, 31], [52.89, 29.93], [57, 30.3], [61.5, 31], [65.7, 31.6],
       [67.8, 33.4], [69.2, 34.5], [71.7, 34.15], [72.79, 33.75],
     ], trunk)
     // Region labels sit beside their sites, because the globe hides labels that collide.
+    .during([-3400, 75])
     .label('region', [47.6, 28.7], 'SUMER\nProto-cuneiform, c. 3300 BCE', writing)
+    .during([-3300, 400])
     .label('region', [26, 20.6], 'NILE VALLEY\nEgyptian hieroglyphs, c. 3250 BCE', writing)
+    .during([-1300, TODAY])
     .label('region', [114.4, 33.5], 'SHANG CHINA\nOracle-bone script, c. 1250 BCE', writing)
+    .during([-900, 1550])
     .label('region', [-92.6, 20.4], 'MESOAMERICA\nOlmec, Zapotec & Maya scripts, c. 900–300 BCE', writing)
+    .during([-9600, TODAY])
     .label('region', [42.6, 39.9], 'FERTILE CRESCENT\nWheat, barley, sheep & cattle, c. 9500 BCE', crops)
+    .during([-7000, TODAY])
     .label('region', [115.2, 29.9], 'YANGTZE BASIN\nRice, c. 7000 BCE', crops)
+    .during([-6500, TODAY])
     .label('region', [106.4, 38], 'YELLOW RIVER BASIN\nMillet, c. 6500 BCE', crops)
+    .during([-7000, TODAY])
     .label('region', [141.6, -4.2], 'NEW GUINEA HIGHLANDS\nTaro & banana, c. 7000 BCE', crops)
+    .during([-2500, TODAY])
     .label('region', [-4.2, 15.2], 'WEST AFRICAN SAHEL\nPearl millet, c. 2500 BCE', crops)
+    .during([-7000, TODAY])
     .label('region', [-101.4, 19], 'BALSAS & OAXACA\nMaize, squash & beans, c. 7000 BCE', americanCrops)
+    .during([-6000, TODAY])
     .label('region', [-68.4, -18], 'CENTRAL ANDES\nPotato, quinoa & llama, c. 6000 BCE', americanCrops)
+    .during([-3000, TODAY])
     .label('region', [-87, 37.4], 'EASTERN NORTH AMERICA\nSquash & sunflower, c. 3000 BCE', americanCrops)
+    .during([-4800, -1200])
     .label('region', [-13.6, 46.4], 'ATLANTIC & MEDITERRANEAN MEGALITHS\nc. 4500–2000 BCE', megaliths)
+    .during([-2600, -1900])
     .label('region', [69.4, 25.4], 'INDUS VALLEY\nUndeciphered seals, c. 2600 BCE', undeciphered)
+    .during([600, 1550])
     .label('region', [-75.4, -12.6], 'ANDEAN QUIPU ZONE\nFirmly dated from the first millennium CE', undeciphered)
+    .during([-1100, 500])
     .label('line', [19.4, 34.4], 'PHOENICIAN ALPHABET SEAWAY\nc. 1050–600 BCE', phoenician)
+    .during([-800, 500])
     .label('line', [58.6, 31.4], 'ARAMAIC SCRIPT ROAD\nParent of Kharosthi, probable model for Brahmi', aramaic)
+    .during([-1900, -1000])
     .label('place', [33.46, 29.04], 'Serabit el-Khadem\nFirst alphabet, c. 1850 BCE', sinai)
+    .during([-1100, 500])
     .label('place', [35.65, 34.12], 'Byblos', phoenician)
     .label('place', [35.2, 33.27], 'Tyre\n22 letters, c. 1050 BCE', phoenician)
+    .during([-800, 500])
     .label('place', [23.73, 37.98], 'Athens\nGreek vowels, c. 750 BCE', phoenician)
+    .during([-750, 500])
     .label('place', [14.05, 40.85], 'Cumae', phoenician)
+    .during([-600, 500])
     .label('place', [12.48, 41.89], 'Rome\nLatin alphabet, from c. 600 BCE', phoenician)
+    .during([-814, 500])
     .label('place', [10.32, 36.85], 'Carthage', phoenician)
     .label('place', [-6.3, 36.53], 'Gades (Cádiz)', phoenician)
+    .during([-800, 500])
     .label('place', [36.3, 33.5], 'Damascus', aramaic)
     .label('place', [44.42, 32.54], 'Babylon', aramaic)
     .label('place', [52.89, 29.93], 'Persepolis', aramaic)
     .label('place', [72.79, 33.75], 'Taxila, Gandhara', aramaic)
+    .during([-7000, TODAY])
     .label('place', [144.33, -5.78], 'Kuk Swamp', crops)
+    .during([-9600, -8000])
     .label('place', [38.92, 37.22], 'Göbekli Tepe\nFrom c. 9500 BCE', stone);
   for (const site of EARLY_WRITING_SITES) builder.site(site, writing, 60);
   for (const site of MEGALITH_SITES) builder.site(site, stone, 45);
@@ -705,34 +837,110 @@ function buildAncientEmpires(): HistoricalOverlayGeoJSON {
   const china = '#FACC15';
   const caliphate = '#10B981';
   const mongol = '#38BDF8';
+  const byzantium = '#C084FC';
   const silkRoad = '#FDE68A';
 
   return new OverlayBuilder('ancient-empires')
+    .stage([1206, 1218])
+    .territory('mongolHomeland', 'Mongolia united under Genghis Khan, 1206 CE', mongol, 0.28)
+    .stage([1219, 1235])
+    .territory('mongolGenghis', 'Mongol Empire at the death of Genghis Khan, 1227 CE', mongol, 0.22)
+    .stage([1236, 1258])
+    .territory('mongolOgedei', 'Mongol Empire after the campaigns in Rus, c. 1241 CE', mongol, 0.2)
+    .during([1259, 1368])
     .territory('mongol', 'Mongol Empire and its khanates, 1279 CE', mongol, 0.17)
+    .stage([661, 710])
+    .territory('caliphateEarly', 'Umayyad Caliphate, 661 CE', caliphate, 0.24)
+    .stage([756, 945])
+    .territory('abbasid', 'Abbasid Caliphate and its eastern emirates, c. 850 CE', caliphate, 0.22)
+    .stage([946, 1258])
+    .territory('abbasidIraq', 'Iraq under the later Abbasid caliphs', caliphate, 0.3)
+    .during([711, 755])
     .territory('caliphate', 'Umayyad–Abbasid Caliphate, c. 750 CE', caliphate, 0.22)
+    .stage([-250, -147])
+    .territory('romeItaly', 'Roman Republic, c. 250 BCE', rome, 0.32)
+    .stage([-146, -31])
+    .territory('romeRepublic', 'Roman Republic, c. 100 BCE', rome, 0.3)
+    .stage([-30, 42])
+    .territory('romeAugustus', 'Roman Empire at the death of Augustus, 14 CE', rome, 0.28)
+    .stage([396, 476])
+    .territory('romeWest', 'Western Roman Empire, 395–476 CE', rome, 0.22)
+    .stage([396, 636])
+    .territory('romeEast', 'Eastern Roman Empire, 395–636 CE', byzantium, 0.27)
+    .stage([637, 1203])
+    .territory('byzantine', 'Byzantine Empire, c. 1025 CE', byzantium, 0.27)
+    .stage([1204, 1453])
+    .territory('byzantineLate', 'Late Byzantine Empire, c. 1265 CE', byzantium, 0.32)
+    .during([43, 395])
     .territory('rome', 'Roman Empire under Trajan, 117 CE', rome, 0.27)
+    .stage([-206, -122])
+    .territory('hanEarly', 'Early Han China', china, 0.24)
+    .stage([618, 762])
+    .territory('hanTang', 'Tang China with the Western Regions', china, 0.24)
+    .stage([763, 907])
+    .territory('hanEarly', 'Tang China after the An Lushan rebellion', china, 0.24)
+    .during([-121, 220])
     .territory('hanTang', 'Han and Tang China with the Western Regions', china, 0.24)
+    .during([-130, 1453], 40)
     .line('silk-road', 'Silk Road trunk route', silkRoad, [
       [108.94, 34.27], [103.8, 36.06], [98.5, 39.7], [94.66, 40.14], [89.2, 42.9], [82.9, 41.7], [75.99, 39.47], [71.8, 40.4], [66.97, 39.65], [61.8, 37.66], [58.4, 36.3], [51.4, 35.6], [48.5, 34.8], [44.4, 33.3], [40.6, 34.9], [38.27, 34.55], [36.2, 36.2],
     ], { width: 2.6, dashed: true, glow: true })
     .line('silk-road-southern-tarim', 'Silk Road southern Tarim branch', silkRoad, [
       [94.66, 40.14], [88.2, 39], [82.7, 37.1], [79.9, 37.1], [77.2, 38.4], [75.99, 39.47],
     ], { width: 1.8, dashed: true })
+    .stage([-250, -31])
+    .label('region', [7.6, 43.4], 'ROMAN REPUBLIC', rome)
+    .stage([-30, 42])
+    .label('region', [4.6, 46.4], 'ROMAN EMPIRE\nUnder Augustus', rome)
+    .stage([396, 476])
+    .label('region', [4.6, 46.4], 'WESTERN ROMAN EMPIRE', rome)
+    .stage([396, 1453])
+    .label('region', [31.6, 39.2], 'BYZANTINE EMPIRE\nThe Roman Empire in the east', byzantium)
+    .stage([330, 1453])
+    .label('place', [28.98, 41.01], 'Constantinople', byzantium)
+    .during([43, 395])
     .label('region', [4.6, 46.4], 'ROMAN EMPIRE\nGreatest extent, 117 CE', rome)
+    .during([-30, 476])
     .label('region', [17.6, 34.8], 'MARE NOSTRUM', rome)
+    .during([-250, 476])
     .label('place', [12.5, 41.9], 'Rome', rome)
+    .during([-146, 476])
     .label('place', [-4, 39.4], 'Hispania', rome)
+    .during([43, 410])
     .label('place', [-1.4, 52.4], 'Britannia', rome)
+    .during([116, 363])
     .label('place', [42.2, 36.6], 'Mesopotamia', rome)
+    .stage([-206, 220])
+    .label('region', [112.8, 29.2], 'HAN CHINA\n206 BCE – 220 CE', china)
+    .stage([618, 907])
+    .label('region', [112.8, 29.2], 'TANG CHINA\n618–907 CE', china)
+    .staticOnly()
     .label('region', [112.8, 29.2], 'HAN & TANG CHINA\n206 BCE – 907 CE', china)
+    .during([-206, 907])
     .label('place', [108.9, 34.3], 'Chang’an', china)
+    .during([-130, 1453])
     .label('line', [87.4, 40.9], 'SILK ROAD', silkRoad)
+    .stage([661, 710])
+    .label('region', [46, 24.4], 'UMAYYAD CALIPHATE\nFrom 661 CE', caliphate)
+    .stage([756, 945])
+    .label('region', [46, 24.4], 'ABBASID CALIPHATE\nFrom 750 CE', caliphate)
+    .stage([946, 1258])
+    .label('region', [42, 30.4], 'ABBASID CALIPHS\nBaghdad, to 1258 CE', caliphate)
+    .during([711, 755])
     .label('region', [46, 24.4], 'UMAYYAD–ABBASID CALIPHATE\nc. 750 CE', caliphate)
+    .during([661, 750])
     .label('place', [36.3, 33.5], 'Damascus', caliphate)
+    .during([762, 1258])
     .label('place', [44.4, 33.3], 'Baghdad', caliphate)
+    .during([711, 755])
     .label('place', [-4.8, 37.9], 'Córdoba · al-Andalus', caliphate)
+    .stage([1206, 1258])
+    .label('region', [97, 50.4], 'MONGOL EMPIRE\nFounded 1206 CE', mongol)
+    .during([1259, 1368])
     .label('region', [79, 51.6], 'MONGOL EMPIRE\nGreatest extent, 1279 CE', mongol)
+    .during([1235, 1368])
     .label('place', [102.8, 47.2], 'Karakorum', mongol)
+    .during([1271, 1368])
     .label('place', [116.4, 39.9], 'Khanbaliq (Dadu)', mongol)
     .build();
 }
@@ -746,41 +954,91 @@ function buildIberianAmericas(): HistoricalOverlayGeoJSON {
   const treaty = '#FFFDF7';
 
   return new OverlayBuilder('iberian-americas-viceroyalties')
+    .stage([1494, 1520])
+    .territory('spanishCaribbean', 'Spanish settlements in the Caribbean', newSpain, 0.32)
+    .stage([1521, 1597])
+    .territory('newSpainCore', 'New Spain in the 16th century', newSpain, 0.3)
+    .stage([1598, 1768])
+    .territory('newSpainNorth', 'New Spain after the founding of New Mexico, 1598', newSpain, 0.28)
+    .during([1769, 1821])
     .territory('newSpain', 'Viceroyalty of New Spain', newSpain, 0.28)
+    .during([1565, 1821])
     .territory('philippines', 'Philippines (governed through New Spain)', newSpain, 0.28)
+    .stage([1542, 1716])
+    .territory('newGranada', 'Northern South America, governed from Lima until 1717', peru, 0.22)
+    .during([1717, 1819])
     .territory('newGranada', 'Viceroyalty of New Granada', newGranada, 0.3)
+    .during([1542, 1824])
     .territory('peru', 'Viceroyalty of Peru', peru, 0.3)
+    .stage([1542, 1775])
+    .territory('rioPlata', 'Charcas and the Plata, governed from Lima until 1776', peru, 0.2)
+    .during([1776, 1816])
     .territory('rioPlata', 'Viceroyalty of the Río de la Plata', plata, 0.28)
     .territory('patagonia', 'Patagonia (claimed by Spain, held by Indigenous nations)', plata, 0.1)
+    .during([1500, 1822])
     .territory('brazilCoast', 'Brazil east of the 1494 Tordesillas line', brazil, 0.38)
+    .during([1750, 1822])
     .territory('brazilInterior', 'Brazil’s interior, recognized by the 1750 Treaty of Madrid', brazil, 0.2)
+    .during([1494, 1750])
     .line('tordesillas-brazil', 'Treaty of Tordesillas line, 1494', treaty, [
       [-46.62, 3], [-46.62, -28],
     ], { width: 2.2, dashed: true, glow: true })
+    .during([1535, 1821])
     .label('region', [-103.4, 25.6], 'VICEROYALTY OF NEW SPAIN\n1535–1821', newSpain)
+    .during([1521, 1821])
     .label('place', [-99.13, 19.43], 'Mexico City', newSpain)
+    .during([1610, 1821])
     .label('place', [-105.94, 35.69], 'Santa Fe', newSpain)
+    .during([1519, 1821])
     .label('place', [-82.37, 23.1], 'Havana', newSpain)
+    .during([1565, 1821])
     .label('place', [-81.4, 28.4], 'La Florida', newSpain)
+    .during([1769, 1821])
     .label('place', [-119.6, 36.6], 'Alta California', newSpain)
+    .during([1565, 1821])
     .label('region', [122, 12.6], 'PHILIPPINES\nGoverned through New Spain', newSpain)
+    .during([1717, 1819])
     .label('region', [-70, 5.2], 'VICEROYALTY OF NEW GRANADA\nEst. 1717', newGranada)
+    .during([1538, 1819])
     .label('place', [-74.07, 4.71], 'Santafé de Bogotá', newGranada)
+    .during([1542, 1824])
     .label('region', [-75.6, -9.2], 'VICEROYALTY OF PERU\nEst. 1542', peru)
+    .during([1535, 1824])
     .label('place', [-77.04, -12.05], 'Lima', peru)
+    .during([1541, 1818])
     .label('place', [-70.65, -33.45], 'Santiago', peru)
+    .during([1776, 1816])
     .label('region', [-63.6, -27.2], 'VICEROYALTY OF THE\nRÍO DE LA PLATA · Est. 1776', plata)
+    .during([1580, 1816])
     .label('place', [-58.38, -34.6], 'Buenos Aires', plata)
+    .during([1545, 1824])
     .label('place', [-65.75, -19.58], 'Potosí', plata)
+    .always()
     .label('region', [-69.4, -45], 'PATAGONIA\nMapuche & Tehuelche lands', plata)
+    .during([1534, 1822])
     .label('region', [-40.6, -9], 'ESTADO DO BRASIL\nCoastal capitanias from 1534', brazil)
+    .during([1549, 1822])
     .label('place', [-38.5, -12.97], 'Salvador da Bahia', brazil)
+    .during([1565, 1822])
     .label('place', [-43.2, -22.9], 'Rio de Janeiro', brazil)
+    .during([1750, 1822])
     .label('region', [-57.4, -5.6], 'GRÃO-PARÁ & THE INTERIOR\nTreaty of Madrid, 1750', brazil)
+    .during([1616, 1822])
     .label('place', [-48.5, -1.45], 'Belém', brazil)
+    .during([1494, 1750])
     .label('line', [-46.62, -17.4], 'TORDESILLAS LINE · 1494', treaty)
     .build();
 }
+
+/** Axis Europe year by year. `axisEurope` itself covers 1942. */
+const AXIS_STAGES: [year: number, shape: keyof typeof TERRITORY_SHAPES, when: string][] = [
+  [1939, 'axis1939', 'December 1939'],
+  [1940, 'axis1940', 'December 1940'],
+  [1941, 'axis1941', 'December 1941'],
+  [1943, 'axis1943', 'December 1943'],
+  [1944, 'axis1944', 'December 1944'],
+  [1945, 'axis1945', 'March 1945'],
+];
 
 function buildWorldWarTwo(): HistoricalOverlayGeoJSON {
   const axis = '#F59E0B';
@@ -789,59 +1047,152 @@ function buildWorldWarTwo(): HistoricalOverlayGeoJSON {
   const western = '#60A5FA';
   const pacific = '#22D3EE';
 
-  return new OverlayBuilder('ww2-theaters')
+  const builder = new OverlayBuilder('ww2-theaters')
+    .during([1942, 1942])
     .territory('axisEurope', 'Axis and Axis-occupied Europe and North Africa, November 1942', axis, 0.34)
+    .during([1942, 1943])
     .territory('japanPerimeter', 'Japanese defensive perimeter, mid-1942', japan, 0.1)
+    .stage([1939, 1941])
+    .territory('japan1939', 'Japan, Korea, Taiwan, Manchukuo, and occupied China, 1939–1941', japan, 0.3)
+    .stage([1945, 1945])
+    .territory('japan1945', 'Japan and the territory it still held in spring 1945', japan, 0.24)
+    .during([1942, 1944])
     .territory('japanOccupied', 'Imperial Japan and occupied territory, mid-1942', japan, 0.3)
+    .stage([1939, 1939])
+    .line('invasion-poland', 'Invasion of Poland, September 1939', axis, [
+      [14.6, 52.2], [17.6, 52], [20.9, 52.2],
+    ], { width: 3, glow: true })
+    .stage([1940, 1940])
+    .line('invasion-france', 'Campaign in the West, May–June 1940', axis, [
+      [6.6, 50.4], [4.95, 49.7], [1.8, 50.1], [2.35, 48.86],
+    ], { width: 3, glow: true })
+    .stage([1941, 1941])
+    .line('barbarossa-north', 'Barbarossa: Army Group North, 1941', axis, [
+      [22, 55], [24.1, 56.6], [28.3, 57.8], [30, 59.4],
+    ], { width: 3, glow: true })
+    .line('barbarossa-center', 'Barbarossa: Army Group Center, 1941', axis, [
+      [23.6, 52.1], [27.5, 53.9], [32, 54.8], [36.4, 55.6],
+    ], { width: 3, glow: true })
+    .line('barbarossa-south', 'Barbarossa: Army Group South, 1941', axis, [
+      [24, 50.2], [30.4, 50.3], [36.2, 50], [39.2, 47.3],
+    ], { width: 3, glow: true })
+    .stage([1943, 1945])
+    .line('soviet-advance', 'Soviet advance: Stalingrad to Berlin, 1943–1945', soviet, [
+      [44.5, 48.7], [36.2, 50], [30.5, 50.45], [22.6, 51.2], [21, 52.2], [13.4, 52.5],
+    ], { width: 3.4, glow: true })
+    .line('italy-advance', 'Western Allies in Italy, 1943–1945', western, [
+      [14.5, 37], [15.5, 38.2], [14.9, 40.6], [13.8, 41.5], [12.5, 41.9], [11.3, 44.4],
+    ], { width: 2.8, glow: true })
+    .during([1941, 1943])
     .line('eastern-front', 'Eastern Front turning line, 1941–1943', soviet, [
       [30.3, 59.7], [31.4, 58.6], [32.6, 57], [34.4, 56.3], [36.8, 56], [36.7, 54.4], [36.1, 53], [36.2, 51.7], [39.1, 51.6], [42.6, 49.6], [44.5, 48.7],
     ], { width: 3.4, glow: true })
+    .during([1944, 1945])
     .line('normandy-to-elbe', 'Western Allies: Normandy to the Elbe, 1944–1945', western, [
       [-1.2, 50.5], [-0.8, 49.35], [2.35, 48.86], [5.72, 50], [7.24, 50.58], [9.6, 51.3], [13, 51.56],
     ], { width: 3.4, glow: true })
+    .during([1943, 1945])
     .line('central-pacific-axis', 'Central Pacific axis, 1943–1945', pacific, [
       [202, 21], [194, 17], [184, 8.6], [175, 2.6], [173.2, 1.9], [170, 5.4], [167.6, 8.4],
       [162.6, 11.4], [153, 13.6], [146.6, 15.4], [143.4, 20.4], [141.7, 24.7], [135, 25.6],
       [128.6, 26.2],
     ], { width: 3, glow: true })
+    .during([1942, 1944])
     .line('southwest-pacific-axis', 'Southwest Pacific axis, 1942–1944', pacific, [
       [160.2, -9], [157.6, -7.1], [155.6, -5.2], [153.6, -2.4], [149, -0.7], [145, -1.4], [141, -2.1],
       [136, 0.2], [130.6, 2.4], [128, 4.4], [127.2, 8], [126.2, 10.6], [125.4, 10.6],
     ], { width: 3, dashed: true, glow: true })
+    .during([1942, 1942])
     .label('region', [12.6, 47], 'AXIS EUROPE\nNovember 1942', axis)
+    .during([1940, 1942])
     .label('region', [18, 28], 'AXIS NORTH AFRICA', axis)
+    .during([1942, 1942])
     .label('place', [28.95, 30.8], 'El Alamein', western)
+    .during([1941, 1944])
     .label('place', [30.3, 59.93], 'Leningrad', soviet)
+    .during([1941, 1942])
     .label('place', [37.6, 55.75], 'Moscow', soviet)
+    .during([1943, 1943])
     .label('place', [36.2, 51.7], 'Kursk', soviet)
+    .during([1942, 1943])
     .label('place', [44.5, 48.7], 'Stalingrad', soviet)
+    .during([1941, 1943])
     .label('line', [41, 53.6], 'EASTERN FRONT\nTURNING LINE', soviet)
+    .stage([1944, 1945])
+    .label('line', [26.4, 50.2], 'SOVIET ADVANCE\nStalingrad to Berlin', soviet)
+    .during([1944, 1945])
     .label('line', [-1.8, 49.9], 'NORMANDY · JUNE 1944', western)
+    .during([1945, 1945])
     .label('place', [13, 51.56], 'Torgau on the Elbe', western)
+    .during([1942, 1943])
     .label('region', [146, 6.4], 'JAPANESE PERIMETER\nMid-1942', japan)
+    .during([1939, 1945])
     .label('place', [139.7, 35.7], 'Tokyo', japan)
     .label('place', [125.3, 43.9], 'Manchukuo', japan)
+    .during([1942, 1945])
     .label('place', [106.8, -6.2], 'Dutch East Indies', japan)
+    .during([1943, 1945])
     .label('line', [178, 7.4], 'CENTRAL PACIFIC AXIS', pacific)
+    .during([1942, 1944])
     .label('line', [151, -3.4], 'SOUTHWEST PACIFIC AXIS', pacific)
+    .during([1941, 1945])
     .label('place', [-157.9, 21.3], 'Pearl Harbor', pacific)
+    .during([1942, 1943])
     .label('place', [160.1, -9.6], 'Guadalcanal', pacific)
-    .label('place', [141.3, 24.8], 'Iwo Jima', pacific)
-    .build();
+    .during([1945, 1945])
+    .label('place', [141.3, 24.8], 'Iwo Jima', pacific);
+
+  for (const [year, shape, when] of AXIS_STAGES) {
+    builder
+      .stage([year, year])
+      .territory(shape, `Axis and Axis-occupied territory, ${when}`, axis, 0.34)
+      .label('region', [12.6, 47], `AXIS EUROPE\n${when}`, axis);
+  }
+  return builder.build();
 }
 
 function buildColdWar(): HistoricalOverlayGeoJSON {
   const ussr = '#EF4444';
   const pact = '#F97316';
   const nato = '#3B82F6';
+  const postSoviet = '#2DD4BF';
   const curtain = '#FFFDF7';
   const rail = '#FDE047';
 
   return new OverlayBuilder('ussr-cold-war')
+    .stage([1922, 1939])
+    .territory('ussr1922', 'Soviet Union within its 1922–1939 borders', ussr, 0.28)
+    .stage([1991, TODAY])
+    .territory('postSoviet', 'Independent post-Soviet republics, from 1991', postSoviet, 0.22)
+    .during([1940, 1991])
     .territory('ussr', 'Union of Soviet Socialist Republics', ussr, 0.28)
+    .during([1955, 1991])
     .territory('warsawPact', 'Warsaw Pact', pact, 0.34)
+    .during([1955, 1968])
     .territory('albania', 'Albania (Warsaw Pact member until 1968)', pact, 0.16)
+    .stage([1949, TODAY])
+    .territory('natoFounders', 'NATO founders in Europe, 1949', nato, 0.28)
+    .stage([1952, TODAY])
+    .territory('natoSouthEast', 'Greece and Turkey, NATO members from 1952', nato, 0.28)
+    .stage([1955, TODAY])
+    .territory('natoWestGermany', 'West Germany, NATO member from 1955', nato, 0.28)
+    .stage([1982, TODAY])
+    .territory('natoSpain', 'Spain, NATO member from 1982', nato, 0.28)
+    .stage([1990, TODAY])
+    .territory('natoEastGermany', 'Eastern Germany, in NATO from 1990', nato, 0.28)
+    .stage([1999, TODAY])
+    .territory('nato1999', 'Poland, Czechia, and Hungary, NATO members from 1999', nato, 0.28)
+    .stage([2004, TODAY])
+    .territory('nato2004', 'Baltic states, Slovakia, Slovenia, Romania, and Bulgaria, NATO members from 2004', nato, 0.28)
+    .stage([2009, TODAY])
+    .territory('nato2009', 'Albania and Croatia, NATO members from 2009', nato, 0.28)
+    .stage([2020, TODAY])
+    .territory('natoBalkans', 'Montenegro, from 2017, and North Macedonia, from 2020', nato, 0.28)
+    .stage([2024, TODAY])
+    .territory('natoNordic', 'Finland, from 2023, and Sweden, from 2024', nato, 0.28)
+    .staticOnly()
     .territory('natoEurope', 'NATO members in Europe', nato, 0.28)
+    .during([1946, 1989])
     .line('iron-curtain', 'Iron Curtain: Baltic to the Adriatic', curtain, [
       [10.9, 54], [10.95, 53.57], [10.6, 53.37], [11.09, 53.14], [11.26, 52.88], [10.76, 52.79],
       [11.08, 52.23], [10.66, 52.04], [10.65, 51.58], [9.95, 51.38], [10.23, 51.18], [9.91, 50.69],
@@ -854,51 +1205,69 @@ function buildColdWar(): HistoricalOverlayGeoJSON {
     .line('iron-curtain-baltic', 'Iron Curtain: Baltic coast to Stettin', curtain, [
       [10.9, 54], [11.6, 54.4], [12.6, 54.75], [13.6, 54.85], [14.3, 54.3], [14.3, 53.9], [14.55, 53.43],
     ], { width: 2.4, dashed: true, glow: true })
+    .always()
     .line('trans-siberian', 'Trans-Siberian Railway', rail, [
       [37.62, 55.76], [39.87, 57.63], [49.67, 58.6], [56.25, 58.01], [60.6, 56.84], [65.53, 57.15], [73.37, 54.99], [82.92, 55.03], [92.87, 56.01], [98, 55.9], [104.28, 52.29], [107.6, 51.83], [113.5, 52.03], [119.8, 53.7], [124, 54], [128.5, 50.9], [132.9, 48.8], [135.07, 48.48], [131.9, 43.12],
     ], { width: 2.4 })
+    .during([1955, TODAY])
     .line('baikonur-corridor', 'Moscow–Baikonur–Tashkent railway corridor', rail, [
       [37.62, 55.76], [45, 53.2], [50.15, 53.2], [55.1, 51.77], [58.4, 50], [61.67, 46.8], [63.3, 45.62], [65.5, 44.85], [69.24, 41.3],
     ], { width: 2, dashed: true })
+    .stage([1992, TODAY])
+    .label('region', [92, 63.4], 'POST-SOVIET REPUBLICS\nIndependent from 1991', postSoviet)
+    .during([1922, 1991])
     .label('region', [92, 63.4], 'SOVIET UNION (USSR)\n15 republics, 1922–1991', ussr)
+    .always()
     .label('place', [37.62, 55.76], 'Moscow', ussr)
     .label('place', [131.9, 43.12], 'Vladivostok', ussr)
+    .during([1922, 1991])
     .label('place', [31.4, 49], 'Ukrainian SSR', ussr)
     .label('place', [67.5, 48.4], 'Kazakh SSR', ussr)
+    .during([1955, 1991])
     .label('region', [21.6, 50.4], 'WARSAW PACT\n1955–1991', pact)
+    .during([1949, TODAY])
     .label('region', [0.6, 46.2], 'NATO IN EUROPE\nEst. 1949', nato)
+    .during([1946, 1989])
     .label('line', [12.2, 49.1], 'IRON CURTAIN\nStettin to Trieste', curtain)
+    .stage([1961, 1988])
+    .label('place', [13.4, 52.52], 'Berlin Wall, from 1961', curtain)
+    .during([1989, 1991])
     .label('place', [13.4, 52.52], 'Berlin Wall falls, 1989', curtain)
+    .during([1946, 1989])
     .label('place', [14.55, 53.43], 'Stettin', curtain)
     .label('place', [13.77, 45.65], 'Trieste', curtain)
+    .always()
     .label('line', [87.6, 55.7], 'TRANS-SIBERIAN RAILWAY', rail)
+    .during([1955, TODAY])
     .label('place', [63.3, 45.96], 'Baikonur Cosmodrome', rail)
     .build();
 }
 
-const SPACEPORTS: [string, LngLat][] = [
-  ['Baikonur', [63.34, 45.96]],
-  ['Cape Canaveral', [-80.6, 28.5]],
-  ['Kourou', [-52.77, 5.24]],
-  ['Vandenberg', [-120.6, 34.74]],
-  ['Boca Chica (Starbase)', [-97.16, 26]],
-  ['Jiuquan', [100.3, 40.96]],
-  ['Tanegashima', [130.97, 30.4]],
-  ['Satish Dhawan', [80.23, 13.72]],
+/** Name, position, and the first year of launches. */
+const SPACEPORTS: [string, LngLat, number][] = [
+  ['Baikonur', [63.34, 45.96], 1957],
+  ['Cape Canaveral', [-80.6, 28.5], 1957],
+  ['Kourou', [-52.77, 5.24], 1968],
+  ['Vandenberg', [-120.6, 34.74], 1958],
+  ['Boca Chica (Starbase)', [-97.16, 26], 2019],
+  ['Jiuquan', [100.3, 40.96], 1960],
+  ['Tanegashima', [130.97, 30.4], 1969],
+  ['Satish Dhawan', [80.23, 13.72], 1971],
 ];
 
-const AI_AND_CHIP_HUBS: [string, LngLat][] = [
-  ['Silicon Valley', [-122.1, 37.4]],
-  ['Toronto', [-79.38, 43.65]],
-  ['London', [-0.13, 51.51]],
-  ['Paris', [2.35, 48.86]],
-  ['CERN · birthplace of the Web', [6.05, 46.23]],
-  ['ASML · Eindhoven', [5.4, 51.41]],
-  ['TSMC · Hsinchu', [121, 24.78]],
-  ['Seoul', [126.98, 37.57]],
-  ['Tokyo', [139.69, 35.69]],
-  ['Beijing', [116.4, 39.9]],
-  ['Shenzhen', [114.06, 22.54]],
+/** Name, position, and the year each center took up chips, networks, or AI. */
+const AI_AND_CHIP_HUBS: [string, LngLat, number][] = [
+  ['Silicon Valley', [-122.1, 37.4], 1957],
+  ['Toronto', [-79.38, 43.65], 2012],
+  ['London', [-0.13, 51.51], 2010],
+  ['Paris', [2.35, 48.86], 2015],
+  ['CERN · birthplace of the Web', [6.05, 46.23], 1989],
+  ['ASML · Eindhoven', [5.4, 51.41], 1984],
+  ['TSMC · Hsinchu', [121, 24.78], 1987],
+  ['Seoul', [126.98, 37.57], 1983],
+  ['Tokyo', [139.69, 35.69], 1957],
+  ['Beijing', [116.4, 39.9], 1999],
+  ['Shenzhen', [114.06, 22.54], 1987],
 ];
 
 /** One ISS orbit: 51.6° inclination, 92.9 minutes, drifting west as Earth turns. */
@@ -926,6 +1295,7 @@ function buildModernInfrastructure(): HistoricalOverlayGeoJSON {
   const geo = '#A3E635';
 
   const builder = new OverlayBuilder('space-internet-ai-infra')
+    .during([1988, 2002])
     .line('cable-tat-8-uk', 'TAT-8: New Jersey to Cornwall', cable, [
       [-73.9, 39.55], [-71, 39.6], [-65, 40.4], [-56, 42.6], [-46, 45.4], [-35, 48.4], [-24, 50.2],
       [-14, 50.6], [-8, 50.5], [-5, 50.85],
@@ -933,26 +1303,32 @@ function buildModernInfrastructure(): HistoricalOverlayGeoJSON {
     .line('cable-tat-8-france', 'TAT-8: branch to Brittany', cable, [
       [-14, 50.6], [-9, 48.9], [-5.6, 48], [-4.7, 47.6],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([2018, TODAY])
     .line('cable-marea', 'MAREA: Virginia to Bilbao', cable, [
       [-75.7, 36.8], [-71, 37.2], [-62, 38.6], [-50, 40.8], [-38, 42.8], [-26, 44.2], [-14, 44.6],
       [-6, 44.4], [-3.1, 43.6],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([2010, TODAY])
     .line('cable-unity', 'Unity: Chiba to Los Angeles', cable, [
       [140.1, 34.7], [144, 35.4], [152, 38], [164, 41.4], [176, 43.4], [188, 44], [200, 43.2],
       [212, 41], [224, 37.8], [234, 34.6], [240, 33.5], [241.4, 33.7],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([2016, TODAY])
     .line('cable-faster', 'FASTER: Japan to Oregon', cable, [
       [137.2, 34.1], [141.2, 33.6], [146, 36.6], [156, 41.6], [168, 45.4], [180, 47.4], [194, 48],
       [208, 47.2], [222, 45], [232, 43.4], [235.4, 43.2],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([2000, TODAY])
     .line('cable-southern-cross', 'Southern Cross: Sydney to California by way of New Zealand, Fiji, and Hawaii', cable, [
       [151.6, -33.9], [158, -34.6], [166, -35.2], [172.2, -34], [175.4, -34.6], [178.6, -31],
       [180.2, -24], [179.4, -19.2], [182.5, -17.2], [188, -9], [195, 4], [200.4, 16], [200.9, 20.4],
       [201.1, 21.6], [202, 22.5], [208, 25.6], [218, 30], [230, 34], [237.2, 35.3], [239, 35],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([1989, TODAY])
     .line('cable-hawaii-japan', 'Hawaii to Japan', cable, [
       [202.4, 22.4], [190, 27], [176, 31], [160, 33.6], [148, 34.2], [141.2, 33.6],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([1999, TODAY])
     .line('cable-sea-me-we-east', 'SEA-ME-WE: Singapore to Suez', cable, [
       [103.95, 1.18], [103.55, 1.12], [102.6, 1.65], [101.4, 2.55], [100.2, 3.7], [98.6, 5.1],
       [96.6, 6.2], [94, 6.2], [88, 5.4], [82, 5.3], [79.4, 5.7], [76, 8], [73.4, 13.4], [71.6, 17.8],
@@ -964,6 +1340,7 @@ function buildModernInfrastructure(): HistoricalOverlayGeoJSON {
       [32.4, 31.6], [30.6, 32.2], [26, 33.4], [21, 35], [17, 36], [15.6, 36.4], [12.6, 36.4],
       [11.4, 37.6], [9.4, 38.2], [7.6, 39.4], [6.2, 41.4], [5.4, 43.1],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([1997, TODAY])
     .line('cable-asia-korea', 'Intra-Asia: Singapore to Busan', cable, [
       [103.95, 1.18], [104.7, 1.5], [105.6, 3.6], [108.4, 7], [111, 11], [113.4, 16], [114.6, 20.8],
       [116.6, 21.6], [119.6, 21.2], [121.6, 21.4], [122.6, 23.6], [123.6, 27], [125.6, 30.6],
@@ -972,13 +1349,16 @@ function buildModernInfrastructure(): HistoricalOverlayGeoJSON {
     .line('cable-asia-japan', 'Intra-Asia: East China Sea to Chiba', cable, [
       [125.6, 30.6], [129.6, 29.6], [133.6, 31.4], [137.2, 33.6], [139.4, 34.5], [140.1, 34.7],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([2021, TODAY])
     .line('cable-ellalink', 'EllaLink: Sines to Fortaleza', cable, [
       [-9.1, 37.9], [-12, 36], [-15.6, 33.4], [-20, 28], [-24, 21.6], [-26.4, 16], [-29, 9],
       [-33, 2.4], [-36.6, -1.8], [-38.35, -3.55],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([2018, TODAY])
     .line('cable-sacs', 'SACS: Luanda to Fortaleza', cable, [
       [13.05, -8.8], [8, -8.6], [-2, -7.4], [-14, -6], [-26, -4.2], [-34, -3], [-38.2, -3.5],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([2002, TODAY])
     .line('cable-west-africa-north', 'West Africa: Lisbon to Lagos', cable, [
       [-9.6, 38.5], [-11.6, 35.6], [-13.4, 32], [-16.6, 29.6], [-19, 27.2], [-18.9, 21], [-18.6, 16],
       [-18.2, 14.2], [-18, 11], [-15.4, 8], [-11.6, 5.2], [-7.4, 3.6], [-2, 4], [3.2, 5.6],
@@ -988,38 +1368,54 @@ function buildModernInfrastructure(): HistoricalOverlayGeoJSON {
       [3.2, 5.6], [5.4, 3.4], [6.4, -1], [9.2, -6], [10.8, -10], [10.6, -16], [12, -22.5], [13.8, -28],
       [16.4, -32.4], [18.2, -33.7],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([2009, TODAY])
     .line('cable-east-africa', 'East Africa: KwaZulu-Natal to Djibouti', cable, [
       [32.6, -29], [33.6, -27], [35.4, -25.6], [37, -22], [38.2, -19], [41.2, -15.8], [41.3, -12],
       [40.6, -8], [40.1, -5.4], [40.2, -4.3], [42, -2.8], [45.2, 0.8], [48.6, 4], [51.2, 8],
       [52.4, 11.4], [51.2, 12.6], [47.6, 12.1], [44.6, 11.95], [43.5, 11.85],
     ], { width: 1.8, opacity: 0.85, glow: true })
+    .during([1998, TODAY])
     .line('iss-ground-track', 'ISS ground track, one 51.6° orbit', iss, buildIssGroundTrack(-150), {
       width: 1.8,
       opacity: 0.75,
       dashed: true,
     })
+    .during([1964, TODAY])
     .line('geostationary-belt', 'Geostationary belt, 35,786 km above the Equator', geo, [
       [-180, 0], [180, 0],
     ], { width: 1.6, opacity: 0.6, dashed: true })
+    .during([1988, 2002])
     .label('line', [-42, 46.8], 'TAT-8 · FIRST TRANSATLANTIC FIBER, 1988', cable)
+    .during([2018, TODAY])
     .label('line', [-44, 41.2], 'MAREA · VIRGINIA–BILBAO', cable)
+    .during([1989, TODAY])
     .label('line', [-172, 43.2], 'TRANSPACIFIC FIBER · JAPAN–U.S.', cable)
+    .during([2000, TODAY])
     .label('line', [-172.6, -9.6], 'SOUTHERN CROSS · SYDNEY–CALIFORNIA', cable)
+    .during([1999, TODAY])
     .label('line', [66, 18.2], 'SEA-ME-WE · SINGAPORE–MARSEILLE', cable)
+    .during([2021, TODAY])
     .label('line', [-28, 11], 'ELLALINK · PORTUGAL–BRAZIL', cable)
+    .during([2018, TODAY])
     .label('line', [-12, -6.4], 'SACS · ANGOLA–BRAZIL', cable)
+    .during([2002, TODAY])
     .label('line', [7, -2.6], 'WEST AFRICA CABLES', cable)
+    .during([2009, TODAY])
     .label('line', [44.4, -3.8], 'EAST AFRICA CABLES', cable)
+    .during([1964, TODAY])
     .label('line', [-104, 0], 'GEOSTATIONARY BELT', geo)
+    .during([1998, TODAY])
     .label('line', [-70, 50.6], 'ISS GROUND TRACK · 51.6°', iss);
 
-  for (const [name, at] of SPACEPORTS) {
+  for (const [name, at, since] of SPACEPORTS) {
     builder
+      .during([since, TODAY])
       .polygon(`spaceport-${slugify(name)}`, name, spaceport, 0.55, [buildSiteCircle(at, 110)])
       .label('place', at, name, spaceport);
   }
-  for (const [name, at] of AI_AND_CHIP_HUBS) {
+  for (const [name, at, since] of AI_AND_CHIP_HUBS) {
     builder
+      .during([since, TODAY])
       .polygon(`hub-${slugify(name)}`, name, hub, 0.55, [buildSiteCircle(at, 85)])
       .label('place', at, name, hub);
   }
@@ -1116,19 +1512,34 @@ function buildPreColumbianAmericas(): HistoricalOverlayGeoJSON {
 
   return new OverlayBuilder('pre-columbian-americas')
     .territory('greatPlains', 'Great Plains bison hunters and river villages', plains, 0.18)
+    .during([800, 1600], 60)
     .territory('mississippian', 'Mississippian chiefdoms', mississippian, 0.24)
+    .during([1450, 1697])
     .territory('haudenosaunee', 'Haudenosaunee Confederacy', haudenosaunee, 0.36)
+    .during([750, 1300], 50)
     .territory('ancestralPuebloans', 'Ancestral Puebloan homeland (left by c. 1300)', pueblo, 0.14)
+    .during([1300, 1697])
     .territory('puebloans', 'Rio Grande, Acoma, Zuni, and Hopi pueblos', pueblo, 0.34)
+    .during([1428, 1521], 20)
     .territory('aztec', 'Aztec Triple Alliance and tributary provinces', aztec, 0.34)
+    .during([1486, 1521])
     .territory('xoconochco', 'Xoconochco (Aztec tributary province)', aztec, 0.34)
+    .during([1350, 1530], 30)
     .territory('purepecha', 'Purépecha state', purepecha, 0.36)
+    .during([250, 1697])
     .territory('maya', 'Maya city-states and highland kingdoms', maya, 0.32)
+    .during([1200, 1550], 40)
     .territory('taino', 'Taíno and Lucayan chiefdoms', taino, 0.34)
+    .during([1000, 1541], 40)
     .territory('muisca', 'Muisca Confederation', muisca, 0.42)
+    .stage([1438, 1470])
+    .territory('incaEarly', 'Inca Empire under Pachacuti, c. 1450', inca, 0.34)
+    .during([1471, 1533])
     .territory('inca', 'Inca Empire (Tawantinsuyu), greatest extent c. 1525', inca, 0.32)
+    .always()
     .territory('mapuche', 'Mapuche Wallmapu', mapuche, 0.34)
     .territory('tupiGuarani', 'Tupi-Guarani peoples', tupi, 0.24)
+    .during([1438, 1533])
     .line('qhapaq-nan', 'Qhapaq Ñan: Andean road', road, [
       [-78.5, -0.2], [-79, -2.9], [-79.2, -4], [-78.5, -7.15], [-77, -10], [-75.2, -12.1],
       [-74.2, -13.2], [-71.97, -13.52], [-70, -15.8], [-68.7, -16.6], [-67, -18.9], [-65.6, -22.1],
@@ -1138,63 +1549,83 @@ function buildPreColumbianAmericas(): HistoricalOverlayGeoJSON {
       [-80.4, -3.6], [-80.6, -5.2], [-79.6, -6.8], [-78.9, -8.1], [-77.5, -10.8], [-76.9, -12.2],
       [-75.9, -13.7], [-74.2, -13.2],
     ], { width: 1.6, dashed: true })
+    .during([1700, 1875])
     .line('comancheria', 'Later Comanchería, c. 1700–1875', plains, [
       [-98.6, 30.2], [-97.9, 31.6], [-98, 33.9], [-98.6, 35.6], [-99.6, 37.2], [-101.4, 37.8],
       [-103.4, 37.8], [-104.3, 36.4], [-104.4, 34.2], [-103.4, 32.2], [-101.8, 30.8],
       [-100.2, 29.9], [-98.6, 30.2],
     ], { width: 2, dashed: true })
+    .during([1428, 1521])
     .label('region', [-98.4, 17.9], 'AZTEC TRIPLE ALLIANCE\nTenochtitlan, Texcoco & Tlacopan', aztec)
+    .during([1325, 1521])
     .label('place', [-99.13, 19.43], 'Tenochtitlan', aztec)
     .label('place', [-98.1, 19.4], 'Tlaxcala (independent)', road)
+    .during([1350, 1530])
     .label('region', [-102.4, 18.9], 'PURÉPECHA STATE', purepecha)
+    .during([1450, 1530])
     .label('place', [-101.58, 19.63], 'Tzintzuntzan', purepecha)
+    .during([250, 1697])
     .label('region', [-89.6, 18.2], 'MAYA CITY-STATES\nYucatán & the highlands', maya)
+    .during([1220, 1450])
     .label('place', [-89.46, 20.63], 'Mayapán', maya)
+    .during([1400, 1524])
     .label('place', [-91.17, 15.02], 'Q’umarkaj (K’iche’)', maya)
+    .during([1200, 1550])
     .label('region', [-71.6, 21], 'TAÍNO CACICAZGOS\nGreater Antilles & the Bahamas', taino)
+    .during([1000, 1541])
     .label('region', [-73.4, 5.4], 'MUISCA CONFEDERATION\nBacatá & Hunza', muisca)
+    .during([1438, 1533])
     .label('region', [-68.4, -19.6], 'INCA EMPIRE · TAWANTINSUYU\nGreatest extent, c. 1525', inca)
     .label('place', [-71.97, -13.52], 'Cusco', inca)
     .label('place', [-78.5, -0.2], 'Quito', inca)
     .label('line', [-76.6, -10.4], 'QHAPAQ ÑAN · INCA ROADS', road)
+    .always()
     .label('region', [-72.6, -39.6], 'MAPUCHE · WALLMAPU\nSouth of the Biobío', mapuche)
     .label('region', [-54, -26.4], 'TUPI-GUARANI PEOPLES\nAtlantic coast & Paraná basin', tupi)
     .label('place', [-39.8, -12.9], 'Tupinambá', tupi)
+    .during([800, 1600])
     .label('region', [-88, 34.2], 'MISSISSIPPIAN MOUND WORLD\nc. 800–1600', mississippian)
+    .during([1050, 1350])
     .label('place', [-90.06, 38.66], 'Cahokia (largest c. 1100)', mississippian)
+    .during([1120, 1450])
     .label('place', [-87.63, 33], 'Moundville', mississippian)
+    .during([1300, 1697])
     .label('region', [-107.4, 34.2], 'PUEBLOANS\nRio Grande, Acoma, Zuni & Hopi', pueblo)
+    .during([850, 1300])
     .label('place', [-108.6, 37.4], 'Chaco & Mesa Verde (left by c. 1300)', pueblo)
+    .during([1450, 1697])
     .label('region', [-76.2, 42.9], 'HAUDENOSAUNEE CONFEDERACY\nFive Nations', haudenosaunee)
+    .always()
     .label('region', [-101.2, 45.4], 'GREAT PLAINS PEOPLES\nBison hunters & river villages', plains)
+    .during([1700, 1875])
     .label('line', [-101.2, 33.6], 'LATER COMANCHERÍA\nc. 1700–1875', plains)
     .build();
 }
 
 const PORTUGUESE_PORTS: OverlaySite[] = [
-  { name: 'Lisbon', at: [-9.14, 38.72] },
-  { name: 'Ceuta', at: [-5.32, 35.89], note: 'Taken 1415' },
-  { name: 'Madeira', at: [-16.95, 32.75], note: 'Settled c. 1420' },
-  { name: 'Azores', at: [-27.2, 38.65], note: 'Settled from 1439' },
-  { name: 'Cape Verde', at: [-23.6, 15.1], note: 'Settled 1462' },
-  { name: 'Elmina', at: [-1.35, 5.1], note: '1482–1637' },
-  { name: 'São Tomé', at: [6.6, 0.25], note: 'Settled 1493' },
-  { name: 'Luanda', at: [13.23, -8.84], note: 'Founded 1576' },
-  { name: 'Benguela', at: [13.4, -12.58], note: 'Founded 1617' },
-  { name: 'Belém', at: [-48.5, -1.45], note: 'Founded 1616' },
-  { name: 'Olinda & Recife', at: [-34.9, -8.03], note: 'Olinda founded 1535' },
-  { name: 'Salvador', at: [-38.5, -12.97], note: 'Founded 1549' },
-  { name: 'Rio de Janeiro', at: [-43.2, -22.9], note: 'Founded 1565' },
-  { name: 'Mozambique Island', at: [40.73, -15.03], note: 'From 1507' },
-  { name: 'Mombasa', at: [39.67, -4.05], note: 'Fort Jesus, 1593–1698' },
-  { name: 'Hormuz', at: [56.46, 27.06], note: '1515–1622' },
-  { name: 'Diu', at: [70.98, 20.71], note: '1535–1961' },
-  { name: 'Goa', at: [73.9, 15.5], note: '1510–1961' },
-  { name: 'Colombo', at: [79.86, 6.93], note: '1518–1656' },
-  { name: 'Malacca', at: [102.25, 2.2], note: '1511–1641' },
-  { name: 'Macau', at: [113.54, 22.2], note: '1557–1999' },
-  { name: 'Dili, Timor', at: [125.57, -8.55], note: 'Capital from 1769' },
-  { name: 'Nagasaki', at: [129.87, 32.75], note: '1571–1639' },
+  { name: 'Lisbon', at: [-9.14, 38.72], validYears: [1415, 1822] },
+  { name: 'Ceuta', at: [-5.32, 35.89], note: 'Taken 1415', validYears: [1415, 1640] },
+  { name: 'Madeira', at: [-16.95, 32.75], note: 'Settled c. 1420', validYears: [1420, 1822] },
+  { name: 'Azores', at: [-27.2, 38.65], note: 'Settled from 1439', validYears: [1439, 1822] },
+  { name: 'Cape Verde', at: [-23.6, 15.1], note: 'Settled 1462', validYears: [1462, 1822] },
+  { name: 'Elmina', at: [-1.35, 5.1], note: '1482–1637', validYears: [1482, 1637] },
+  { name: 'São Tomé', at: [6.6, 0.25], note: 'Settled 1493', validYears: [1493, 1822] },
+  { name: 'Luanda', at: [13.23, -8.84], note: 'Founded 1576', validYears: [1576, 1822] },
+  { name: 'Benguela', at: [13.4, -12.58], note: 'Founded 1617', validYears: [1617, 1822] },
+  { name: 'Belém', at: [-48.5, -1.45], note: 'Founded 1616', validYears: [1616, 1822] },
+  { name: 'Olinda & Recife', at: [-34.9, -8.03], note: 'Olinda founded 1535', validYears: [1535, 1822] },
+  { name: 'Salvador', at: [-38.5, -12.97], note: 'Founded 1549', validYears: [1549, 1822] },
+  { name: 'Rio de Janeiro', at: [-43.2, -22.9], note: 'Founded 1565', validYears: [1565, 1822] },
+  { name: 'Mozambique Island', at: [40.73, -15.03], note: 'From 1507', validYears: [1507, 1822] },
+  { name: 'Mombasa', at: [39.67, -4.05], note: 'Fort Jesus, 1593–1698', validYears: [1593, 1698] },
+  { name: 'Hormuz', at: [56.46, 27.06], note: '1515–1622', validYears: [1515, 1622] },
+  { name: 'Diu', at: [70.98, 20.71], note: '1535–1961', validYears: [1535, 1961] },
+  { name: 'Goa', at: [73.9, 15.5], note: '1510–1961', validYears: [1510, 1961] },
+  { name: 'Colombo', at: [79.86, 6.93], note: '1518–1656', validYears: [1518, 1656] },
+  { name: 'Malacca', at: [102.25, 2.2], note: '1511–1641', validYears: [1511, 1641] },
+  { name: 'Macau', at: [113.54, 22.2], note: '1557–1999', validYears: [1557, 1999] },
+  { name: 'Dili, Timor', at: [125.57, -8.55], note: 'Capital from 1769', validYears: [1769, 1822] },
+  { name: 'Nagasaki', at: [129.87, 32.75], note: '1571–1639', validYears: [1571, 1639] },
 ];
 
 function buildPortugueseEmpire(): HistoricalOverlayGeoJSON {
@@ -1210,35 +1641,60 @@ function buildPortugueseEmpire(): HistoricalOverlayGeoJSON {
 
   const builder = new OverlayBuilder('portuguese-global-empire')
     .territory('portugal', 'Portugal', home, 0.42)
+    .during([1500, 1822])
     .territory('brazilCoast', 'Coastal Brazil and its captaincies', home, 0.34)
+    .during([1750, 1822])
     .territory('brazilInterior', 'Amazon and interior, recognized by the 1750 Treaty of Madrid', home, 0.16)
+    .during([1693, 1822])
     .territory('minasGerais', 'Minas Gerais gold district (modern state borders)', gold, 0.34)
+    .during([1576, 1822])
     .territory('portugueseAngola', 'Portuguese Angola: the Luanda and Benguela hinterlands', africa, 0.34)
+    .during([1507, 1822])
     .territory('portugueseMozambique', 'Mozambique coast and the Zambezi prazos', africa, 0.34)
+    .during([1597, 1658])
     .territory('portugueseCeylon', 'Portuguese Ceylon, outside the Kingdom of Kandy', asia, 0.36)
+    .during([1556, 1822])
     .territory('portugueseTimor', 'Portuguese Timor', asia, 0.4)
+    .during([1498, 1822])
     .lane('carreira-outbound', 'Carreira da Índia, outbound: Lisbon to Goa', carreira, main)
     .lane('carreira-return', 'Carreira da Índia, homebound: Goa to Lisbon by way of St Helena and the Azores', carreira, { ...main, dashed: true })
+    .during([1515, 1622])
     .lane('lane-hormuz-goa', 'Hormuz to Goa', interAsia, feeder)
+    .during([1593, 1698])
     .lane('lane-mombasa-goa', 'Mombasa to Goa', interAsia, feeder)
+    .during([1511, 1641])
     .lane('lane-goa-malacca', 'Goa to Malacca', interAsia, { width: 2.2 })
+    .during([1557, 1639])
     .lane('lane-malacca-nagasaki', 'Malacca to Macau and Nagasaki', interAsia, { width: 2.2 })
+    .during([1515, 1641])
     .lane('lane-malacca-timor', 'Malacca to Timor, the sandalwood route', interAsia, feeder)
+    .during([1549, 1822])
     .lane('lane-lisbon-bahia', 'Lisbon to Salvador da Bahia', atlantic, { width: 2.2 })
     .lane('lane-bahia-lisbon', 'Brazil fleet: Salvador to Lisbon with sugar and gold', atlantic, { width: 2.2, dashed: true })
+    .during([1576, 1822])
     .lane('gyre-rio-luanda', 'South Atlantic gyre: Rio de Janeiro to Luanda on the westerlies', atlantic, main)
     .lane('gyre-luanda-bahia', 'South Atlantic slave trade: Luanda to Salvador on the trade winds', atlantic, main)
     .lane('lane-mina-bahia', 'Slave trade: the Mina coast to Salvador', atlantic, feeder)
+    .always()
     .label('region', [-8, 40.2], 'PORTUGAL', home)
+    .during([1534, 1822])
     .label('region', [-41.4, -9.4], 'ESTADO DO BRASIL\nCaptaincies from 1534', home)
+    .during([1693, 1822])
     .label('region', [-44.8, -18.4], 'MINAS GERAIS\nGold from the 1690s', gold)
+    .during([1750, 1822])
     .label('region', [-58, -6], 'AMAZON & INTERIOR\nTreaty of Madrid, 1750', home)
+    .during([1576, 1822])
     .label('region', [15.2, -10.8], 'ANGOLA', africa)
+    .during([1507, 1822])
     .label('region', [36.2, -18], 'MOZAMBIQUE', africa)
+    .during([1510, 1822])
     .label('region', [66, 11], 'ESTADO DA ÍNDIA\nGoverned from Goa', asia)
+    .during([1498, 1822])
     .label('line', [-29.4, -25], 'CARREIRA DA ÍNDIA · OUTBOUND', carreira)
     .label('line', [57, -19], 'CARREIRA DA ÍNDIA · HOMEBOUND', carreira)
+    .during([1576, 1822])
     .label('line', [-12, -9.4], 'SOUTH ATLANTIC GYRE\nSugar, gold & the slave trade', atlantic)
+    .during([1571, 1639])
     .label('line', [119.6, 25], 'MACAU–NAGASAKI SILK & SILVER', interAsia);
 
   for (const port of PORTUGUESE_PORTS) {
@@ -1264,13 +1720,39 @@ function buildMedievalTrade(): HistoricalOverlayGeoJSON {
   const caravan = { width: 2.2, dashed: true, glow: true };
 
   return new OverlayBuilder('medieval-trade-networks')
+    .stage([763, 907])
+    .territory('hanEarly', 'Tang China after the An Lushan rebellion', china, 0.22)
+    .during([618, 762])
     .territory('hanTang', 'Tang China at its widest, with the Western Regions', china, 0.13)
+    .stage([1127, 1279])
+    .territory('songSouth', 'Southern Song China, 1127–1279', china, 0.28)
+    .during([960, 1126])
     .territory('song', 'Northern Song China, c. 1100', china, 0.28)
+    .stage([946, 1258])
+    .territory('abbasidIraq', 'Iraq under the later Abbasid caliphs', abbasid, 0.3)
+    .during([750, 945])
     .territory('abbasid', 'Abbasid Caliphate and its eastern emirates, c. 850', abbasid, 0.24)
+    .stage([909, 968])
+    .territory('fatimidIfriqiya', 'Fatimid Caliphate in Ifriqiya, 909–969', fatimid, 0.3)
+    .stage([1071, 1171])
+    .territory('fatimidEgypt', 'Fatimid Egypt after the Seljuk advance', fatimid, 0.3)
+    .during([969, 1070])
     .territory('fatimid', 'Fatimid Caliphate, c. 1000', fatimid, 0.28)
+    .stage([1086, 1237])
+    .territory('andalusSouth', 'Al-Andalus under the Almoravids and Almohads', andalus, 0.32)
+    .stage([1238, 1492])
+    .territory('granada', 'Emirate of Granada, 1238–1492', andalus, 0.42)
+    .during([711, 1085])
     .territory('alAndalus', 'Al-Andalus: Caliphate of Córdoba, c. 1000', andalus, 0.32)
+    .stage([1204, 1453])
+    .territory('byzantineLate', 'Late Byzantine Empire, c. 1265', byzantine, 0.34)
+    .during([330, 1203])
     .territory('byzantine', 'Byzantine Empire, c. 1025', byzantine, 0.3)
+    .stage([1434, 1600])
+    .territory('maliLate', 'Mali after the loss of Timbuktu, 1433', mali, 0.3)
+    .during([1235, 1433], 20)
     .territory('mali', 'Mali Empire, c. 1337', mali, 0.32)
+    .during([618, 1453], 40)
     .line('silk-road-oasis', 'Overland Silk Road: Chang’an to Baghdad and Constantinople', silk, [
       [108.94, 34.27], [103.8, 36.06], [98.5, 39.7], [94.66, 40.14], [89.2, 42.9], [82.9, 41.7],
       [75.99, 39.47], [71.8, 40.4], [66.97, 39.65], [61.8, 37.66], [58.8, 36.2], [51.4, 35.6],
@@ -1280,64 +1762,108 @@ function buildMedievalTrade(): HistoricalOverlayGeoJSON {
     .line('silk-road-tarim-south', 'Silk Road: southern Tarim branch', silk, [
       [94.66, 40.14], [88.2, 39], [82.7, 37.1], [79.9, 37.1], [77.2, 38.4], [75.99, 39.47],
     ], { width: 1.8, dashed: true })
+    .during([750, 1600])
     .lane('spice-quanzhou-calicut', 'Monsoon spice route: Quanzhou to Calicut', spice, sea)
     .lane('spice-calicut-basra', 'Monsoon spice route: Calicut to Hormuz and Basra', spice, sea)
     .lane('spice-calicut-red-sea', 'Monsoon spice route: Calicut to Aden and the Red Sea', spice, sea)
     .lane('spice-swahili', 'Swahili coast route: Aden to Kilwa', spice, sea)
     .lane('spice-venice', 'Spice route: Alexandria to Venice', spice, { width: 1.8 })
+    .during([800, 1600])
     .line('sahara-west', 'Gold and salt road: Fez, Sijilmasa, Taghaza, Walata, and Niani', sahara, [
       [-5, 34.05], [-4.28, 31.28], [-5, 23.6], [-7.03, 17.3], [-8.4, 11.4],
     ], caravan)
+    .during([1100, 1600])
     .line('sahara-timbuktu', 'Gold and salt road: Taghaza to Timbuktu', sahara, [
       [-5, 23.6], [-3.9, 20], [-3, 16.77],
     ], caravan)
+    .during([800, 1600])
     .line('sahara-tuat', 'Gold and salt road: Tlemcen, Tuat, Tadmekka, and Gao', sahara, [
       [-1.3, 34.8], [-0.9, 31.4], [-0.2, 27.6], [0.6, 23], [1.1, 19.6], [-0.05, 16.27],
     ], caravan)
+    .during([1100, 1600])
     .line('sahara-tripoli', 'Gold and salt road: Timbuktu, Gao, Takedda, Ghadames, and Tripoli', sahara, [
       [-3, 16.77], [-0.05, 16.27], [6.5, 17.4], [8.4, 20.6], [10.2, 24.96], [9.6, 30.1], [12.8, 32.6],
     ], caravan)
+    .during([1312, 1337])
     .line('musa-hajj', 'Mansa Musa’s pilgrimage to Mecca, 1324–1325 (approximate)', hajj, [
       [-8.4, 11.4], [-7.03, 17.3], [-5, 23.6], [-0.2, 27.6], [9.6, 30.1], [15, 30.2], [21.3, 29.2],
       [25.5, 29.3], [31.2, 30], [32.75, 30.1], [35.1, 29.7], [36.5, 27.6], [39.6, 24.5], [39.85, 21.4],
     ], { width: 1.6 })
+    .during([830, 1204], 40)
     .lane('varangian-baltic', 'Varangian route: Birka to the Neva', varangian, sea)
     .line('varangian-rivers', 'Varangian route: rivers and portages, Ladoga to the Dnieper mouth', varangian, [
       [30.4, 59.85], [32.3, 60], [31.3, 58.5], [31, 57.2], [31.5, 56], [31.7, 54.8], [30.6, 53.4],
       [30.7, 52], [30.5, 50.45], [32.2, 49.2], [35, 48.4], [35.1, 47.7], [33.5, 46.9], [32.65, 46.7],
     ], { width: 2.4, glow: true })
     .lane('varangian-black-sea', 'Varangian route: Black Sea to Constantinople', varangian, sea)
+    .stage([711, 928])
+    .label('region', [-3.8, 39.4], 'AL-ANDALUS\nFrom 711', andalus)
+    .stage([1032, 1237])
+    .label('region', [-3.8, 38.4], 'AL-ANDALUS\nTaifas, Almoravids & Almohads', andalus)
+    .stage([1238, 1492])
+    .label('region', [-3.6, 36.9], 'EMIRATE OF GRANADA', andalus)
+    .during([929, 1031])
     .label('region', [-3.8, 39.4], 'AL-ANDALUS\nCaliphate of Córdoba, 929–1031', andalus)
+    .during([969, 1171])
     .label('region', [27.4, 30.6], 'FATIMID CALIPHATE\n909–1171', fatimid)
+    .during([750, 1258])
     .label('region', [54, 32], 'ABBASID CALIPHATE\nIslamic Golden Age', abbasid)
+    .during([1235, 1600])
     .label('region', [-9.4, 14.4], 'MALI EMPIRE\nMansa Musa, r. c. 1312–1337', mali)
+    .during([960, 1279])
     .label('region', [112.6, 29.4], 'SONG CHINA\n960–1279', china)
+    .during([618, 907])
     .label('region', [99, 38.4], 'TANG CHINA\n618–907', china)
+    .stage([330, 1453])
+    .label('region', [34, 39.4], 'BYZANTINE EMPIRE', byzantine)
+    .staticOnly()
     .label('region', [34, 39.4], 'BYZANTINE EMPIRE\nc. 1025', byzantine)
+    .during([711, 1236])
     .label('place', [-4.78, 37.88], 'Córdoba', andalus)
+    .during([969, 1600])
     .label('place', [31.24, 30.04], 'Cairo', fatimid)
+    .during([630, 1600])
     .label('place', [39.83, 21.42], 'Mecca', hajj)
+    .during([762, 1600])
     .label('place', [44.4, 33.3], 'Baghdad', abbasid)
+    .during([618, 1453])
     .label('place', [66.97, 39.65], 'Samarkand', silk)
     .label('place', [75.99, 39.47], 'Kashgar', silk)
     .label('place', [94.66, 40.14], 'Dunhuang', silk)
+    .during([618, 907])
     .label('place', [108.94, 34.27], 'Chang’an', china)
+    .during([750, 1600])
     .label('place', [118.6, 24.9], 'Quanzhou', spice)
     .label('place', [75.78, 11.25], 'Calicut', spice)
+    .during([960, 1513])
     .label('place', [39.5, -8.96], 'Kilwa', spice)
+    .during([828, 1600])
     .label('place', [12.34, 45.44], 'Venice', spice)
+    .during([1100, 1600])
     .label('place', [-3, 16.77], 'Timbuktu', mali)
+    .during([850, 1600])
     .label('place', [-0.05, 16.27], 'Gao (Songhai)', mali)
+    .during([1235, 1600])
     .label('place', [-8.4, 11.4], 'Niani', mali)
+    .during([1000, 1582])
     .label('place', [-5, 23.6], 'Taghaza salt mines', sahara)
+    .during([757, 1393])
     .label('place', [-4.28, 31.28], 'Sijilmasa', sahara)
+    .during([330, 1453])
     .label('place', [28.98, 41.01], 'Constantinople', byzantine)
+    .during([860, 1478])
     .label('place', [31.27, 58.52], 'Novgorod', varangian)
+    .during([860, 1240])
     .label('place', [30.52, 50.45], 'Kyiv', varangian)
+    .during([618, 1453])
     .label('line', [87, 42.6], 'OVERLAND SILK ROAD', silk)
+    .during([750, 1600])
     .label('line', [88, 4.8], 'MARITIME SPICE ROUTE\nSailed on the monsoons', spice)
+    .during([800, 1600])
     .label('line', [3.6, 21.4], 'TRANS-SAHARAN GOLD & SALT', sahara)
+    .during([1312, 1337])
     .label('line', [19, 31.2], 'MANSA MUSA’S HAJJ · 1324', hajj)
+    .during([830, 1204])
     .label('line', [31.6, 54.6], 'VARANGIAN ROUTE\nBaltic to Constantinople', varangian)
     .build();
 }
@@ -1358,54 +1884,121 @@ function buildAgeOfRevolutions(): HistoricalOverlayGeoJSON {
   const canal = '#FFFDF7';
 
   return new OverlayBuilder('age-of-revolutions-19c')
+    .during([1776, 1914])
     .territory('us1783', 'United States as recognized in 1783', unitedStates, 0.36)
+    .during([1803, 1914])
     .territory('usLouisiana', 'Louisiana Purchase, 1803 (southwestern limit fixed in 1819)', unitedStates, 0.24)
+    .stage([1819, 1914])
+    .territory('usFlorida', 'Florida, ceded by Spain in 1819', unitedStates, 0.24)
+    .stage([1845, 1914])
+    .territory('usTexas', 'Texas, annexed 1845', unitedStates, 0.2)
+    .stage([1846, 1914])
+    .territory('usOregon', 'Oregon Country, settled by treaty in 1846', unitedStates, 0.2)
+    .stage([1848, 1914])
+    .territory('usCession', 'Mexican Cession, 1848, and Gadsden Purchase, 1853', unitedStates, 0.2)
+    .staticOnly()
     .territory('usExpansion', 'U.S. expansion, 1819–1853: Florida, Texas, Oregon, and the Mexican Cession', unitedStates, 0.14)
+    .during([1791, 1914], 13)
     .territory('haiti', 'Haiti, independent 1804', haiti, 0.5)
+    .stage([1810, 1820])
+    .territory('mexico', 'Mexican War of Independence, 1810–1821', mexico, 0.12)
+    .stage([1821, 1835])
+    .territory('usTexas', 'Mexican Texas, until 1836', mexico, 0.26)
+    .stage([1821, 1847])
+    .territory('usCession', 'Northern Mexico, until 1848', mexico, 0.26)
+    .during([1821, 1914])
     .territory('mexico', 'Mexico, independent 1821 (borders after 1853)', mexico, 0.3)
     .territory('centralAmerica', 'Central America, independent 1821', mexico, 0.2)
+    .stage([1810, 1818])
+    .territory('granColombia', 'Wars of independence in New Granada and Venezuela', granColombia, 0.12)
+    .stage([1831, 1914])
+    .territory('granColombia', 'New Granada (later Colombia), Venezuela, and Ecuador', granColombia, 0.2)
+    .during([1819, 1830])
     .territory('granColombia', 'Gran Colombia, 1819–1831 (modern borders)', granColombia, 0.32)
+    .during([1821, 1914])
     .territory('peruRepublic', 'Peru, independent 1821 (modern borders)', southern, 0.24)
+    .during([1825, 1914])
     .territory('bolivia', 'Bolivia, independent 1825 (modern borders)', southern, 0.18)
+    .stage([1810, 1817])
+    .territory('chile', 'Chilean War of Independence', southern, 0.12)
+    .during([1818, 1914])
     .territory('chile', 'Chile, independent 1818 (modern borders)', southern, 0.3)
+    .stage([1810, 1815])
+    .territory('argentina', 'United Provinces after the May Revolution of 1810', southern, 0.12)
+    .during([1816, 1914])
     .territory('argentina', 'Río de la Plata, independent 1816 (modern Argentina)', southern, 0.24)
+    .during([1811, 1914])
     .territory('paraguayUruguay', 'Paraguay, independent 1811, and Uruguay, 1828', southern, 0.18)
+    .during([1822, 1914])
     .territory('brazilEmpire', 'Empire of Brazil, 1822–1889 (modern borders)', brazil, 0.24)
+    .during([1804, 1814])
     .territory('napoleonicFrance', 'French Empire at its greatest extent, 1812', napoleon, 0.36)
+    .during([1806, 1814])
     .territory('napoleonicAllies', 'French satellites and allies, 1812 (Spain contested)', napoleon, 0.18)
+    .during([1869, 1914])
     .line('us-transcontinental-railroad', 'First U.S. transcontinental railroad, 1869', rail, [
       [-95.95, 41.26], [-98.3, 40.9], [-100.8, 41.1], [-103, 41.15], [-104.8, 41.14], [-105.6, 41.3],
       [-107.2, 41.8], [-109.2, 41.6], [-111, 41.27], [-112, 41.25], [-112.55, 41.62], [-114, 41.3],
       [-115.8, 40.85], [-117.7, 40.97], [-119.8, 39.5], [-120.3, 39.3], [-121.5, 38.6],
     ], { width: 2.8, glow: true })
+    .during([1891, 1914], 13)
     .line('trans-siberian-1904', 'Trans-Siberian Railway by way of Manchuria, 1904', rail, [
       [37.62, 55.76], [45, 53.2], [50.15, 53.2], [56, 54.75], [61.4, 55.16], [65.3, 55.45],
       [73.37, 54.99], [82.92, 55.03], [92.87, 56.01], [98, 55.9], [104.28, 52.29], [104.6, 51.6],
       [107.6, 51.83], [113.5, 52.03], [117.4, 49.6], [123.9, 47.3], [126.6, 45.75], [131.1, 44.4],
       [131.95, 43.35],
     ], { width: 2.8, glow: true })
+    .during([1869, TODAY])
     .line('suez-canal', 'Suez Canal, 1869', canal, SUEZ_CANAL, { width: 4, glow: true })
+    .during([1914, TODAY])
     .line('panama-canal', 'Panama Canal, 1914', canal, PANAMA_CANAL, { width: 4, glow: true })
+    .during([1776, 1914])
     .label('region', [-82.6, 37.4], 'UNITED STATES\nIndependence 1776', unitedStates)
+    .during([1803, 1914])
     .label('region', [-99, 44.8], 'LOUISIANA PURCHASE\n1803', unitedStates)
+    .during([1845, 1914])
     .label('region', [-114.4, 37.6], 'WESTWARD EXPANSION\n1819–1853', unitedStates)
+    .stage([1791, 1803])
+    .label('region', [-73, 18.4], 'SAINT-DOMINGUE\nRevolution from 1791', haiti)
+    .during([1804, 1914])
     .label('region', [-73, 18.4], 'HAITI\nIndependent 1804', haiti)
+    .stage([1810, 1820])
+    .label('region', [-102.6, 24.8], 'NEW SPAIN\nWar of independence, 1810–1821', mexico)
+    .during([1821, 1914])
     .label('region', [-102.6, 24.8], 'MEXICO\nIndependent 1821', mexico)
     .label('place', [-86.4, 14.4], 'Central America · 1821', mexico)
+    .stage([1831, 1914])
+    .label('region', [-70.6, 5], 'COLOMBIA, VENEZUELA\n& ECUADOR', granColombia)
+    .during([1819, 1830])
     .label('region', [-70.6, 5], 'GRAN COLOMBIA\n1819–1831', granColombia)
+    .during([1821, 1914])
     .label('region', [-75.4, -9.4], 'PERU\nIndependent 1821', southern)
+    .during([1825, 1914])
     .label('place', [-64.6, -17], 'Bolivia · 1825', southern)
+    .during([1818, 1914])
     .label('region', [-70.8, -29], 'CHILE\nIndependent 1818', southern)
+    .during([1816, 1914])
     .label('region', [-64.6, -35], 'RÍO DE LA PLATA\nIndependent 1816', southern)
+    .during([1811, 1914])
     .label('place', [-58.2, -23.2], 'Paraguay · 1811', southern)
+    .during([1828, 1914])
     .label('place', [-56, -32.8], 'Uruguay · 1828', southern)
+    .stage([1890, 1914])
+    .label('region', [-51.6, -10.6], 'BRAZIL\nRepublic from 1889', brazil)
+    .during([1822, 1889])
     .label('region', [-51.6, -10.6], 'EMPIRE OF BRAZIL\n1822–1889', brazil)
+    .during([1804, 1814])
     .label('region', [2.4, 47], 'NAPOLEONIC EMPIRE\nGreatest extent, 1812', napoleon)
+    .during([1807, 1814])
     .label('place', [20.6, 52.1], 'Duchy of Warsaw', napoleon)
+    .during([1869, 1914])
     .label('place', [-112.55, 41.62], 'Promontory Summit', rail)
     .label('line', [-105, 42.4], 'TRANSCONTINENTAL RAILROAD\n1869', rail)
+    .during([1891, 1914])
     .label('line', [86, 56.4], 'TRANS-SIBERIAN RAILWAY\nBegun 1891', rail)
+    .during([1869, TODAY])
     .site({ name: 'SUEZ CANAL', at: [32.4, 30.6], note: 'Opened 1869' }, canal, 90, 'line')
+    .during([1914, TODAY])
     .site({ name: 'PANAMA CANAL', at: [-79.7, 9.15], note: 'Opened 1914' }, canal, 90, 'line')
     .build();
 }
@@ -1434,17 +2027,29 @@ function buildDecolonization(): HistoricalOverlayGeoJSON {
   const shipping = { width: 2, opacity: 0.8, glow: true };
 
   const builder = new OverlayBuilder('decolonization-chokepoints')
+    .during([1947, TODAY])
     .territory('indiaPakistan', 'India and Pakistan, 1947 (East Pakistan became Bangladesh in 1971)', asia, 0.32)
+    .during([1948, TODAY])
     .territory('burmaCeylon', 'Burma and Ceylon, 1948', asia, 0.26)
+    .during([1946, TODAY])
     .territory('philippines', 'Philippines, 1946', asia, 0.26)
+    .during([1945, TODAY])
     .territory('indonesia', 'Indonesia, proclaimed 1945 and recognized 1949', asia, 0.32)
+    .during([1945, TODAY])
     .territory('indochina', 'Vietnam, Laos, and Cambodia, 1945–1954', asia, 0.32)
+    .during([1951, TODAY], 7)
     .territory('africa1950s', 'African independence, 1951–1958', early, 0.28)
+    .during([1960, TODAY])
     .territory('africa1960', 'Year of Africa: 17 nations, 1960', year1960, 0.32)
+    .during([1961, TODAY])
     .territory('africa1960s', 'African independence, 1961–1968', sixties, 0.24)
+    .during([1974, TODAY])
     .territory('africaLusophone', 'Former Portuguese colonies, 1974–1975', lusophone, 0.34)
+    .during([1980, TODAY])
     .territory('africaSouthern', 'Zimbabwe, 1980, and Namibia, 1990', southern, 0.26)
+    .during([1994, TODAY])
     .territory('southAfrica', 'South Africa: end of apartheid, 1994', southern, 0.38)
+    .always()
     .lane('lane-gulf-east-asia', 'Shipping lane: Persian Gulf to East Asia', lane, shipping)
     .lane('lane-gulf-suez', 'Shipping lane: Persian Gulf to Suez', lane, shipping)
     .lane('lane-suez-rotterdam', 'Shipping lane: Port Said to Rotterdam', lane, shipping)
@@ -1456,28 +2061,44 @@ function buildDecolonization(): HistoricalOverlayGeoJSON {
     .lane('lane-panama-pacific', 'Shipping lane: Balboa to Los Angeles', lane, shipping)
     .line('suez-canal', 'Suez Canal', choke, SUEZ_CANAL, { width: 4, glow: true })
     .line('panama-canal', 'Panama Canal', choke, PANAMA_CANAL, { width: 4, glow: true })
+    .during([1947, TODAY])
     .label('region', [79, 22.6], 'INDIA\n1947', asia)
     .label('region', [68.6, 29.4], 'PAKISTAN\n1947', asia)
+    .during([1971, TODAY])
     .label('place', [90.2, 24], 'East Pakistan (Bangladesh, 1971)', asia)
+    .during([1948, TODAY])
     .label('place', [96, 21.4], 'Burma · 1948', asia)
     .label('place', [80.7, 7.6], 'Ceylon · 1948', asia)
+    .during([1946, TODAY])
     .label('place', [122.6, 12], 'Philippines · 1946', asia)
+    .during([1945, TODAY])
     .label('region', [113.6, -1.2], 'INDONESIA\n1945–1949', asia)
     .label('region', [106.4, 15.4], 'VIETNAM\n1945–1954', asia)
+    .during([1957, TODAY])
     .label('region', [-1.2, 7.8], 'GHANA\n1957', early)
+    .during([1951, TODAY])
     .label('place', [17.6, 27], 'Libya · 1951', early)
+    .during([1956, TODAY])
     .label('place', [30, 15.4], 'Sudan · 1956', early)
+    .during([1960, TODAY])
     .label('region', [9, 17.6], 'YEAR OF AFRICA\n17 nations, 1960', year1960)
     .label('place', [8, 9.4], 'Nigeria · 1960', year1960)
     .label('place', [23.4, -3], 'DR Congo · 1960', year1960)
+    .during([1962, TODAY])
     .label('place', [2.6, 28.4], 'Algeria · 1962', sixties)
+    .during([1963, TODAY])
     .label('place', [37.8, 0.6], 'Kenya · 1963', sixties)
+    .during([1975, TODAY])
     .label('region', [17.8, -12.4], 'ANGOLA\n1975', lusophone)
     .label('region', [38.4, -14.2], 'MOZAMBIQUE\n1975', lusophone)
+    .during([1980, TODAY])
     .label('place', [29.8, -19], 'Zimbabwe · 1980', southern)
+    .during([1990, TODAY])
     .label('place', [17, -21.8], 'Namibia · 1990', southern)
+    .during([1994, TODAY])
     .label('region', [23.6, -30.6], 'SOUTH AFRICA\nFirst democratic vote, 1994', southern);
 
+  builder.always();
   for (const point of CHOKEPOINTS) builder.site(point, choke, 130, 'line');
   return builder.build();
 }
@@ -1498,58 +2119,173 @@ const OVERLAY_BUILDERS: Record<HistoricalOverlayId, () => HistoricalOverlayGeoJS
   'cartographic-graticule': buildGraticule,
 };
 
-const overlayCache = new Map<HistoricalOverlayId, HistoricalOverlayGeoJSON>();
+/** The features of an overlay, split by how a reader looks at it. */
+interface BuiltOverlay {
+  /** Every feature, including the stages of year-synced borders. */
+  all: HistoricalOverlayGeoJSON;
+  /** The full overlay, without a year. */
+  full: HistoricalOverlayGeoJSON;
+}
 
-function getOverlayGeoJSON(id: HistoricalOverlayId): HistoricalOverlayGeoJSON {
+const overlayCache = new Map<HistoricalOverlayId, BuiltOverlay>();
+
+/** Maps every feature of an overlay. Features that map to `null` drop out. */
+function mapFeatures(
+  { polygons, lines, labels }: HistoricalOverlayGeoJSON,
+  map: <G extends Polygon | LineString | Point>(feature: Feature<G>) => Feature<G> | null
+): HistoricalOverlayGeoJSON {
+  const apply = <G extends Polygon | LineString | Point>({ features }: FeatureCollection<G>) => ({
+    type: 'FeatureCollection' as const,
+    features: features.map((f) => map(f)).filter((f): f is Feature<G> => f !== null),
+  });
+  return { polygons: apply(polygons), lines: apply(lines), labels: apply(labels) };
+}
+
+function getOverlay(id: HistoricalOverlayId): BuiltOverlay {
   let built = overlayCache.get(id);
   if (!built) {
-    built = OVERLAY_BUILDERS[id]();
+    const all = OVERLAY_BUILDERS[id]();
+    built = { all, full: mapFeatures(all, (f) => (timingOf(f).view === 'dynamic' ? null : f)) };
     overlayCache.set(id, built);
   }
   return built;
 }
 
+/* ----------------------------------------------------------------------------
+ * Year-synced borders
+ * -------------------------------------------------------------------------- */
+
+/**
+ * The years each overlay can follow. Outside them, the full overlay appears, so an overlay
+ * that a reader turns on by hand is never blank. The graticule suits every year.
+ *
+ * The cradles era stops at the Spanish conquest, so the decipherment chapter, set in 1822,
+ * keeps every script on the map.
+ */
+const OVERLAY_ERAS: Partial<Record<HistoricalOverlayId, YearWindow>> = {
+  'hominin-ranges': [-400000, -9000],
+  'cradles-of-writing-agriculture': [-9600, 1550],
+  'ancient-empires': [-250, 1453],
+  'medieval-trade-networks': [618, 1600],
+  'pre-columbian-americas': [250, 1697],
+  'portuguese-global-empire': [1415, 1822],
+  'iberian-americas-viceroyalties': [1494, 1824],
+  'age-of-revolutions-19c': [1776, 1914],
+  'ww2-theaters': [1939, 1945],
+  'ussr-cold-war': [1922, TODAY],
+  'decolonization-chokepoints': [1945, TODAY],
+  'space-internet-ai-infra': [1957, TODAY],
+};
+
+/** A feature is hidden at 0, faint at 1, and at full strength at 4. */
+const FULL_STRENGTH = 4;
+
+const timingOf = (feature: Feature): FeatureTiming => feature.properties ?? {};
+
+function strengthInYear(
+  { validYears, fadeYears = 0, view }: FeatureTiming,
+  year: number,
+  [eraStart, eraEnd]: YearWindow
+): number {
+  if (view === 'static') return 0;
+  if (!validYears) return FULL_STRENGTH;
+  const [start, end] = validYears;
+  if (year < start || year > end) return 0;
+  // A border that opens or closes the whole era has nothing to fade from.
+  const sinceStart = start > eraStart ? year - start : Infinity;
+  const untilEnd = end < eraEnd ? end - year : Infinity;
+  const fromEdge = Math.min(sinceStart, untilEnd);
+  return fromEdge >= fadeYears
+    ? FULL_STRENGTH
+    : 1 + Math.floor((fromEdge / fadeYears) * FULL_STRENGTH);
+}
+
+/** The era of an overlay if it can follow the timeline in this year. */
+function activeEra(id: HistoricalOverlayId, year: number): YearWindow | null {
+  const era = OVERLAY_ERAS[id];
+  return era && year >= era[0] && year <= era[1] ? era : null;
+}
+
+function getOverlayInYear(id: HistoricalOverlayId, year: number): HistoricalOverlayGeoJSON {
+  const { all, full } = getOverlay(id);
+  const era = activeEra(id, year);
+  if (!era) return full;
+  const inYear = mapFeatures(all, (feature) => {
+    const strength = strengthInYear(timingOf(feature), year, era);
+    if (strength === 0) return null;
+    // The globe draws outlines at a fixed opacity, so a fill never fades out completely.
+    return withOpacity(feature, 0.4 + (0.6 * strength) / FULL_STRENGTH);
+  });
+  return inYear.polygons.features.length + inYear.lines.features.length > 0 ? inYear : full;
+}
+
+/**
+ * Identifies how the active overlays look in a year. While the key stays the same,
+ * `buildCombinedHistoricalOverlaysGeoJSON` returns the same borders, so a caller can skip
+ * the rebuild as the timeline scrubs.
+ */
+export function getDynamicBordersKey(activeIds: HistoricalOverlayId[], year: number): string {
+  return activeIds
+    .map((id) => {
+      const era = activeEra(id, year);
+      if (!era) return 'full';
+      const { polygons, lines, labels } = getOverlay(id).all;
+      return [polygons, lines, labels]
+        .flatMap(({ features }) => features.map((f) => strengthInYear(timingOf(f), year, era)))
+        .join('');
+    })
+    .join('|');
+}
+
 const MIN_OPACITY_SCALE = 0.25;
 const MAX_OPACITY_SCALE = 1.4;
 
-/** Copies features with scaled opacity. The originals stay in `overlayCache`. */
-function scaleOpacity<G extends Polygon | LineString>(
-  features: Feature<G>[],
+/** Copies a feature with scaled opacity, because the originals stay in `overlayCache`. */
+function withOpacity<G extends Polygon | LineString | Point>(
+  feature: Feature<G>,
   scale: number
-): Feature<G>[] {
-  if (scale === 1) return features;
-  return features.map((feature) => ({
+): Feature<G> {
+  const opacity = feature.properties?.opacity;
+  if (scale === 1 || typeof opacity !== 'number') return feature;
+  return {
     ...feature,
-    properties: {
-      ...feature.properties,
-      opacity: Math.min(1, (feature.properties?.opacity ?? 1) * scale),
-    },
-  }));
+    properties: { ...feature.properties, opacity: Math.min(1, opacity * scale) },
+  };
 }
 
 /**
  * Merges the active overlays into one set of map sources.
  *
  * `opacityScale` multiplies the opacity of polygons and lines, within 0.25–1.4.
+ *
+ * With `dynamicBorders` and a `selectedYear`, each overlay shows only the borders, routes,
+ * and labels of that year. An overlay whose era doesn't include the year appears in full.
  */
 export function buildCombinedHistoricalOverlaysGeoJSON(
   activeIds: HistoricalOverlayId[],
-  opacityScale = 1
+  opacityScale = 1,
+  selectedYear?: number,
+  dynamicBorders = false
 ): HistoricalOverlayGeoJSON {
-  const parts = [...new Set(activeIds)].map(getOverlayGeoJSON);
+  const parts = [...new Set(activeIds)].map((id) =>
+    dynamicBorders && selectedYear !== undefined
+      ? getOverlayInYear(id, selectedYear)
+      : getOverlay(id).full
+  );
   const scale = Math.max(MIN_OPACITY_SCALE, Math.min(MAX_OPACITY_SCALE, opacityScale));
   return {
     polygons: {
       type: 'FeatureCollection',
-      features: scaleOpacity(parts.flatMap((p) => p.polygons.features), scale),
+      features: parts.flatMap((p) => p.polygons.features).map((f) => withOpacity(f, scale)),
     },
     lines: {
       type: 'FeatureCollection',
-      features: scaleOpacity(parts.flatMap((p) => p.lines.features), scale),
+      features: parts.flatMap((p) => p.lines.features).map((f) => withOpacity(f, scale)),
     },
     labels: { type: 'FeatureCollection', features: parts.flatMap((p) => p.labels.features) },
   };
 }
+
 
 /* ============================================================================
  * 4. ARCHIVAL HISTORICAL MAPS (WIKIMEDIA COMMONS)
@@ -2376,6 +3112,283 @@ const TERRITORY_SHAPES = {
   ],
   southAfrica: [
     '19.98,-24.78 19.98,-28.45 19.03,-28.93 17.45,-28.7 17.06,-28.03 16.45,-28.62 16.95,-29.4 17.68,-31.02 18.21,-31.74 18.25,-32.65 17.88,-32.96 18.81,-34.11 19.63,-34.75 20.02,-34.79 20.53,-34.46 21.79,-34.37 22.25,-34.07 23.59,-33.99 24.83,-34.17 25.64,-34.01 25.99,-33.71 26.43,-33.76 27.08,-33.52 28.86,-32.29 30.29,-30.97 31.34,-29.38 32.29,-28.62 32.53,-28.2 32.89,-26.85 32.11,-26.84 31.96,-27.31 31.06,-27.11 30.8,-26.41 31.42,-25.75 31.95,-25.96 31.99,-24.46 31.55,-23.48 31.29,-22.4 29.66,-22.15 28.21,-22.69 27.89,-23.07 27.15,-23.52 26.84,-24.24 26.4,-24.61 25.91,-24.75 25.58,-25.61 24.75,-25.82 23.89,-25.6 23.27,-25.27 22.88,-25.46 22.64,-26.07 21.65,-26.85 20.74,-26.85 20.63,-26.44 20.79,-25.92 20.35,-25.03 19.98,-24.78/27.05,-29.66 27.74,-28.94 28.63,-28.58 29.39,-29.27 29.1,-29.92 28.39,-30.15 28.02,-30.64 27.39,-30.32 27.05,-29.66',
+  ],
+  // Border stages for year-synced overlays, clipped from the shapes above and from
+  // Natural Earth 1:50m countries. Front lines are approximate.
+  romeItaly: [
+    '10.2,43.9 12.5,44.1 12.9,43.9 13.6,43.6 14,42.7 14.5,42.2 15.2,41.9 16.2,41.9 15.9,41.5 18,40.7 18.5,40.2 18.4,39.9 17.9,40.3 16.9,40.5 16.5,39.7 17.1,39.4 17.2,39 16.6,38.8 16.1,37.9 15.7,37.9 15.6,38.2 16.2,38.9 15.7,40 15,40.2 14.8,40.6 14.1,40.8 13.7,41.2 13.1,41.3 11.2,42.4 10.5,43 10.2,43.9',
+    '12.7,38.1 13.8,38 15.6,38.3 15.1,37.5 15.3,37 15.1,36.7 12.6,37.6 12.4,37.8 12.7,38.1',
+  ],
+  romeRepublic: [
+    '26.8,39.6 26.1,39.5 26.7,40.4 28.3,40.4 29.4,40.8 29.2,41 30,41 30,37.2 28.6,36.8 27.4,37 27.2,38 26.7,38.2 26.8,39.6',
+    '19.4,41.9 21,42.2 24.4,41.6 24.4,40.9 23.7,40.2 22.6,40.5 22.8,38.8 24,38.3 24,37.8 23.2,38 23.2,37.4 22.8,37.4 23,36.8 21.6,37.1 21.2,37.9 21.4,38.2 23.1,38.1 22.4,38.4 21.1,38.4 19.4,40.3 19.4,41.9',
+    '-8.9,38.5 -9.4,38.9 -7,41 -2.2,42.9 -0,42.9 4,45.2 6.5,45.6 8,46.5 13.9,46.6 14.1,45 13.9,44.9 13,45.6 12.3,45.4 12.4,44.2 13.6,43.6 14.9,42.1 15.9,41.9 16,41.4 18.5,40.1 16.9,40.5 16.5,39.9 17.2,39 15.8,37.9 16.2,38.8 15.7,40 13.7,41.2 12.6,41.5 10.7,42.9 10,44 8.8,44.4 6.1,43.1 4.1,43.6 3.3,43.2 3.2,41.9 0.7,40.8 -0.3,39.5 0.2,38.7 -2.1,36.8 -4.4,36.7 -5.6,36 -6.9,37.2 -8.6,37.1 -8.9,38.5',
+    '13.7,38 15.5,38.2 15.1,36.7 12.5,37.8 13.7,38',
+    '8.8,37 9.7,37.3 10.6,36.9 11.1,37 10.5,36.3 11.1,35.3 10.6,34.7 8.4,35.6 8.2,36.9 8.8,37',
+    '8.5,40.3 8.2,40.7 9.3,41.2 9.6,40.9 9.6,39.2 8.9,38.9 8.4,39.2 8.5,40.3',
+    '8.7,42.5 9.5,42.8 9.2,41.4 8.8,41.6 8.7,42.5',
+  ],
+  romeAugustus: [
+    '41.8,42 41.5,42.6 43,41.9 41.7,41.7 41.8,42',
+    '5.2,36.7 9.7,37.3 10.6,36.9 11,37.1 10.5,36.3 11.1,35.2 10.2,34.3 10.2,33.9 12.3,32.9 15.2,32.4 15.7,31.4 18.9,30.3 19.7,30.5 20.1,31.1 20.1,32.2 21.6,32.9 25.4,31.5 29.1,30.8 31.2,31.6 32.1,31.1 33.7,31.1 34.7,31.9 36,34.6 36,36.9 32.8,36 30.6,36.9 30.5,36.3 29.7,36.2 28.1,37 27.3,37 27.2,38 26.7,38.2 26.8,39.6 26.1,39.5 26.2,40 26.7,40.4 28.8,40.5 29.4,40.8 29.1,41 29.3,41.2 31.3,41.1 33.4,42 35,42.1 36.5,41.3 38.4,40.9 39.8,41 39.3,40 36,40 36,38 38.4,38 38.3,34.5 39.5,33 36.6,33 35.6,31.6 34.2,27.8 32.6,29.4 35.5,24 33.6,23 31.5,23.2 29.6,28.4 27.2,29 25,30.5 19.6,30 14.6,31.2 12.4,31.3 10.4,32 9.6,33.6 4.6,34.7 4.6,36.9 5.2,36.7',
+    '37.4,26.2 36.4,26.9 36.4,27 38.1,27 37.4,26.2',
+    '32.7,35.2 33,35.4 34,35.1 32.9,34.6 32.3,34.9 32.7,35.2',
+    '-9.2,39.5 -8.7,41 -8.7,42.3 -9.2,43 -8.9,43.3 -7.7,43.8 -2.3,43.3 -1.5,43.6 -1.2,46.3 -3.2,47.7 -4.3,47.8 -4.6,48.6 -1.4,48.6 -1.8,49.7 -0.2,49.3 0.5,49.8 2,49.8 2,51 3.6,51.5 4.4,52.2 6,51.9 7.4,50.5 8.9,50.2 9.6,49 11.5,49 19,47.7 19,45.7 20.4,45 20.6,45.3 25,43.8 27.6,44.2 28.3,45.4 29.7,45.4 29.6,44.8 28.7,44.3 28.5,43.5 23,43 23,41.2 29,41.2 26.1,40.6 24.4,40.9 23.7,40.2 22.6,40.5 22.8,38.8 24,38.3 24,37.8 23.2,38 23.2,37.4 22.8,37.4 23,36.8 21.6,37.1 21.2,37.9 21.4,38.2 23.1,38.1 22.4,38.4 21.1,38.4 19.4,40.3 19.6,41.8 15.9,43.7 15.2,44.2 14.9,45.1 14.4,45.3 14,44.9 13,45.6 12.3,45.4 12.4,44.2 13.6,43.6 14.9,42.1 15.9,41.9 16,41.4 18.5,40.1 18.1,40 16.9,40.5 16.5,39.9 17.2,39 16.1,37.9 15.7,38 16.2,38.8 15.7,40 13.7,41.2 12.6,41.5 10.7,42.9 10,44 8.8,44.4 6.1,43.1 4.1,43.6 3.3,43.2 3.2,41.9 0.7,40.8 -0.3,39.5 0.2,38.7 -2.1,36.8 -4.4,36.7 -5.8,36.1 -6.9,37.2 -8.6,37.1 -8.9,38.5 -9.5,38.7 -9.2,39.5',
+    '13.7,38 15.5,38.2 15.1,36.7 12.5,37.8 13.7,38',
+    '8.5,40.3 8.2,40.7 9.3,41.2 9.6,40.9 9.6,39.2 8.9,38.9 8.4,39.2 8.5,40.3',
+    '8.7,42.5 9.5,42.8 9.2,41.4 8.8,41.6 8.7,42.5',
+  ],
+  romeWest: [
+    '-5.1,35.5 -1.9,35.1 1.3,36.5 3,36.8 7.9,36.9 9.7,37.3 10.6,36.9 11,37.1 10.5,36.3 11.1,35.2 10.2,34.3 10.2,33.9 12.3,32.9 15.2,32.4 15.7,31.4 19.3,30.1 14.6,31.2 12.4,31.3 10.4,32 9.6,33.6 4,34.8 1.2,34.9 -7.1,33.7 -5.9,35.8 -5.4,35.9 -5.1,35.5',
+    '-9.2,39.5 -8.7,41 -8.7,42.3 -9.2,43 -8.9,43.3 -7.7,43.8 -2.3,43.3 -1.5,43.6 -1.2,46.3 -3.2,47.7 -4.3,47.8 -4.6,48.6 -1.4,48.6 -1.8,49.7 0.3,49.5 1.3,50 1.9,51 3.6,51.5 4.4,52.2 6,51.9 7.4,50.5 8.9,50.2 9.6,49 11.5,49 19,47.7 19.3,42 15.9,43.7 14.4,45.3 14,44.9 13.5,45.5 12.3,45.4 12.4,44.2 13.6,43.6 14,42.7 15.2,41.9 15.9,41.9 16,41.4 18.5,40.1 18.1,40 16.9,40.5 16.5,39.9 17.2,39 16.1,37.9 15.7,38 16.2,38.8 15.7,40 13.7,41.2 12.6,41.5 10.7,42.9 10,44 8.8,44.4 6.1,43.1 4.1,43.6 3.3,43.2 3.2,41.9 0.7,40.8 -0.3,39.5 0.2,38.7 -2.1,36.8 -4.4,36.7 -5.6,36 -6.9,37.2 -8.6,37.1 -8.9,38.5 -9.5,38.7 -9.2,39.5',
+    '13.7,38 15.5,38.2 15.1,36.7 12.5,37.8 13.7,38',
+    '8.4,39.2 8.2,40.7 9.3,41.2 9.8,40.5 9.6,39.2 8.9,38.9 8.4,39.2',
+    '9.4,42.8 9.5,42.1 9.2,41.4 8.8,41.6 8.7,42.5 9.4,42.8',
+    '-4.4,51.7 -4.9,51.6 -5.1,52 -4,52.5 -4.1,53.2 -2.9,53.7 -3.6,54.5 -3.4,54.9 -1.4,55 0.6,53 1.7,52.5 0.7,51.4 1.4,51.3 1,50.9 -5.2,50.3 -4.2,51.2 -3.1,51.2 -2.7,51.6 -3.3,51.4 -4.4,51.7',
+  ],
+  romeEast: [
+    '19.7,30.5 20.1,31.1 20.1,32.2 21.6,32.9 25.4,31.5 29.1,30.8 31.2,31.6 32.1,31.1 34.2,31.3 36,34.6 36,36.9 32.8,36 30.6,36.9 30.5,36.3 29.7,36.2 28.1,37 27.3,37 27.2,38 26.7,38.2 26.8,39.6 26.1,39.5 26.2,40 26.7,40.4 28.8,40.5 29.4,40.8 29.1,41 29.3,41.2 31.3,41.1 33.4,42 35,42.1 36.5,41.3 38.4,40.9 40.5,41 40.5,34 36.5,34 36.5,26.9 34.6,28.2 34.9,29.3 34.2,27.8 32.6,29.4 35.5,23.9 33.6,23 31.5,23.2 29.6,28.4 27.2,29 25,30.5 19.3,30.1 19.7,30.5',
+    '32.3,34.9 33,35.4 34,35.1 32.9,34.6 32.3,34.9',
+    '19.6,41.8 19.3,42 19.3,45.5 25,43.8 27.6,44.2 28.3,45.4 29.7,45.4 29.6,44.8 28.7,44.3 28.5,43.4 27.9,43.2 27.7,42.4 28.4,41.5 29,41.2 28.8,41 26.1,40.6 24.4,40.9 23.7,40.2 22.6,40.5 22.8,38.8 24,38.3 24,37.8 23.2,38 23.2,37.4 22.8,37.4 23,36.8 21.6,37.1 21.2,37.9 21.4,38.2 23.1,38.1 22.4,38.4 21.1,38.4 19.4,40.3 19.6,41.8',
+  ],
+  byzantineLate: [
+    '26.2,39.7 26.2,40 26.7,40.4 29,40.4 29,40.6 29.8,40.7 29.1,40.9 29.2,41.2 30.7,41.1 31,40.2 29.4,39 27,38.2 26.9,38.4 27.1,38.5 26.8,38.6 27,38.9 26.7,39.3 26.9,39.5 26.1,39.5 26.2,39.7',
+    '22.6,40.1 22.9,39.7 22.2,39.6 22.2,41.3 27.5,42.5 28.2,41.6 29,41.2 28.8,41 27.5,41 26.3,40.1 26.3,40.3 26.8,40.6 25.1,41 23.8,40.7 24,40 23.4,40.3 23.6,40 23.4,40 22.9,40.6 22.6,40.5 22.6,40.1',
+  ],
+  caliphateEarly: [
+    '10.2,33.9 12.3,32.9 15.2,32.4 16.1,31.3 18.9,30.3 19.7,30.5 20.1,31.1 20.1,32.2 21.6,32.9 25.4,31.5 29.1,30.8 31.2,31.6 32.1,31.1 33.7,31.1 34.7,31.9 36,34.6 35.8,35.6 36.1,36.9 41.6,41 44.6,42.7 48.1,42.3 50.2,40.4 49.6,40.2 48.9,38.8 49,37.9 51.1,36.7 54,37 53.9,37.5 58.4,38.6 59.3,40.4 62,40 62,25.2 57.4,25.8 57,26.9 56.4,27.2 54.9,26.6 53.7,26.7 51.3,28.1 50,30.2 48.9,30.4 48.8,30 48,30 48.9,27.6 50,26.8 50.6,25.1 51,26 51.5,25.9 51.3,24.3 51.9,24 53.9,24.1 56.4,26.3 56.6,24.5 57.2,23.9 58.6,23.6 59.8,22.2 58.5,20.4 57.9,20.2 57.7,19.5 56.5,18.2 55.5,17.8 55.1,17 53.1,16.6 52.3,16.3 52.2,15.7 49.4,14.6 48.7,14.1 43.9,12.6 43.2,13.3 42.7,16.7 40.8,19.8 39.6,20.5 38.5,23.7 37.5,24.3 35.2,28 34.6,28.1 34.2,27.8 33.1,29.1 32.6,29 35.6,24.1 35.6,23.2 34.2,22 31.2,22.4 28,27.6 22,28.8 15,29.4 10,30.4 10,37.2 11.1,36.8 10.5,36.3 11.1,35.2 10.2,34.3 10.2,33.9',
+  ],
+  abbasidIraq: [
+    '48,30 48,29.5 45.4,30 42,32.6 42,36 44.4,36 46.2,33.6 48.6,31 48.5,30 48,30',
+  ],
+  hanEarly: [
+    '105.6,19 107.2,16.8 105.4,18.4 103,21.9 103,42.2 110,42 116,42.4 119.8,41 121.9,41.9 124.2,41.8 126.2,41 127.5,39.7 127.2,38.2 125.4,37.7 124.7,38.2 125.4,39.5 123.4,39.8 121.8,39.4 121.5,39.7 122.3,40.5 121.2,40.9 118.9,39.2 117.8,39.1 117.6,38.6 118.9,38 119,37.3 119.4,37.1 120.7,37.8 122.6,37.4 122.5,37 121,36.6 119.2,35 120.2,34.3 120.9,32.7 121.4,32.4 121.1,31.7 121.9,30.9 121,30.6 121.9,29.9 121.6,28.4 121.1,28.3 119.5,25.6 116.5,22.9 114.7,22.8 114.3,22.3 110.8,21.4 110.2,21 110.5,20.5 110.1,20.3 109.7,20.9 109.9,21.5 108.3,21.7 106.7,21 105.6,19',
+    '110.6,19.2 109.5,18.2 108.7,18.6 108.7,19.3 109.2,19.8 110.9,20 110.6,19.2',
+  ],
+  mongolHomeland: [
+    '98,52 108,54 118,52 119,46 112,42.5 102,42 96,45 98,52',
+  ],
+  mongolGenghis: [
+    '52.6,42.8 52,45 60,49 80,53 100,56 125,54 131,46 124.3,39.8 122.3,39.4 121.6,39.6 122.3,40.5 121.2,40.9 118.9,39.2 117.8,39.1 117.6,38.6 118.4,38 116,37.4 107,36.5 96,38 80,38.5 73.3,35.5 72,35.8 70.8,34.4 70,34 62,35 54,37 53.9,38.9 53.4,39.2 53.1,40.7 54.7,40.9 53.8,42.1 52.7,42.1 52.6,42.8',
+  ],
+  mongolOgedei: [
+    '30.8,46.5 29.6,45.8 28,46 26.6,48.4 38.5,56.5 55,58.6 75,58.6 85,57.6 95,58.4 105,56.6 115,56.6 125,55 132,54.4 132,43.1 130.1,42 129.7,40.9 127.6,39.8 127.4,39.2 128.8,38 126.6,36.5 126.2,36.9 126.7,37.2 126.4,37.9 124.7,38.1 125.4,39.5 121.6,39.6 122.3,40.5 121.9,40.8 121.2,40.9 118.9,39.2 117.8,39.1 117.6,38.6 118.9,38 119,37.3 119.4,37.1 120.7,37.8 122.6,37.4 122.5,37 121,36.6 119.2,35 120.2,34.3 120.5,33.5 105,33 96,37 80,38 74.3,35.2 72,35.8 69.6,33 58,33 47,35 41.2,41.3 41.8,42 41.5,42.7 38,45 37,45.2 37.6,45.4 38.5,47.2 34.9,46.2 35.3,45.3 33.6,45.4 33.2,46.2 32.1,46.3 32,46.7 30.8,46.5/46.8,44.4 47.2,44.2 47.5,43 49.6,40.7 49.4,39.4 48.9,38.8 49,37.9 51.1,36.7 54,37 53.9,38.9 53.2,39.4 53.5,39.7 52.7,40.4 53.2,40.8 54.7,40.9 53.8,42.1 52.5,42.1 52.6,42.8 51.8,42.9 50.8,44.2 51.4,45.4 52.5,45.4 53.1,46.2 52.9,46.9 51.2,47.1 49.4,46.5 47.5,45.6 46.8,44.4',
+  ],
+  songSouth: [
+    '103.2,33.2 103.1,33.6 112,33 120.4,33.8 120.9,32.7 121.4,32.4 121.1,31.7 121.9,30.9 121,30.6 121.9,29.9 121.6,28.4 121.1,28.3 118.6,24.6 118.1,24.6 116.5,22.9 114.7,22.8 114.3,22.3 110.8,21.4 110.2,21 110.5,20.5 110.1,20.3 109.7,20.9 109.9,21.5 107.8,21.5 106.4,23.2 106,24.8 104.6,26.2 104,27.8 102.6,29 103.2,33.2',
+    '109.2,19.7 110.2,20 111,19.9 110.4,18.8 109.5,18.2 108.7,18.6 108.7,19.3 109.2,19.7',
+  ],
+  fatimidIfriqiya: [
+    '8.8,37 9.7,37.3 11.1,36.9 10.5,36.3 11.1,35.2 10.2,34.3 10.2,33.9 12.3,32.9 13.3,32.9 15.2,32.4 15.4,30.8 11,31.6 8.4,33.2 7.6,35 8,36.9 8.8,37',
+  ],
+  fatimidEgypt: [
+    '25,30.2 24.5,30.2 24.5,32 25,31.9 25.2,31.5 27.2,31.4 29.1,30.8 31.2,31.6 32.1,31.1 33.7,31.1 34.2,31.3 34.8,32.2 36.9,32.2 36.2,29.4 37,28.7 37,25.6 35.2,28 34.6,28.1 34.2,27.8 33.3,28.6 33.1,29.1 32.6,29 33.5,27.9 34,26.6 35.6,24.1 35.5,23.5 31.5,24.2 29.6,26.5 28.4,29 25,30.2',
+  ],
+  andalusSouth: [
+    '-9.4,39 -3,39.2 0.8,40.9 -0.3,39.5 0.2,38.8 -0.6,38.2 -0.8,37.6 -1.3,37.6 -2.1,36.8 -4.4,36.7 -5.6,36 -6,36.2 -6.9,37.2 -8.6,37.1 -8.9,38.5 -9.5,38.8 -9.4,39',
+  ],
+  granada: [
+    '-5.4,36.2 -5.7,36.1 -5.2,36.9 -3.6,37.6 -2.4,37.7 -1.7,37.3 -2.2,36.8 -4.4,36.7 -5.4,36.2',
+  ],
+  maliLate: [
+    '-5.6,9.8 -7.7,9 -8.3,9 -13.5,10.9 -13.5,14.6 -4.5,14.6 -4.5,11.3 -5.6,9.8',
+  ],
+  incaEarly: [
+    '-77.7,-10.8 -78.8,-8.6 -79.5,-7.6 -79.5,-7 -76.9,-7 -75,-10.8 -73.9,-12 -72.2,-12.6 -68.8,-14.6 -67.8,-15.6 -67.8,-17 -72.1,-17 -75.1,-15.4 -76.3,-14.1 -76.2,-13.5 -77.7,-10.8',
+  ],
+  spanishCaribbean: [
+    '-66,18 -67.2,18 -67.2,18.5 -65.6,18.4 -66,18',
+    '-71.8,18.3 -72,18.6 -71.7,18.7 -71.8,19.7 -71.5,19.9 -70,19.7 -69.7,19.3 -68.7,18.9 -68.4,18.5 -68.7,18.2 -69.8,18.4 -71,18.3 -71.4,17.7 -71.8,18.3',
+    '-83.9,22.2 -84,22 -84.3,22.1 -84.4,22.4 -83.3,23 -82.1,23.2 -80.7,23.1 -74.2,20.3 -75.1,19.9 -77.6,19.9 -77.2,20.3 -77.2,20.6 -78,20.7 -78.8,21.6 -81.8,22.2 -81.9,22.7 -82.7,22.7 -83.4,22.2 -83.9,22.2',
+  ],
+  newSpainCore: [
+    '-66,18 -67.2,18 -67.2,18.5 -65.6,18.4 -66,18',
+    '-71.8,18.3 -71.5,19.9 -70,19.7 -68.4,18.5 -68.7,18.2 -71,18.3 -71.4,17.7 -71.8,18.3',
+    '-83.9,22.2 -84.3,22.1 -84.4,22.4 -83.3,23 -80.7,23.1 -74.2,20.3 -77.6,19.9 -77.2,20.6 -78,20.7 -78.8,21.6 -81.8,22.2 -81.9,22.7 -83.9,22.2',
+    '-105.8,22.6 -107,23.9 -107,24.6 -97.7,24.6 -97.6,21.6 -95.8,18.8 -94.5,18.2 -92,18.7 -91.5,18.5 -90.7,19.4 -90.3,21 -87,21.6 -86.8,21.1 -87.5,20.1 -87.8,18.3 -88.2,18.7 -88.3,16.6 -88.9,15.9 -85,16 -83.2,15 -83.9,11.3 -82.8,9.7 -82.9,8.5 -83.7,8.6 -83.6,9 -84.7,9.9 -85.1,9.6 -85.6,9.9 -85.7,11.1 -87.6,12.9 -87.5,13.3 -88.5,13.2 -91.2,13.9 -94.4,16.3 -94.9,16.4 -96.5,15.7 -103.4,18.3 -105.5,20 -105.2,21.5 -105.8,22.6',
+  ],
+  newSpainNorth: [
+    '-66,18 -67.2,18 -67.2,18.5 -65.6,18.4 -66,18',
+    '-71.8,18.3 -71.5,19.9 -70,19.7 -68.4,18.5 -68.7,18.2 -71,18.3 -71.4,17.7 -71.8,18.3',
+    '-83.9,22.2 -84.3,22.1 -84.4,22.4 -83.3,23 -80.7,23.1 -74.2,20.3 -77.6,19.9 -77.2,20.6 -78,20.7 -78.8,21.6 -81.8,22.2 -81.9,22.7 -83.9,22.2',
+    '-90.2,30.4 -91.2,30.3 -91.4,31 -81.5,30.7 -80.1,27.1 -80.4,25.3 -81.1,25.1 -81.7,26 -82.8,27.9 -82.7,28.9 -83.7,29.9 -85.3,29.7 -86.3,30.5 -90.2,30.4',
+    '-116.6,31.8 -117,32.4 -114.7,32.4 -109,37.5 -105.2,38.3 -104.2,38.2 -103,37 -100,37 -100,34.6 -94.1,33.6 -94,32 -93.6,31.2 -93.7,29.8 -97.2,28.1 -97.5,27.3 -97.2,26 -97.7,24.4 -97.6,21.6 -95.8,18.8 -94.5,18.2 -91.3,18.6 -90.4,21 -89.8,21.3 -88.1,21.6 -86.8,21.4 -87.8,18.4 -88.2,18.7 -88.3,18.5 -88.3,16.6 -88.9,15.9 -85,16 -83.2,15 -83.9,11.3 -82.8,9.7 -82.9,8.5 -83.7,8.6 -83.6,9 -84.7,9.9 -85.1,9.6 -85.6,9.9 -85.7,11.1 -87.6,12.9 -87.5,13.3 -88.5,13.2 -91.2,13.9 -94.9,16.4 -96.2,15.7 -97.8,16 -103.4,18.3 -104.9,19.3 -105.7,20.4 -105.3,20.6 -105.2,21.5 -105.8,22.6 -107.5,24.5 -109.4,25.7 -109.2,26.3 -112.2,29 -113.1,31.2 -114.8,31.8 -114.6,30.2 -111.6,26.7 -110.5,24.2 -110,24.2 -109.4,23.5 -109.9,22.9 -112.1,24.8 -112.4,26.2 -114.9,27.7 -114.3,27.9 -114.1,28.4 -115.7,29.8 -116.6,31.8',
+  ],
+  usFlorida: [
+    '-87.6,30.9 -85,31 -84.9,30.7 -82.2,30.6 -81.9,30.8 -81.5,30.7 -80.5,28.5 -80.6,28.2 -80,26.6 -80.4,25.3 -80.7,25.2 -81.1,25.3 -81.7,26 -82.8,27.9 -82.7,28.9 -83.7,29.9 -84,30.1 -85.3,29.7 -86.3,30.5 -87.5,30.4 -87.6,30.9',
+  ],
+  usTexas: [
+    '-105,30.6 -106.3,31.7 -103,32 -103,37 -100,37 -100,34.6 -94.1,33.5 -93.8,29.8 -97.2,28.1 -97.5,27 -97.3,25.9 -99.5,27.3 -101.4,29.8 -102.3,29.9 -103.3,29 -104.4,29.6 -105,30.6',
+  ],
+  usOregon: [
+    '-124.4,47.7 -124.6,48.4 -122.2,48 -122.7,49 -113.9,49 -112.5,46.4 -113.5,45.1 -111.1,44.6 -110,43.6 -111,42 -124.3,42 -124.5,42.8 -123.9,45.6 -124.4,47.7',
+  ],
+  usCession: [
+    '-124.1,41.4 -124.2,42 -111,42 -110,43.6 -106.4,41 -106.4,39.2 -104.6,38.2 -100,37.8 -100,37 -103,37 -103,32 -111,31.3 -114.7,32.7 -117.1,32.5 -117.5,33.3 -118.5,34 -120.5,34.5 -121.9,36.3 -122.5,37.8 -123.7,38.9 -124.4,40.5 -124.1,41.4',
+  ],
+  axis1939: [
+    '8.2,32.9 8,33.6 11.1,33.6 12.3,32.9 15.2,32.4 15.7,31.4 18.9,30.3 19.7,30.5 20.1,31.1 20.1,32.2 21.6,32.9 25,31.9 25,20 24,20 23.9,19.5 16,23.4 14.2,22.6 12,23.5 11.5,24.3 10.3,24.6 9.5,26.1 9.9,26.6 9.8,29 9,32.1 8.2,32.9',
+    '6,51 6,51.8 7,52.3 6.7,52.5 7.2,53 7.2,53.7 8.5,53.4 8.6,53.9 9.2,53.9 9.6,53.6 9.8,53.6 8.6,54.3 9,54.5 8.7,54.9 11,54.4 10.9,54 13,54.4 14,53.8 14.6,53.6 14.4,53.9 17.3,54.7 19.4,54.4 20,54.9 21.2,54.9 21.4,55.3 22.6,55.1 22.9,54.4 22.6,53 21.5,52.6 23.6,52 23.9,50.6 22.4,49.6 22.5,49.1 22.1,48.4 20.5,48.5 18.7,47.8 17.1,48 16.4,47.7 16.5,47 16,46.7 13.7,46.5 13.4,46.3 13.6,45.8 12.3,45.4 12.4,44.2 13.6,43.6 14.2,42.5 15.2,41.9 16.2,41.9 15.9,41.5 18.5,40.2 18.3,39.8 16.9,40.5 16.5,39.7 17.2,39 15.7,37.9 16.2,38.9 15.7,40 14.8,40.6 11.2,42.4 10,44 8.8,44.4 7.5,43.8 7.6,44.2 6.9,44.3 6.6,45.1 7.2,45.4 6.8,45.8 7.8,45.9 8.4,46.4 9,45.8 9.3,46.5 10.1,46.2 10.5,46.9 9.6,47.1 9.2,47.7 7.6,47.6 8.1,49 6.4,49.5 6,51',
+    '19.3,42.2 19.7,42.6 20.5,42.2 20.5,41.3 21,40.6 20.2,39.7 19.4,40.3 19.3,42.2',
+    '12.7,38.1 13.8,38 15.6,38.3 15.1,36.7 12.6,37.6 12.7,38.1',
+    '8.2,40.9 9.2,41.3 9.6,41 9.6,39.2 8.6,39 8.2,40.9',
+  ],
+  axis1940: [
+    '5,60.9 7.6,61.2 5.3,61.1 4.9,61.8 5,61.9 6,61.8 6.7,61.9 5.1,62 6.7,62.5 6.2,62.4 6.3,62.6 8.1,62.7 6.8,62.7 7.6,63.1 8.6,62.8 8.2,63.2 8.6,63.6 10,63.4 11.4,63.8 9.6,63.7 11.5,65 12.5,65.1 12.9,65.3 12.1,65.4 12.9,66.1 14,66.3 13.1,66.2 13.2,66.7 15.4,67.2 14.5,67.3 15,67.6 15.6,67.3 15.7,67.5 14.8,67.8 16,68.2 16.3,67.9 16.2,68.3 17.6,68.4 16.5,68.5 18.1,69.2 18.3,69.5 18.9,69.3 18.6,69.5 19.7,69.8 19.6,69.4 20.3,69.9 20.1,69.3 20.7,69.5 20.6,69.9 22,69.8 21.4,70.2 22.7,70.4 23.4,70 24.8,71 25.7,70.8 25,70.1 26.5,70.9 26.6,70.4 27,70.5 27.6,71.1 28.4,71 27.9,70.7 28.2,70.7 28.2,70.2 28.8,70.9 31,70.4 28.8,70.1 29.7,69.7 30.9,69.7 29,69 29.1,69.7 27.7,70.1 26.1,69.7 25.7,69 24.9,68.6 22.4,68.7 21.3,69.3 20.1,69 20.3,68.8 20,68.4 18.3,68.6 17.9,68 16.8,67.9 15.5,66.3 14.5,66.1 14.5,65.3 13.7,64.6 14.1,64.1 12.8,64 12,63.3 12.2,61.7 12.9,61.3 12.3,61 12.5,60.1 11.7,59.6 11.6,58.9 10.8,59.2 10.6,59.8 10.2,59 9.6,59.1 8.2,58.1 6.6,58.1 5.5,58.7 6.4,59 5.9,59.1 6.4,59.6 5.1,59.2 5.3,59.6 6.2,59.8 5.7,59.8 6.1,60.2 7,60.5 6.2,60.3 5.2,59.6 5.2,60.1 5.7,60.1 5.1,60.5 5.6,60.7 5.2,60.6 5,60.9',
+    '-4.6,48 -4.2,48.3 -4.7,48.4 -4.5,48.6 -1.4,48.7 -1.8,49.7 0.4,49.4 0.2,49.7 1.4,50.1 1.8,50.9 4.2,51.4 4,51.9 4.8,52.9 5.5,53.3 7.2,53.3 7.2,53.6 7.6,53.7 8.5,53.4 8.6,53.9 9.8,53.6 8.6,54.3 9,54.5 8.6,55.4 8.1,55.6 8.2,56.6 9.2,56.7 9.1,57 8.3,56.8 10.4,57.7 10.3,56.6 10.9,56.4 9.9,55.8 9.5,55 9.9,54.5 11,54.4 10.9,54 12.6,54.5 13.4,54.1 13.7,54.1 13.9,53.8 14.6,53.6 14.4,53.9 17.3,54.7 19,54.3 20.1,55 21.2,54.9 21.3,55.3 22.6,55.1 22.9,54.4 22.6,53 21.5,52.6 23.6,52 23.9,50.6 22.4,49.6 22.5,49.1 22.1,48.4 22.9,47.9 24.9,47.7 26.9,48.2 28.2,46.7 28.2,45.4 29.7,45.2 29.5,44.8 28.9,44.9 28.6,43.7 27.1,44.2 25.5,43.7 22.9,43.8 22.5,44.4 22.7,44.6 21.5,44.8 21.5,45.1 20.2,46.1 18,45.8 16.3,46.9 13.7,46.5 13.4,46.3 13.6,45.8 12.3,45.4 12.4,44.2 13.6,43.6 14.5,42.2 16.2,41.9 15.9,41.5 18.5,40.2 18.3,39.8 16.9,40.5 16.5,39.7 17.2,39 15.7,37.9 16.2,38.9 15.7,40 14.8,40.6 11.2,42.4 10,44 8.8,44.4 7.5,43.8 7.6,44.2 6.9,44.3 6.6,45.1 7.2,45.4 6.8,45.8 7.8,45.9 8.4,46.4 9,45.8 9.3,46.5 10.1,46.2 10.1,46.6 10.4,46.6 10.4,47 9.6,47.1 9.6,47.5 8.6,47.8 7.1,47.5 6.1,46.3 1,47 -0.3,43 -0.9,42.9 -1.8,43.4 -1.1,44.7 -1.1,45.5 -0.5,45 -1.2,45.7 -1.1,46.3 -2.1,46.9 -2.1,47.2 -1.7,47.2 -4.6,48',
+    '8.2,32.9 8,33.6 11.1,33.6 12.3,32.9 15.2,32.4 15.7,31.4 18.9,30.3 19.7,30.5 20.1,31.1 20.1,32.2 21.6,32.9 25,31.9 25,20 24,20 23.9,19.5 16,23.4 14.2,22.6 12,23.5 11.5,24.3 10.3,24.6 9.5,26.1 9.9,26.6 9.8,29 9,32.1 8.2,32.9',
+    '19.3,42.1 19.7,42.6 20.5,42.2 20.5,41.3 21,40.6 20.2,39.7 19.4,40.3 19.3,42.1',
+    '12.7,38.1 13.8,38 15.6,38.3 15.1,36.7 12.6,37.6 12.7,38.1',
+    '11.1,55.6 11.5,55.9 11.8,55.7 12.6,56 12,54.8 11.1,55.6',
+    '8.2,40.9 9.2,41.3 9.6,41 9.6,39.2 8.6,39 8.2,40.9',
+  ],
+  axis1941: [
+    '-4.6,48 -4.2,48.3 -4.7,48.4 -4.5,48.6 -1.4,48.7 -1.8,49.7 0.4,49.4 0.2,49.7 1.4,50.1 1.8,50.9 4.2,51.4 4,51.9 4.8,52.9 5.5,53.3 7.2,53.3 7.2,53.6 7.6,53.7 8.5,53.4 8.6,53.9 9.8,53.6 8.6,54.3 9,54.5 8.1,56.2 8.2,56.6 8.7,56.5 9.3,57 8.5,56.7 8.4,57 10,57.6 10.5,57.7 10.3,56.6 10.9,56.4 9.6,55.5 9.5,55 9.9,54.5 11,54.4 10.9,54 11.4,53.9 13,54.4 14,53.8 14.6,53.6 14.4,53.9 17.3,54.7 19,54.3 20.1,55 21.2,54.9 21,56.6 21.7,57.6 22.6,57.7 23.6,57 24.4,57.3 24.5,58.4 23.8,58.4 23.5,59.2 30.1,59.9 28.5,60.7 23.1,59.8 22.9,60.2 22.5,60 22.6,60.4 21.4,60.6 21.6,61.6 21.1,62.7 24.6,64.8 25.3,64.9 25.3,65.5 23.7,66.2 24,66.8 23.5,67.5 23.6,68 20.6,69 20.1,69 20.3,68.8 20,68.4 18.3,68.6 17.9,68 16.8,67.9 15.5,66.3 14.5,66.1 14.5,65.3 13.7,64.6 14.1,64.1 12.2,63.6 12.2,61.7 12.9,61.3 12.3,61 12.5,60.1 11.7,59.6 11.6,58.9 10.8,59.2 10.6,59.8 10.2,59 9.6,59.1 8.2,58.1 7,58 5.5,58.7 6.4,59 5.9,59.1 6.4,59.6 5.1,59.2 5.3,59.6 6.2,59.8 5.7,59.8 6.1,60.2 7,60.5 6.2,60.3 5.1,59.6 5.2,60.1 5.7,60.1 5.1,60.5 5.6,60.7 5.1,60.6 5,61 7,61 7.6,61.2 5.1,61.2 5.3,61.5 4.9,61.9 6,61.8 6.7,61.9 5.1,62.2 8.1,62.7 6.8,62.7 7.6,63.1 8.6,62.8 8.2,63.2 8.6,63.6 10,63.4 11.4,63.8 9.6,63.7 11.5,65 12.5,65.1 12.9,65.3 12.1,65.4 12.9,66.1 14,66.3 13.1,66.2 13.3,66.7 15.4,67.2 14.5,67.3 15,67.6 15.6,67.3 15.3,67.8 14.8,67.7 15,68 16,68.2 16.3,67.9 16.2,68.3 17.6,68.4 16.6,68.6 18.1,69.2 18.3,69.5 18.9,69.3 18.6,69.5 19.2,69.7 19.7,69.8 19.6,69.4 20.3,69.9 20.1,69.3 20.7,69.5 20.6,69.9 22,69.8 21.4,70.2 22.7,70.4 23.4,70 24.7,71 25.7,70.9 25,70.1 26.5,70.9 26.6,70.4 27,70.5 27.6,71.1 28.4,71 27.9,70.7 28.2,70.7 28.2,70.2 28.8,70.9 31,70.4 28.8,70.1 29.7,69.7 30.9,69.7 30,69.4 30.6,62.8 30.4,59.6 33,57.2 36,56.2 38.4,47.2 35.2,46.4 34.8,46.2 35,45.8 35.5,45.3 36.6,45.4 36.4,45.1 35.5,45.1 33.9,44.4 33.4,44.5 33.5,45.1 32.5,45.4 33.6,46.1 31.9,46.3 32.6,46.6 32,46.6 31.9,47 31.8,47.2 31.9,46.7 30.8,46.6 29.6,45.7 29.6,44.8 28.9,44.9 28.6,43.5 27.5,42.5 28,42 26.6,41.9 26.1,40.7 25.1,41 23.8,40.7 24,40 22.6,40.5 23.3,39.2 22.9,39.3 22.6,38.9 24,38.3 24.1,37.8 23,37.9 23.5,37.5 22.7,37.5 23.1,36.5 22.7,36.8 22.4,36.5 22.1,37 21.7,36.9 21.1,37.9 21.8,38.3 23.1,38.2 22.4,38.4 21.1,38.4 20.8,38.9 21.1,39 19.4,40.3 19.6,41.8 16.9,43.4 16,43.5 15.2,44.2 15.5,44.3 14.6,45.3 13.9,44.8 13.6,45.8 12.3,45.4 12.4,44.2 13.6,43.6 14.5,42.2 16.2,41.9 15.9,41.5 18.5,40.2 18.3,39.8 16.9,40.5 16.5,39.7 17.2,39 16,37.9 15.6,38 16.2,38.9 15.7,40 11.2,42.4 10.5,43 10.2,43.9 8.8,44.4 7.5,43.8 7.6,44.2 6.9,44.3 7,44.8 6.6,45.1 7.2,45.4 6.8,45.8 7.8,45.9 8.4,46.4 9,45.8 9.3,46.5 10.1,46.2 10.1,46.6 10.4,46.6 10.4,47 9.6,47.1 9.2,47.7 7,47.5 6.1,46.3 1,47 -0.3,43 -0.9,42.9 -1.8,43.4 -1.1,44.7 -1.1,45.5 -0.5,45 -1.2,45.7 -1.1,46.3 -2.1,46.9 -2.1,47.2 -1.7,47.2 -4.6,48',
+    '23.6,35.5 25.8,35.1 26.3,35.2 26.2,35 24.8,34.9 23.6,35.5',
+    '8.2,32.9 8,33.6 11.1,33.6 12.3,32.9 15.2,32.4 15.7,31.4 18.9,30.3 19.7,30.5 20.1,31.1 20.1,32.2 21.6,32.9 25,31.9 25,20 24,20 23.9,19.5 16,23.4 14.2,22.6 12,23.5 11.5,24.3 10.3,24.6 9.5,26.1 9.9,26.6 9.8,29 9,32.1 8.2,32.9',
+    '12.7,38.1 13.8,38 15.6,38.3 15.1,36.7 12.6,37.6 12.7,38.1',
+    '11.1,55.6 11.5,55.9 11.8,55.7 12.6,56 12,54.8 11.1,55.6',
+    '8.2,40.9 9.2,41.3 9.6,41 9.6,39.2 8.6,39 8.2,40.9',
+  ],
+  axis1943: [
+    '-4.6,48 -4.2,48.3 -4.7,48.4 -4.5,48.6 -1.4,48.7 -1.8,49.7 0.4,49.4 0.2,49.7 1.4,50.1 1.8,50.9 4.2,51.4 4,51.9 4.8,52.9 5.5,53.3 7.2,53.3 7.2,53.6 7.6,53.7 8.5,53.4 8.6,53.9 9.8,53.6 8.6,54.3 9,54.5 8.7,55.3 8.1,55.6 8.2,56.6 9.2,56.7 9.1,57 8.3,56.7 8.6,57.1 10.5,57.7 10.3,56.6 10.9,56.4 9.6,55.5 9.5,55 9.9,54.5 11,54.4 10.9,54 11.4,53.9 13,54.4 14,53.8 14.6,53.6 14.4,53.9 17.3,54.7 19,54.3 20.1,55 21.2,54.9 21,56.6 21.7,57.6 22.6,57.7 23.6,57 24.4,57.3 24.5,58.4 23.8,58.4 23.5,59.2 25.5,59.6 27.9,59.4 28.1,59.8 29.2,60 29.9,59.9 31,58 30.4,56.5 31,55 30.6,53.5 29.4,51.6 29.8,49.9 35,47.4 34.9,45.9 36.4,45.1 33.6,44.4 33.5,45.1 32.5,45.4 33.6,46.1 31.9,46.3 32.6,46.6 32,46.6 31.9,47 31.8,47.2 31.9,46.7 30.8,46.6 29.6,45.7 29.6,44.8 28.9,44.9 28.6,43.5 27.5,42.5 28,42 26.6,41.9 26.1,40.7 25.1,41 23.8,40.7 24,40 22.6,40.5 23.3,39.2 22.9,39.3 22.6,38.9 24,38.3 24.1,37.8 23,37.9 23.5,37.5 22.7,37.5 23.1,36.5 22.7,36.8 22.4,36.5 22.1,37 21.7,36.9 21.1,37.9 21.8,38.3 23.1,38.2 22.4,38.4 21.1,38.4 20.8,38.9 21.1,39 19.4,40.3 19.6,41.8 16.9,43.4 16,43.5 15.2,44.2 15.5,44.3 14.6,45.3 13.9,44.8 13.6,45.8 12.2,45.2 12.4,44.2 13.6,43.6 14.7,42.1 13.7,41.2 11.2,42.4 10.5,43 10.2,43.9 8.9,44.4 6.1,43.1 3.9,43.6 3.2,43.1 3.2,42.4 2,42.4 -1.5,43.1 -1.8,43.4 -1.1,44.7 -1.1,45.5 -0.5,45 -1.2,45.7 -1.1,46.3 -2.1,46.8 -2.2,47.2 -1.7,47.2 -4.6,48/6,46.2 6.7,46.4 7.1,45.9 7.8,45.9 8.4,46.4 9,45.8 9.3,46.5 10.1,46.2 10.5,46.9 8.5,47.8 7,47.5 6,46.2',
+    '5,60.9 7.6,61.2 5.3,61.1 4.9,61.8 5,61.9 6,61.8 6.7,61.9 5.1,62 6.7,62.5 6.2,62.4 6.3,62.6 8.1,62.7 6.8,62.7 7.6,63.1 8.6,62.8 8.2,63.2 8.6,63.6 10,63.4 11.4,63.8 9.6,63.7 11.5,65 12.5,65.1 12.9,65.3 12.1,65.4 12.9,66.1 14,66.3 13.1,66.2 13.2,66.7 15.4,67.2 14.5,67.3 15,67.6 15.6,67.3 15.7,67.5 14.8,67.8 16,68.2 16.3,67.9 16.2,68.3 17.6,68.4 16.5,68.5 18.1,69.2 18.3,69.5 18.9,69.3 18.6,69.5 19.7,69.8 19.6,69.4 20.3,69.9 20.1,69.3 20.7,69.5 20.6,69.9 22,69.8 21.4,70.2 22.7,70.4 23.4,70 24.8,71 25.7,70.8 25,70.1 26.5,70.9 26.6,70.4 27,70.5 27.6,71.1 28.4,71 27.9,70.7 28.2,70.7 28.2,70.2 28.8,70.9 31,70.4 28.8,70.1 29.7,69.7 30.9,69.6 30,69.4 30.6,62.8 30,60.1 28.5,60.7 26.6,60.6 23.1,59.8 22.9,60.2 22.5,60 22.6,60.4 21.4,60.6 21.6,61.6 21.1,62.7 24.6,64.8 25.3,64.9 25.3,65.5 23.7,66.2 24,66.8 23.5,67.5 23.6,68 20.6,69 20.1,69 20.3,68.8 20,68.4 18.3,68.6 17.9,68 16.8,67.9 15.5,66.3 14.5,66.1 14.5,65.3 13.7,64.6 14.1,64.1 12.2,63.6 12.2,61.7 12.9,61.3 12.3,61 12.5,60.1 11.7,59.6 11.6,58.9 10.8,59.2 10.6,59.8 10.2,59 9.6,59.1 8.2,58.1 6.6,58.1 5.5,58.7 6.4,59 5.9,59.1 6.4,59.6 5.1,59.2 5.3,59.6 6.2,59.8 5.7,59.8 6.1,60.2 7,60.5 6.2,60.3 5.2,59.6 5.2,60.1 5.7,60.1 5.1,60.5 5.6,60.7 5.2,60.6 5,60.9',
+    '23.6,35.5 25.8,35.1 26.3,35.2 26.2,35 24.8,34.9 23.6,35.5',
+    '11.1,55.6 11.5,55.9 11.8,55.7 12.6,56 12,54.8 11.1,55.6',
+  ],
+  axis1944: [
+    '5,60.9 7.6,61.2 5.3,61.1 4.9,61.8 5,61.9 6,61.8 6.7,61.9 5.1,62 6.7,62.5 6.2,62.4 6.3,62.6 8.1,62.7 6.8,62.7 7.6,63.1 8.6,62.8 8.2,63.2 8.6,63.6 10,63.4 11.4,63.8 9.6,63.7 11.5,65 12.5,65.1 12.9,65.3 12.1,65.4 12.9,66.1 14,66.3 13.1,66.2 13.2,66.7 15.4,67.2 14.5,67.3 15,67.6 15.6,67.3 15.7,67.5 14.8,67.8 16,68.2 16.3,67.9 16.2,68.3 17.6,68.4 16.5,68.5 18.1,69.2 18.3,69.5 18.9,69.3 18.6,69.5 19.7,69.8 19.6,69.4 20.3,69.9 20.1,69.3 20.7,69.5 20.6,69.9 22,69.8 21.4,70.2 22.7,70.4 23.4,70 24.8,71 25.7,70.8 25,70.1 26.5,70.9 26.6,70.4 27,70.5 27.6,71.1 28.4,71 27.9,70.7 28.2,70.7 28.2,70.2 28.8,70.9 31,70.4 28.8,70.1 29.7,69.7 30.9,69.7 29,69 29.1,69.7 27.7,70.1 26.1,69.7 25.7,69 24.9,68.6 22.4,68.7 21.3,69.3 20.1,69 20.3,68.8 20,68.4 18.3,68.6 17.9,68 16.8,67.9 15.5,66.3 14.5,66.1 14.5,65.3 13.7,64.6 14.1,64.1 12.8,64 12,63.3 12.2,61.7 12.9,61.3 12.3,61 12.5,60.1 11.7,59.6 11.6,58.9 10.8,59.2 10.6,59.8 10.2,59 9.6,59.1 8.2,58.1 6.6,58.1 5.5,58.7 6.4,59 5.9,59.1 6.4,59.6 5.1,59.2 5.3,59.6 6.2,59.8 5.7,59.8 6.1,60.2 7,60.5 6.2,60.3 5.2,59.6 5.2,60.1 5.7,60.1 5.1,60.5 5.6,60.7 5.2,60.6 5,60.9',
+    '21.4,57 21.7,57.6 22.6,57.7 23,57.4 23,56.4 21,56.3 21.4,57',
+    '4.1,51.9 4.8,52.9 5.9,53.4 7.2,53.3 7.2,53.6 7.6,53.7 8.5,53.4 8.6,53.9 9.8,53.6 8.6,54.3 9,54.5 8.6,55.4 8.1,55.6 8.2,56.6 9.2,56.7 9.1,57 8.3,56.8 10.4,57.7 10.3,56.6 10.9,56.4 9.9,55.8 9.5,55 9.9,54.5 11,54.4 10.9,54 12.6,54.5 13.4,54.1 13.7,54.1 13.9,53.8 14.6,53.6 14.4,53.9 17.8,54.8 19,54.3 20.1,55 21.2,54.9 21.3,55.3 22.8,54.9 22.7,54.4 22,54.4 22.4,54.2 21,52.6 21.8,51 21,49.4 22.5,49 22.1,48.4 20.6,48.5 19,48.1 18.8,45.8 19.4,45.2 19,44.9 19.4,44.9 19.1,44.3 19.6,44 19.2,44 19.5,43.6 18.5,43 18.4,42.5 16.9,43.4 16,43.5 15.2,44.2 15.5,44.3 14.6,45.3 13.9,44.8 13.6,45.8 12.3,45.4 12.3,44.4 10.1,44 8.8,44.4 7.5,43.8 7.6,44.2 6.9,44.3 7,44.8 6.6,45.1 7.2,45.4 6.8,45.8 7.9,45.9 8.4,46.4 9,45.8 9.3,46.5 10.1,46.2 10.5,46.9 9.6,47.1 9.2,47.7 7.6,47.6 8.1,49 6.6,49.3 6.6,51.6 5.9,51.8 6.2,51.9 6.4,51.8 6.7,51.9 4.1,51.9',
+    '11.1,55.6 11.5,55.9 11.8,55.7 12.6,56 12,54.8 11.1,55.6',
+  ],
+  axis1945: [
+    '5,60.9 7.6,61.2 5.3,61.1 4.9,61.8 5,61.9 6,61.8 6.7,61.9 5.1,62 6.7,62.5 6.2,62.4 6.3,62.6 8.1,62.7 6.8,62.7 7.6,63.1 8.6,62.8 8.2,63.2 8.6,63.6 10,63.4 11.4,63.8 9.6,63.7 11.5,65 12.5,65.1 12.9,65.3 12.1,65.4 12.9,66.1 14,66.3 13.1,66.2 13.2,66.7 15.4,67.2 14.5,67.3 15,67.6 15.6,67.3 15.7,67.5 14.8,67.8 16,68.2 16.3,67.9 16.2,68.3 17.6,68.4 16.5,68.5 18.1,69.2 18.3,69.5 18.9,69.3 18.6,69.5 19.7,69.8 19.6,69.4 20.3,69.9 20.1,69.3 20.7,69.5 20.6,69.9 22,69.8 21.4,70.2 22.7,70.4 23.4,70 24.8,71 25.7,70.8 25,70.1 26.5,70.9 26.6,70.4 27,70.5 27.6,71.1 28.4,71 27.9,70.7 28.2,70.7 28.2,70.2 28.8,70.9 31,70.4 28.8,70.1 29.7,69.7 30.9,69.7 29,69 29.1,69.7 27.7,70.1 26.1,69.7 25.7,69 24.9,68.6 22.4,68.7 21.3,69.3 20.1,69 20.3,68.8 20,68.4 18.3,68.6 17.9,68 16.8,67.9 15.5,66.3 14.5,66.1 14.5,65.3 13.7,64.6 14.1,64.1 12.8,64 12,63.3 12.2,61.7 12.9,61.3 12.3,61 12.5,60.1 11.7,59.6 11.6,58.9 10.8,59.2 10.6,59.8 10.2,59 9.6,59.1 8.2,58.1 6.6,58.1 5.5,58.7 6.4,59 5.9,59.1 6.4,59.6 5.1,59.2 5.3,59.6 6.2,59.8 5.7,59.8 6.1,60.2 7,60.5 6.2,60.3 5.2,59.6 5.2,60.1 5.7,60.1 5.1,60.5 5.6,60.7 5.2,60.6 5,60.9',
+    '21.4,57 21.7,57.6 22.6,57.7 23,57.4 23,56.4 21,56.3 21.4,57',
+    '6.7,45 7.2,45.4 6.8,45.7 7,45.9 7.8,45.9 8.4,46.4 9,45.8 9.3,46.5 10.1,46.2 10.1,46.6 10.4,46.6 10.4,47 9.6,47.1 9.2,47.7 7.7,47.6 8.2,48.8 7.2,51.6 7.1,53.4 7.6,53.7 8.5,53.4 8.6,53.9 9.8,53.6 8.7,54.4 9.9,54.7 9.9,54.5 11,54.4 10.9,54 12.6,54.5 13.7,54.1 13.9,53.9 14.3,53.7 14.4,53.3 14.1,52.9 14.6,52.5 14.8,50.9 16.3,50.7 16.6,50.1 16.9,50.4 17.6,50.2 17.6,48.9 17.1,48.8 17,47.7 16.4,47.7 16.7,47.5 16.1,46.9 17,46.2 17,45.3 14.9,45 14.6,45.3 14.3,45.3 14,45 14.1,45.5 13.2,45.8 12.3,45.4 12.3,44.4 10.1,44 8.8,44.4 7.5,43.8 7.6,44.2 6.9,44.3 6.7,45',
+    '11.1,55.6 11.5,55.9 11.8,55.7 12.6,56 12,54.8 11.1,55.6',
+    '8.2,56 8.2,56.6 8.7,56.5 9.3,57 8.5,56.7 8.4,57 10.5,57.7 10.3,56.6 10.9,56.4 9.6,55.5 9.7,54.8 8.7,54.9 8.2,56',
+    '4.1,51.9 4.8,52.9 6.4,53.4 6.4,51.9 4.1,51.9',
+  ],
+  japan1939: [
+    '139.8,42.4 140.4,43.3 141.3,43.2 141.8,44.7 141.6,45.3 141.9,45.5 143.8,44.1 144.7,43.9 145.4,44.3 145.1,43.8 145.5,43.2 144,42.9 143.2,42 141.9,42.6 140.3,42.3 141.1,41.8 140.1,41.4 139.8,42.4',
+    '142,49 142.2,50 144,49.9 144.4,49 143.1,49.2 142.6,48.1 143.5,46.7 143.5,46.2 142.6,46.7 142,46 142,49',
+    '131.1,34 131,34.4 132.9,35.5 135.7,35.5 136.9,37.4 137.3,37.5 136.9,37.1 137.2,36.8 138.3,37.2 139.4,38.1 140.3,41.2 141.1,40.9 140.9,41.5 141.4,41.4 142,39.4 140.9,37.9 140.6,36.5 140.9,35.7 140.4,35.2 139.9,34.9 139.2,35.3 138.9,34.6 138.6,35.1 138.2,34.6 136.9,34.8 136.9,34.3 135.7,33.5 134.9,34.4 134.7,34.2 134.7,34.8 132.1,33.9 131.1,34',
+    '113.6,34.6 111,35.4 111,41.6 119,41.6 117,46.3 119.9,46.9 118.5,48 117.3,47.7 116.4,47.8 116,48.7 116.7,49.8 117.9,49.5 119.3,50.1 119.3,50.6 120.7,52.1 120.7,52.6 120.1,52.8 121,53.3 123.3,53.6 125.6,53 126.3,52.4 127.6,49.8 130.6,48.9 131,47.7 134.7,48.2 132.8,45.1 131.9,45.3 131,44.8 131.3,43.4 131.1,42.9 130.4,42.7 130.6,42.3 129.8,41.7 129.7,40.9 127.6,39.8 127.4,39.2 128.3,38.7 129.4,37.1 129.6,36 129.2,35.2 127.7,35 126.5,34.3 126.3,35.1 126.7,35.8 126.2,36.8 126.7,37.2 126.4,37.9 125.4,37.7 124.7,38.1 125.4,39.5 123.7,39.9 121.2,38.7 121.8,39.4 121.3,39.6 122.3,40.5 121.8,41 121.2,40.9 119,39.2 117.8,39.1 117.7,38.4 118.9,38 119.1,37.2 119.8,37.2 120.7,37.8 122.6,37.3 122.3,36.8 120.2,36.2 119.2,34.8 120.3,34.3 120.9,32.7 121.9,31.8 120.5,32.1 120,31.9 120.7,32 121.9,30.9 120.2,30.2 121.3,30.3 121.9,29.9 120.6,29.6 117,30.8 114,30.2 113.6,34.6',
+    '132.4,33.4 132.9,34.1 134.6,34.2 134.2,33.3 133.6,33.5 132.9,32.8 132.4,33.4',
+    '129.6,33.2 130.7,33.9 131.7,33.6 132,32.9 131.3,31.4 130.8,31.1 130.2,31.3 130.2,32.1 130.6,32.6 129.8,32.6 129.6,33.2',
+    '120.1,23.4 121,25 121.9,25.1 120.8,21.9 120.1,23.4',
+  ],
+  japan1945: [
+    '140.3,42.3 140.6,41.8 140.4,41.5 139.9,42.6 141.3,43.2 141.9,45.5 143.8,44.1 145.1,43.8 145.3,43.2 144,42.9 143.2,42 141.8,42.6 140.3,42.3',
+    '142.2,48 141.9,48.8 142.2,50 144,50 144.2,49.3 143.1,49.2 142.6,48.1 143.2,46.6 141.9,46.5 142.2,48',
+    '134.7,34.8 131.8,34.1 131.4,34.4 132.9,35.5 135.7,35.5 136.7,36.7 138.3,37.2 139.4,38.1 140,39.5 139.9,40.6 141.1,40.9 141.3,41.2 142,39.8 141.9,39.1 140.9,37.9 140.6,36.5 140.9,35.7 140.4,35.3 139.8,35 139.3,35.3 139,34.7 138.6,35.1 138.2,34.6 136.9,34.8 136.8,34.3 135.9,33.6 135.4,33.6 134.7,34.8',
+    '131.9,-1.6 131.3,-1.4 131.3,-0.8 132.6,-0.4 134,-0.7 134.2,-2.2 135,-3.3 135.5,-3.3 136.4,-2.3 137.8,-1.5 140.6,-2.5 141,-2.6 141,-5.4 138.6,-6.5 137.8,-5.3 135.2,-4.4 133.7,-3.4 133,-4.1 132.4,-3 133.9,-2.1 132.3,-2.2 131.9,-1.6',
+    '110.8,38.6 108.4,40.4 110.5,42.4 113.4,44.8 117,46.6 119.8,46.8 118,48 117.4,49.6 120,53.4 123.5,53.6 127.6,50 131,47.9 135,48.5 133.2,45 129.8,41.7 129.7,40.9 127.6,39.8 127.4,39.2 128.4,38.6 129.3,37.3 129.6,36 129.2,35.2 126.5,34.4 126.3,35.1 126.7,35.8 126.2,36.9 126.7,37.2 126.4,37.9 124.7,38.1 125.4,39.5 121.6,39.6 122.3,40.5 121.9,40.8 121.2,40.9 118.9,39.2 117.8,39.1 117.6,38.6 118.9,38 119,37.3 119.4,37.1 120.7,37.8 122.6,37.4 122.5,37 121,36.6 119.2,35 120.2,34.3 120.9,32.7 121.4,32.4 121.9,30.9 121,30.6 121.9,29.9 121.6,28.4 120.8,28.2 119.6,30.2 113.2,29.6 112,31.2 114.2,32.4 115.6,34.6 112.5,34.9 110.7,35.6 110.8,38.6',
+    '132.5,32.9 132.4,33.5 132.8,34 134.4,34.3 134.7,33.8 134.2,33.3 133.6,33.5 133,32.8 132.5,32.9',
+    '130.2,32.1 130.6,32.6 129.6,33.3 130.9,33.9 131.6,33.6 132,32.8 131.3,31.4 130.6,31.2 130.2,32.1',
+    '129,-3.3 128.4,-3.4 128.2,-2.9 130.4,-3 130.8,-3.8 129,-3.3',
+    '127.4,1.2 127.6,1.8 128,1.7 127.7,0.9 128.4,1.5 128.6,0.4 127.6,0.5 127.4,1.2',
+    '124.4,-10.1 123.9,-10.3 123.6,-10 125.2,-8.7 126.9,-8.7 124.4,-10.1',
+    '119.1,-2.5 120.3,0.9 120.9,1.3 123.8,0.8 125,1.7 125.2,1.5 124.4,0.5 120.4,0.4 120,-0.2 120.7,-1.4 121.5,-0.9 122.8,-0.8 121.7,-1.9 122.4,-3.2 122.3,-3.6 122.9,-4.4 121.9,-4.8 121.5,-4.6 121.6,-4.1 120.9,-3.6 121,-2.8 120.7,-2.7 120.3,-3.1 120.3,-5.5 119.7,-5.7 119.4,-5.4 119.6,-4 118.8,-2.8 119.1,-2.5',
+    '121.4,-8.6 122.6,-8.6 121,-8.9 119.8,-8.7 120.6,-8.2 121.4,-8.6',
+    '121.9,25 121.3,23 120.6,22.4 120.1,23.1 120.2,23.7 121,25 121.6,25.3 121.9,25',
+    '113,22.1 112,21.9 112.6,23.4 117.2,24.1 119.7,26.5 119.9,26.3 118.6,24.6 116.5,22.9 113,22.1',
+    '116.9,-8.6 119,-8.3 119,-8.7 117.1,-9.1 116.9,-8.6',
+    '109.3,0 108.9,0.8 109.6,2 110.9,1.5 111.3,2.5 113,3.2 114.3,4.6 115.5,5.1 116.5,6.5 116.6,5 118.5,5 118.2,4.8 118.5,4.5 117.2,3.6 118.1,2.3 117.9,2 118.9,1 117.8,0.7 117.6,-0.8 116.6,-1.5 116,-3.6 114.7,-4.2 114.5,-3.5 113.5,-3.2 110.2,-2.9 110,-1.4 109.2,-0.5 109.3,0',
+    '106.5,-7.1 105.5,-6.8 106.1,-5.9 108.3,-6.3 108.7,-6.8 110.4,-6.9 110.8,-6.5 112.5,-6.9 113.2,-7.7 114.1,-7.6 114.5,-8.7 107.9,-7.7 106.6,-7.4 106.5,-7.1',
+    '108.7,19.3 110.2,20 111,19.7 110.4,18.7 109.5,18.2 108.7,18.5 108.7,19.3',
+    '101.2,22 101.2,22.4 105.2,23.3 108.1,21.6 106.7,21 105.6,19 108.8,15.4 109.3,13.9 109.2,11.7 108.3,10.9 106.8,10.4 106.6,9.6 105.3,8.8 104.8,8.8 105,10.1 103.5,10.6 102.8,12 101.2,12.7 101.2,22',
+    '105.2,-2.1 105.6,-1.5 106,-1.7 106.6,-3 105.2,-2.1',
+    '96.5,5.2 97.6,5.2 100.5,2.3 101,2.3 102.5,0.8 103.5,0.5 103.8,0.1 103.4,-0.2 103.7,-0.9 104.4,-1.1 104.7,-2.4 105.4,-2.4 106,-3.1 105.8,-5.7 104.6,-5.9 101.6,-3.2 100.3,-0.8 99.2,0.4 98.6,1.9 97.7,2.4 95.2,5.3 95.4,5.6 96.5,5.2',
+    '98.6,8.3 98.2,8.4 98.5,9.6 99.7,9.3 100.6,7.2 101.5,6.9 103,5.5 103.4,4.8 103.4,2.9 104.3,1.5 102.7,1.9 101.3,2.9 100.1,6.4 98.6,8.3',
+  ],
+  ussr1922: [
+    '24.6,47.9 24.1,48 26.2,48.4 26.3,50.4 27.6,54.6 26.7,55.5 28.3,56.2 27.6,57.6 27.9,57.9 27.6,58.7 28.3,59.3 28,59.7 28.9,59.8 29.1,60.2 28,60.6 31.5,62.9 30.1,63.7 30.5,64 29.6,65 29.7,65.6 30.1,65.7 29.1,67 29.9,67.6 28.5,68.5 29,69 32,69.9 32.9,69.8 32.4,69.5 35.9,69.2 41,67.7 41.2,66.8 39.3,66.1 32.5,66.9 34.8,65.9 34.4,65.4 34.9,64.6 37.4,63.8 38.1,64 36.6,64.8 36.9,65.2 39.8,64.6 40.3,65 39.8,65.6 40.7,66 42.2,66.5 44.1,66.2 44.5,66.7 43.8,67.3 44.2,68 44.1,68.5 45.9,68.5 46.6,67.9 44.9,67.5 46.7,66.8 47.7,67.1 47.9,67.6 53.8,69 54,68.2 58.9,69 59.9,68.4 60.9,69 60.2,69.6 61,69.8 63.4,69.7 68.5,68.4 69.1,68.9 67.1,69.7 67.3,70.7 66.7,70.9 66.9,71.3 68.3,71.7 69.6,72.9 71.5,72.9 72.8,72.7 71.9,71.6 72.7,70.8 72.5,69.1 73.5,68.5 71.5,66.8 69.2,66.6 71.9,66.3 74.8,67.8 74.4,68.4 74.6,68.8 76.5,69 77.2,68.5 77.2,67.8 78,68.3 77.6,68.9 73.8,69.2 73.6,69.7 74.3,70.6 73.1,71.4 73.7,71.9 75.6,72.3 75.3,71.3 77.5,71.3 76.1,71.9 79.4,72.4 81.5,71.8 83,71.7 82.3,71.3 83,70.6 83.7,70.6 83.2,71.1 83.6,71.6 80.8,72.5 80.6,73.6 86.6,73.9 86.7,74.7 87.7,75.1 94.6,76.1 96.9,75.9 100.3,76.5 101.1,76.7 101,77 104,77.7 105.7,77.5 104.9,77.2 105.7,77 111.1,76.7 113.9,75.9 113.6,75.3 106.5,73.1 109.9,73.5 110.3,74 118.4,73.6 118.4,73.3 119.8,73 123.2,73 123.6,73.2 123.4,73.5 124.4,73.7 127.7,73.5 128.9,73.2 129.4,72.4 128.4,72.1 129.8,71.1 131.2,70.7 132.6,71.9 134.1,71.4 135.9,71.6 137.3,71.4 139.7,71.7 139.7,72.5 142.1,72.7 148.4,72.3 152.5,70.8 155.9,71.1 159.3,70.8 160,70.3 159.8,69.8 161.5,69.4 167.6,69.7 169.6,68.8 171,69.1 170.5,70.1 176.1,69.9 184.6,67.7 185.2,66.8 186.3,67.1 188.2,66.9 189.8,66.2 189.3,65.6 187.8,65.4 187,64.3 184.6,64.8 183.9,65.5 181.7,65.5 180.4,66.1 180.6,65.5 180.3,65.2 178.5,64.6 177.5,64.7 177.4,64.4 178.6,64 179.3,63.2 179.6,62.7 179.1,62.3 177.4,62.6 173.6,61.7 170.6,60.4 170.3,60 169.2,60.6 166.2,60 166.3,60.5 163.8,60 162,58.1 163.1,57.7 162.8,56.8 163.3,56.7 163.3,56.2 162.1,56.1 161.7,55.4 162.1,54.7 160.1,54.2 159.9,53.4 158.6,52.9 158.1,51.8 156.8,51 155.6,55.3 156,56.7 156.7,57.2 156.8,57.8 158.2,58 162,60.4 163.7,60.9 164.6,62.5 164.3,62.7 163.3,62.5 163,61.8 160.8,60.8 159.9,61.3 160.3,61.8 157.5,61.8 154.3,59.8 155,59.3 154,59.1 151.3,58.9 151.2,59.1 152,59.2 149.6,59.8 147.5,59.3 143.2,59.4 142,59 135.3,54.9 136.8,54.6 136.7,53.9 137.3,53.5 138.7,53.7 138.7,54.3 139.7,54.3 141.4,53.2 141.2,52.4 141.5,52.2 140.7,51.2 140.2,48.5 135.1,43.5 133.2,42.7 131.7,43.2 131.2,42.6 130.5,42.7 131.1,42.9 131.3,43.4 131.1,44.9 132,45.2 132.9,45 134.7,47.7 134.6,48.3 131,47.7 130.8,48.3 129.5,49.4 127.5,49.9 127.3,50.7 125.6,53 123.6,53.5 120.7,53.2 120.1,52.8 120.7,52.6 120.7,52.1 119.2,50.1 117.9,49.5 114.3,50.3 110.8,49.2 108.6,49.3 106.7,50.3 103.6,50.1 102.3,50.6 102.1,51.3 98.9,52.1 97.9,51.3 98.1,50.1 97.2,49.7 94.6,50 94.2,50.6 91.8,50.7 86.8,49 86.5,48.5 85.8,48.4 85.6,47.2 84.8,46.8 83.2,47.2 82.4,45.1 80.1,45 80.5,44.7 80.8,43.2 80.2,42.7 80.2,42 78.1,41.1 76.8,41 76.5,40.4 75.6,40.6 74,40 73.6,39.4 73.8,38.6 74.7,38.5 75,37.4 73.5,37.5 71.6,36.7 71.5,37.9 70.9,38.5 69.3,37.1 68.1,37 65.8,37.6 62.6,35.2 61.2,35.7 61.1,36.6 60.3,36.6 59.2,37.5 57.2,38.2 55.6,38.1 53.9,37.4 53.9,38.9 53.2,39.4 53.4,40 52.7,40.4 53.2,40.8 54.7,40.9 54.6,41.2 53.8,42.1 53,42 52.8,41.4 52.6,42.8 51.8,42.9 50.3,44.4 51.4,45.4 52.8,45.6 53.1,46.2 52.9,46.9 51.2,47.1 49.4,46.5 47.5,45.6 46.8,44.7 47.5,43 50.2,40.4 49.6,40.2 48.6,38.4 48.1,38.8 48,39.7 46.5,38.9 45.5,39 43.8,40.1 43.7,40.7 42.8,41.6 41.5,41.5 41.5,42.7 37.4,44.7 37,45.3 37.6,45.4 38.2,46.1 38,46.6 39.3,47.1 37.5,47.1 34.9,46.2 35.4,45.4 36.6,45.3 33.9,44.4 33.5,44.6 33.6,45.1 32.6,45.4 33.6,46.1 32.5,46.1 32,46.7 30.8,46.5 29.6,45.7 29.7,45.3 28.5,45.3 29.4,46.3 29.3,47.9 28.8,48.2 27.5,48.6 26.2,48 24.6,47.9',
+    '180,71 178.7,71 180.3,71.6 182.4,71.3 180,71',
+    '146.3,75.2 150.1,75.2 150.6,75 148.1,74.8 146.3,75.2',
+    '140.9,75.7 141.5,76.1 145.2,75.6 144,75 139.1,74.7 137,75.3 137.5,75.9 138.8,76.2 140.9,75.7',
+    '141.8,52.6 141.8,53.3 142.5,53.5 142.4,54.3 142.8,54.4 143.9,50 142.1,50 141.8,52.6',
+    '142.2,73.9 143.3,73.6 143.2,73.2 140.7,73.5 141.1,73.9 142.2,73.9',
+    '100.3,78.6 101.6,79.3 105.1,78.8 105.3,78.5 101.2,78.2 100.3,78.6',
+    '93.2,79.5 95,80.1 100,79.8 99.4,78.8 93.2,79.5',
+    '93.3,80.8 95.8,81.3 97.8,80.8 97.2,80.2 94.6,80.1 93.9,80 91.7,80.4 93.3,80.8',
+    '54.6,74 57.1,75.4 58.9,75.9 67.5,77 68.9,76.6 61.4,75.3 58.5,74.5 57,73.4 54.3,73.4 53.8,73.7 54.6,74',
+    '60.3,70 59.6,69.7 58.5,70.3 59,70.5 60.3,70',
+    '52.6,72.3 53.8,73.3 56.4,73.2 55.4,72.5 55.3,71.9 57.1,70.6 53.7,70.8 53.4,71.5 51.5,71.8 52.6,72.3',
+    '48.6,69.4 49.2,69.5 50.2,69.2 48.7,68.7 48.3,69 48.6,69.4',
+  ],
+  natoFounders: [
+    '5,60.9 7.6,61.2 5.3,61.1 4.9,61.8 5,61.9 6,61.8 6.7,61.9 5.1,62 6.7,62.5 6.2,62.4 6.3,62.6 8.1,62.7 6.8,62.7 7.6,63.1 8.6,62.8 8.2,63.2 8.6,63.6 10,63.4 11.4,63.8 9.6,63.7 11.5,65 12.5,65.1 12.9,65.3 12.1,65.4 12.9,66.1 14,66.3 13.1,66.2 13.2,66.7 15.4,67.2 14.5,67.3 15,67.6 15.6,67.3 15.7,67.5 14.8,67.8 16,68.2 16.3,67.9 16.2,68.3 17.6,68.4 16.5,68.5 18.1,69.2 18.3,69.5 18.9,69.3 18.6,69.5 19.7,69.8 19.6,69.4 20.3,69.9 20.1,69.3 20.7,69.5 20.6,69.9 22,69.8 21.4,70.2 22.7,70.4 23.4,70 24.8,71 25.7,70.8 25,70.1 26.5,70.9 26.6,70.4 27,70.5 27.6,71.1 28.4,71 27.9,70.7 28.2,70.7 28.2,70.2 28.8,70.9 31,70.4 28.8,70.1 29.7,69.7 30.9,69.7 29,69 29.1,69.7 27.7,70.1 26.1,69.7 25.7,69 24.9,68.6 22.4,68.7 21.3,69.3 20.1,69 20.3,68.8 20,68.4 18.3,68.6 17.9,68 16.8,67.9 15.5,66.3 14.5,66.1 14.5,65.3 13.7,64.6 14.1,64.1 12.8,64 12,63.3 12.2,61.7 12.9,61.3 12.3,61 12.5,60.1 11.7,59.6 11.6,58.9 10.8,59.2 10.6,59.8 10.2,59 9.6,59.1 8.2,58.1 6.6,58.1 5.5,58.7 6.4,59 5.9,59.1 6.4,59.6 5.1,59.2 5.3,59.6 6.2,59.8 5.7,59.8 6.1,60.2 7,60.5 6.2,60.3 5.2,59.6 5.2,60.1 5.7,60.1 5.1,60.5 5.6,60.7 5.2,60.6 5,60.9',
+    '-4.6,48 -4.2,48.3 -4.7,48.4 -4.5,48.6 -1.4,48.7 -1.8,49.7 0.4,49.4 0.2,49.7 1.4,50.1 1.8,50.9 4.2,51.4 4,51.8 4.8,52.9 6.8,53.4 7.2,53.3 6.7,52.5 7,52.3 5.9,51.8 6.2,51.4 5.9,51 6.4,50.3 6.1,50 6.7,49.2 8.1,48.9 7.6,47.6 6.9,47.4 6,46.2 6.7,46.4 7.1,45.9 7.8,45.9 8.4,46.4 9,45.8 9.3,46.5 10.1,46.2 10.5,46.9 12.1,47.1 12.4,46.7 13.7,46.5 13.6,45.8 12.3,45.4 12.4,44.2 13.6,43.6 14.5,42.2 16.2,41.9 15.9,41.5 18.5,40.1 18.3,39.8 16.9,40.5 16.5,39.7 17.2,39 15.7,37.9 16.2,38.9 15.7,40 13.7,41.2 12.6,41.5 10.5,43 10.2,43.9 8.9,44.4 6.1,43.1 3.9,43.6 3.1,42.9 3.2,42.4 2.6,42.3 -1.4,43 -1.8,43.4 -1.1,44.7 -1.1,45.5 -0.5,45 -1.2,45.7 -1.1,46.3 -2.1,46.8 -2.2,47.2 -1.7,47.2 -4.6,48',
+    '12.7,38.1 13.8,38 15.6,38.3 15.1,36.7 12.6,37.6 12.7,38.1',
+    '11.1,55.6 11.5,55.9 11.8,55.7 12.6,56 12,54.8 11.1,55.6',
+    '8.2,56 8.2,56.6 8.7,56.5 9.3,57 8.5,56.7 8.4,57 10.5,57.7 10.3,56.6 10.9,56.4 9.6,55.5 9.7,54.8 8.7,54.9 8.2,56',
+    '8.2,40.9 9.2,41.3 9.6,41 9.6,39.2 8.6,39 8.2,40.9',
+    '8.6,42.3 9.5,43 9.2,41.4 8.8,41.6 8.6,42.3',
+    '-6,56.7 -5.6,57.1 -5.7,57.8 -5.2,57.9 -5.4,58.1 -5,58.6 -3.1,58.6 -4.1,57.6 -1.8,57.5 -2.6,56.6 -3.3,56.4 -2.7,56.2 -3.8,56.1 -1.7,55.6 -1.2,54.7 -0.1,54.1 0,53.6 -0.3,53.7 -0.7,53.7 0.3,53.3 0,52.9 1.7,52.7 1.6,52.1 0.4,51.5 1.4,51.2 0.2,50.8 -1.4,50.9 -3,50.7 -3.7,50.2 -5.6,50.1 -4.2,51.2 -3.1,51.2 -2.4,51.7 -3.3,51.4 -5.2,51.7 -4,52.5 -4.1,52.9 -4.7,52.8 -4.3,53.1 -2.7,53.3 -3.1,53.5 -2.8,54.1 -3.6,54.5 -3,55 -5,54.8 -4.6,55.9 -5.2,55.9 -5.1,56.2 -5.7,55.3 -5.2,56.8 -6,56.7',
+    '-8.1,54.4 -6.5,55.2 -5.5,54.5 -6,54.1 -8.1,54.4',
+    '-9.4,39 -8.7,40.8 -8.8,41.9 -6.6,41.9 -6.2,41.6 -6.9,41 -7,39.8 -7.5,39.7 -7,39 -7.4,37.2 -9,37 -8.7,38.4 -9.2,38.6 -8.8,39.1 -9.3,38.7 -9.4,39',
+    '-24.4,65.5 -23.3,65.8 -23.8,65.8 -23.5,66.2 -22.4,65.9 -22.9,66.4 -21.5,66 -21.7,65.7 -21.1,65.3 -20.5,65.6 -20.3,66.1 -19.5,65.8 -18.8,66.2 -18.1,65.7 -18.3,66.2 -17.6,66 -16,66.5 -14.9,66.4 -15.1,66.1 -14.7,66 -14.8,65.8 -13.7,65.5 -13.6,65.1 -14.6,64.4 -18.7,63.4 -21.1,63.9 -22.7,63.8 -21.5,64.4 -22,64.4 -21.6,64.6 -24,64.9 -21.9,65 -22.5,65.2 -21.8,65.4 -24.4,65.5',
+  ],
+  natoSouthEast: [
+    '26.2,39.7 26.7,40.4 29,40.4 29.8,40.7 29.1,40.9 29.2,41.2 31.3,41.1 33.4,42 35,42.1 36.4,41.3 38.4,40.9 42.7,41.6 43.6,40.9 43.7,40.1 44.6,39.8 44,39.4 44.4,38.3 44.2,37.9 44.8,37.3 44.3,37 44.1,37.3 42.8,37.4 39.4,36.7 36.7,36.8 36.1,35.8 35.8,36.3 36,36.9 35.4,36.6 34.7,36.8 32.8,36 30.6,36.9 30.4,36.3 29.7,36.2 29,36.7 28.1,36.6 28.2,37 27.3,37 27.5,37.2 27.2,38 26.3,38.3 26.4,38.6 26.7,38.3 27.1,38.5 26.8,38.7 26.9,39.5 26.2,39.7',
+    '20.2,39.6 21,40.8 22.8,41.3 25.9,41.3 26.1,41.7 27.2,42.1 29,41.2 27.5,41 26.3,40.1 26.8,40.6 25.1,41 23.8,40.7 24,40 22.6,40.5 23.3,39.2 22.9,39.3 22.6,38.9 24,38.3 24.1,37.8 23.5,38 23,37.9 23.5,37.4 22.7,37.5 23.1,36.5 22.7,36.8 22.4,36.5 22.1,37 21.9,36.8 21.1,37.9 21.8,38.3 23.1,38.2 22.4,38.4 21.2,38.4 20.8,38.9 21.1,39 20.2,39.6',
+    '23.6,35.5 25.8,35.1 26.3,35.2 26.2,35 24.8,34.9 23.6,35.5',
+  ],
+  natoWestGermany: [
+    '6,50.9 6.2,51.5 6,51.8 6.7,51.9 7,52.3 7.1,53.6 8,53.7 8.5,53.4 8.7,53.9 9.8,53.6 8.9,54 9,54.5 8.7,54.8 9.9,54.8 9.9,54.5 11,54.3 10.8,54.1 11.1,53.9 10.9,53.4 11.4,52.9 11,52.7 11.2,52.2 10.8,51.9 10.7,51.5 10.3,51.3 10.1,50.7 10.6,50.5 12.1,50.5 12.6,49.5 13.8,48.6 12.8,48.1 13,47.9 12.8,47.6 12.2,47.7 11,47.4 10.4,47.6 10.3,47.3 8.6,47.8 7.6,47.6 7.6,48.1 8.1,49 6.7,49.2 6.4,49.5 6.5,49.8 6.1,50.1 6.3,50.5 6,50.9',
+  ],
+  natoSpain: [
+    '2.5,39.5 3.1,40 3.5,39.7 3.1,39.3 2.5,39.5',
+    '-8.9,42.8 -9.2,43.2 -7.7,43.8 -7.1,43.6 -1.8,43.4 -0.6,42.8 0.8,42.8 1.3,42.7 1.4,42.4 3.3,42.3 3,41.8 0.7,40.8 0.9,40.7 -0.3,39.5 0.2,38.8 -0.5,38.3 -0.8,37.6 -1.6,37.4 -2.2,36.8 -4.4,36.7 -5.6,36 -6.4,36.6 -6.2,36.9 -6.9,37.3 -7.4,37.2 -7.5,37.6 -7,38.2 -7.3,38.5 -7,39.1 -7.5,39.7 -7,39.8 -6.9,41 -6.2,41.6 -6.6,41.9 -8.2,41.8 -8.3,42.1 -8.9,41.9 -8.7,42.3 -8.9,42.8',
+  ],
+  natoEastGermany: [
+    '10.4,51.3 11.2,52.1 11.1,52.6 11.5,52.8 11.1,53.4 11.1,54 12.6,54.5 13.4,54.1 13.7,54.1 13.9,53.9 14.3,53.7 14.4,53.2 14.1,52.9 14.6,52.5 14.6,51.8 15,51.2 14.8,50.8 14.3,51 12.3,50.2 12,50.6 10.6,50.5 10.2,50.7 10.4,51.3',
+    '13.2,54.5 13.4,54.7 13.7,54.3 13.4,54.2 13.2,54.5',
+  ],
+  nato1999: [
+    '12.1,50.2 14.3,51 14.8,50.8 15,51.3 14.6,52.5 14.1,52.9 14.3,53.7 14.6,53.6 14.4,53.9 17.3,54.7 18.3,54.8 19,54.3 22.9,54.4 23.5,54.1 23.9,53 23.2,52.3 23.6,52 24.1,50.5 22.7,49.5 22.8,49 21.4,49.4 19.8,49.2 19.4,49.6 17,48.6 15,49 14.2,48.6 12.7,49.4 12.1,50.2',
+    '16.3,46.9 16.5,47.7 17.2,48 18.7,47.8 21.4,48.6 22.9,48 20.6,46.1 17.8,45.8 16.3,46.9',
+  ],
+  nato2004: [
+    '20.3,46.1 21.1,46.3 22,47.5 23.1,48.1 24.9,47.7 26.7,48.3 28.1,47 28.2,45.4 29.7,45.2 29.5,44.8 28.9,44.9 28.6,43.5 27.5,42.5 28,42 26.6,42 25.9,41.3 23,41.3 22.4,42.3 23,43.2 22.4,43.8 22.7,44.6 21.5,44.8 20.3,46.1',
+    '21.2,55.5 21.1,56.8 21.7,57.6 22.6,57.7 23.6,57 24.4,57.3 24.5,58.4 23.8,58.4 23.5,59.2 25.5,59.6 28.1,59.4 27.4,58.8 27.7,57.9 27.4,57.5 27.8,57.3 27.6,56.8 28.2,56.2 26.6,55.7 26.7,55.2 25.8,54.8 25.7,54.2 23.5,53.9 22.7,54.4 22.6,55.1 21.2,55.5',
+    '16.9,48.6 19.4,49.6 19.8,49.2 21.4,49.4 22.5,49 22.1,48.4 20.5,48.5 18.7,47.8 17.1,48 16.9,48.6',
+    '13.4,46.2 13.7,46.5 16.1,46.9 16.4,46.6 15.6,46.2 15.2,45.4 13.7,45.5 13.9,45.6 13.4,46.2',
+  ],
+  nato2009: [
+    '19.3,42.1 19.7,42.6 20.5,42.2 20.5,41.3 21,40.6 20.2,39.7 19.4,40.3 19.6,41.8 19.3,42.1',
+    '13.6,45.5 14.6,45.7 15.3,45.5 15.6,46.2 16.3,46.5 17.8,45.8 18.8,45.9 19,45.4 19.4,45.2 18.9,44.9 16.9,45.3 16.3,45 15.8,45.2 15.7,44.8 17.6,42.9 16.9,43.4 16,43.5 15.2,44.2 15.5,44.3 14.6,45.3 14.3,45.3 13.9,44.8 13.6,45.5',
+  ],
+  natoBalkans: [
+    '20.5,41.4 20.8,42.1 21.9,42.3 22.3,42.3 23,41.7 22.7,41.2 21.6,40.9 20.7,40.9 20.5,41.4',
+    '18.5,42.5 18.4,43 19,43.3 19,43.5 20.3,42.9 19.9,42.5 19.7,42.6 19.3,41.9 18.5,42.5',
+  ],
+  natoNordic: [
+    '11.2,58.9 11.6,58.9 11.7,59.6 12.5,60.1 12.3,61 12.9,61.4 12.2,61.7 12.2,63.6 14.1,64.1 13.7,64.6 14.5,65.3 14.6,66.1 15.5,66.3 16.8,67.9 17.9,68 18.3,68.6 20,68.4 20.2,69 21.3,69.3 22.4,68.7 24.9,68.6 26.5,69.9 27.9,70.1 29.3,69.5 28.4,68.9 28.8,68.8 28.5,68.5 28.7,68.2 30,67.7 29.1,66.9 30.1,65.8 29.6,65 30.5,64.1 30,63.7 31.5,62.9 29.3,61.3 27.7,60.5 26.6,60.6 23.1,59.8 22.9,60.2 22.5,60 22.6,60.4 21.4,60.6 21.6,61.6 21.1,62.7 25.4,65 25.3,65.5 24.6,65.9 22.4,65.9 21.4,65.3 21.1,64.8 21.5,64.4 20.8,63.9 17.4,62.5 17.3,60.7 19,59.8 18,59.4 18.6,59.4 18.3,59.1 16.2,58.6 16.9,58.5 15.9,56.2 14.7,56.1 14.2,55.4 12.9,55.4 12.5,56.2 12.9,56.6 11.7,57.7 11.2,58.9',
+  ],
+  postSoviet: [
+    '27.4,57.5 27.8,57.9 27.4,58.8 28.1,59.8 30.2,60 27.9,60.6 31.5,62.9 30,63.7 30.5,64.2 29.6,65 30.1,65.8 29.1,66.9 30,67.7 28.5,68.5 30.2,69.6 32,69.9 33,69.7 32.1,69.6 32.4,69.5 33.4,69.4 33.1,69.1 35.9,69.2 41,67.7 41.2,66.8 38.7,66.1 34.5,66.6 32.9,67.1 31.9,67.2 34.7,65.9 34.4,65.4 35,64.4 37.4,63.8 38.1,64.1 36.6,64.8 36.9,65.2 39.8,64.6 40.4,64.8 39.8,65.6 42.2,66.5 44.1,66 44.4,66.9 43.8,67.3 44.2,68.3 43.4,68.7 45.9,68.5 46.7,67.9 44.9,67.4 46.5,66.8 47.7,67 47.9,67.6 48.8,67.9 52.4,68.4 53.8,69 53.9,68.4 53.3,68.3 59,69 59.1,68.4 59.7,68.4 60.9,69 60.2,69.6 60.9,69.8 64.2,69.5 68.5,68.3 69.1,69 68,69.5 67.1,69.7 66.9,69.6 67.3,70.7 66.7,71.1 68.3,71.7 69.4,73 71.5,72.9 72.8,72.7 71.9,71.5 72.7,71 72.6,69 73.6,68.5 73.1,67.8 71.4,67 71.5,66.7 69,66.8 70,66.4 72.1,66.3 74.8,67.8 74.4,68.4 75.1,68.9 76.5,69 77.2,68.5 77.2,67.8 78.9,67.6 77.6,67.8 78,68.3 77.7,68.9 73.8,69.2 73.6,69.8 74.3,70.6 73.1,71.5 75,72.1 74.9,72.8 75.6,72.6 75.3,71.4 75.7,71.3 78.3,70.9 79,71 76.1,71.9 78.2,71.9 77.4,72.1 78.5,72.4 83.1,71.7 82.3,71.3 82.2,70.6 83,70.9 82.7,70.2 83.1,70.1 83.7,70.5 83.2,71.1 83.5,71.7 80.8,72.5 80.6,73.6 86.9,73.9 85.8,73.4 85.8,73.3 86.7,73.1 85.9,73.4 87.6,73.8 86.1,74.3 87.2,74.4 85.8,74.7 86.9,74.7 87.5,75 87,75.2 94.2,76 92.9,76 93.3,76.1 96.5,75.9 98.7,76.2 99.7,76.1 99.5,75.8 99.8,76.1 99,76.5 101.6,76.4 100.9,76.9 104,77.7 106,77.4 104.2,77.1 107.4,76.9 106.4,76.5 111.1,76.7 113.9,75.9 113.6,75.6 112.5,75.8 113.7,75.4 112.9,75 105.1,72.8 110.9,73.7 109.7,73.8 110.3,74 113,73.9 113.5,73.3 113.1,72.8 113.3,72.7 113.7,72.6 113.2,72.8 114.1,73.6 118.5,73.6 118.8,73.5 118.4,73.2 119.8,73 122.5,72.9 123.6,73.2 123.4,73.6 124.5,73.8 128.9,73.2 128.6,72.9 129.2,72.7 128.4,72.5 129.4,72.2 127.7,72.4 131,70.7 132.6,71.9 133.7,71.4 136.1,71.6 137.9,71.1 138.2,71.6 140,71.5 139.6,72 140.2,72.2 139.1,72.3 141.1,72.6 140.8,72.9 146.2,72.4 144.2,72.3 145.7,72.3 145.2,71.7 146.1,71.8 147.3,72.3 149.5,72.2 150,71.9 148.9,71.7 152.5,70.8 158.7,70.9 159.9,70.5 159.8,69.8 160.9,69.6 161,69.1 161.3,68.9 160.9,68.5 161.6,68.9 161.5,69.4 163.2,69.7 167.9,69.7 169.6,68.8 170.5,68.8 171,69.1 170.2,69.6 170.5,70.1 175.9,69.9 180,69 180,65.1 178.5,64.6 176.9,65.1 176.3,65 177.2,64.8 176.1,65 174.5,64.7 177.4,64.8 178.4,64.3 178.4,63.6 179.4,63.2 179.5,62.6 179.1,62.3 177,62.8 172.9,61.5 170.3,60 169.2,60.6 167.2,60.4 166.3,59.9 166.4,60.5 165,59.8 163.7,60 162,58.1 163.2,57.8 162.8,57.2 163.3,56.2 162.8,56.1 163,56.5 162.7,56.5 162.1,56.1 161.7,55.5 162.1,54.7 160.1,54.2 160,53.1 158.5,53 158.1,51.8 156.8,51 155.6,55.2 156,56.7 156.8,57.3 156.8,57.8 158.3,58 162.1,60.5 163.7,60.9 164.2,62.3 165.4,62.5 163.3,62.6 163.1,61.6 160.2,60.7 160.4,61 159.8,61 160.3,61.9 157.1,61.7 154.3,59.8 154.2,59.5 155.1,59.2 151.3,58.9 152.3,59.2 149.6,59.8 148.7,59.3 143.9,59.4 142,59 135.2,54.8 136.8,54.6 136.8,53.8 137.6,54.3 137.3,53.5 138.5,54 138.5,53.5 138.7,54.3 139.7,54.3 141.4,53.3 140.8,53.1 141.5,52.2 140.5,50.8 140.1,48.4 135.1,43.5 133.2,42.7 131.9,43.3 130.7,42.3 130.4,42.7 131.3,43.4 131,44.8 131.8,45.3 133.1,45.1 134.8,47.7 134.7,48.3 131,47.7 130.6,48.9 127.6,49.8 126,52.7 123.6,53.5 120.1,52.8 120.7,52.6 120.7,52 119.3,50.1 117.9,49.5 114.3,50.3 110.7,49.1 108.6,49.3 106.7,50.3 103.3,50.2 102.3,50.6 102.1,51.4 98.9,52.1 97.8,51.1 98.2,50.3 97.4,49.7 94.6,50 94.3,50.6 92.4,50.9 87.4,49.1 86.7,49.8 85.2,49.6 83.4,51 81.5,50.7 80.7,51.3 80,50.8 77.9,53.3 76.5,54 76.8,54.4 73.4,53.4 73.7,54 71.1,54.2 70.7,55.3 69,55.4 65.1,54.3 61.2,54 61,53.6 61.5,53.5 61.2,53.3 62.1,53 61,53 61,52.3 60,51.9 61.6,51.3 60.9,50.7 59.5,50.5 57.8,51.1 55.7,50.6 54.6,51 54.5,50.5 53.3,51.5 50.8,51.7 48.6,50.6 48.8,49.9 47.4,50.4 46.7,48.4 47.3,47.7 48.2,47.7 49,46.8 48.5,46.6 49.2,46.3 47.5,45.7 46.7,44.6 48.6,41.8 47.6,41.2 45.7,42.5 40,43.4 36.7,45.1 38.5,46.1 37.8,46.6 39.3,47 38.2,47.3 39.8,47.9 40.1,49.6 37.4,50.4 35.6,50.4 35.3,51 34.3,51.3 34.4,51.8 33.7,52.3 31.8,52.1 31.3,53 32.7,53.4 30.8,54.8 30.9,55.6 28.2,56.1 27.4,57.5',
+    '137.3,75.3 137.6,76 138.8,76.2 140.7,75.6 141.5,76.1 145.3,75.6 144,75 142.8,75.3 142.9,75.7 142.1,75.7 143,75 139.1,74.7 137,75.3 137.3,75.3',
+    '141.8,51.7 141.8,53.3 142.5,53.4 142.4,54.2 142.8,54.4 143.3,53 143.2,51.9 144.4,49.1 143.1,49.2 142.6,48.1 143.5,46.7 143.5,46.2 142.6,46.7 141.9,46.1 142.2,51.2 141.8,51.7',
+    '99.4,78 102.3,79.4 103,79.3 102.4,78.8 103.8,79.1 105.3,78.6 99.4,78',
+    '94.2,79.4 93.2,79.5 95,80.1 100,79.8 99,79.3 99.9,79 99.4,78.8 94.2,79.4',
+    '92.1,80.2 91.6,80.4 95.2,81.3 97.9,80.8 97.1,80.6 97.2,80.2 92.1,80.2',
+    '54.2,73.5 53.8,73.8 56.5,75 55.9,75.1 58.9,75.9 67.5,77 68.9,76.7 61.4,75.3 58.5,74.5 57,73.4 54.2,73.5',
+    '52.3,72.1 53.4,73.2 56.4,73.2 55.4,72.5 55.3,71.9 57.6,70.7 53.6,70.8 54.2,71.1 51.4,71.8 52.3,72.1',
+    '22.2,48.4 22.5,49.1 22.9,49.1 22.7,49.6 24.1,50.5 23.6,51.6 25.1,51.9 30.5,51.3 31,52 33.7,52.3 34.4,51.8 34.1,51.7 34.2,51.3 35.1,51.2 35.6,50.4 37.4,50.4 38,49.9 39.2,49.9 40.1,49.4 39.7,49 39.9,48.2 39.7,47.8 38.8,47.8 38.3,47.6 38.2,47.1 34.8,46.2 35.4,45.4 36.6,45.4 36.4,45.1 35.5,45.1 33.9,44.4 33.4,44.5 33.5,45.1 32.5,45.4 33.6,46.1 31.9,46.3 32.6,46.6 32,46.6 31.9,47 31.8,47.2 31.9,46.7 30.8,46.6 30.2,45.9 29.6,45.7 29.7,45.3 28.7,45.2 28.2,45.5 28.9,46 29,46.5 30.1,46.4 29.1,47.5 29.1,48 27.5,48.5 24.9,47.7 22.9,48 22.2,48.4',
+    '23.2,52.3 23.9,52.8 23.5,53.9 25.7,54.2 25.6,54.4 25.9,54.9 26.8,55.3 26.5,55.3 26.6,55.7 28.1,56.1 30.9,55.6 30.8,54.8 31.8,54 31.8,53.8 32.7,53.4 32.1,53.1 31.4,53.2 31.7,52.1 30.8,51.9 30.5,51.3 25.8,51.9 23.6,51.6 23.7,52 23.2,52.3',
+    '26.7,48.3 27.6,48.5 29.1,48 29.1,47.5 30.1,46.4 29,46.5 28.9,46 28.2,45.5 28.1,47 26.7,48.3',
+    '40.5,43.5 42.8,43.2 43.8,42.6 44.9,42.8 45.7,42.5 45.6,42.2 46.4,41.9 46.2,41.6 46.7,41.2 46.5,41.1 45.3,41.4 43.5,41.1 42.8,41.6 41.6,41.5 41.8,42 41.5,42.7 40,43.4 40.5,43.5',
+    '43.5,41 45,41.3 45,41 45.4,41 45.4,40.6 46,40.2 45.6,40 46.5,39.6 46.5,38.9 46.1,38.9 45.8,39.6 43.7,40.1 43.5,41',
+    '45.2,41.2 45.3,41.4 46.5,41.1 46.7,41.3 46.2,41.7 46.4,41.9 47.8,41.2 48.6,41.8 49.5,40.8 50.3,40.3 49.6,40.2 49.4,39.4 48.6,38.4 48,38.9 48.3,39.4 48,39.7 46.5,38.9 46.5,39.6 45.7,39.9 46,40.2 45.2,41.2',
+    '44.8,39.6 45.8,39.6 46.1,38.9 45.5,39 44.8,39.6',
+    '47,49 46.9,49.7 47.4,50.4 48.8,49.9 48.7,50.6 50.8,51.7 53.3,51.5 54.6,50.5 54.6,51 55.7,50.6 57,51.1 58.4,51.1 59.5,50.5 60,50.8 61.2,50.8 61.6,51.3 60,51.9 61,52.3 60.8,52.7 61,53 62.1,53 61.2,53.3 61.5,53.5 61,53.6 61.2,54 65.1,54.3 69,55.4 70.7,55.3 71.2,54.6 71.1,54.2 73.7,54.1 73.4,53.4 74.4,53.5 76.8,54.4 76.5,54 77.9,53.3 80,50.8 80.7,51.3 81.5,50.7 83.4,51 85,50.1 85.2,49.6 86.2,49.5 86.7,49.8 87.3,49.1 86.8,49 86.5,48.5 85.7,48.4 85.5,47.1 84.8,46.8 83,47.2 82.3,45.6 82.5,45.1 81.7,45.3 79.9,44.9 80.4,44.7 80.4,44.1 80.8,43.2 80.2,42.7 80.2,42.2 79.1,42.8 75.4,42.8 74.2,43.2 73.6,43 73.4,42.4 71.3,42.7 70.9,42.2 69.1,41.4 68.5,40.6 67.9,41.2 66.7,41.2 66.5,42 66,42 66.1,43 65.8,42.9 64.9,43.7 62,43.5 61,44.4 58.6,45.6 56,45 56,41.3 55.4,41.3 54.1,42.3 52.5,41.8 52.6,42.8 51.3,43.2 50.8,44.2 50.3,44.5 51.5,44.5 51,44.9 51.4,45.4 53.2,45.3 52.8,45.6 53.1,46.2 53.1,46.9 51.2,47.1 49.2,46.4 48.5,46.6 49,46.8 48.2,47.7 47.3,47.7 46.7,48.4 47,49',
+    '57,41.9 57,41.3 56,41.3 56,45 58.6,45.6 61,44.4 62,43.5 64.9,43.7 65.8,42.9 66.1,43 66,42 66.5,42 66.7,41.2 67.9,41.2 68,40.8 68.6,40.6 69.1,41.4 71,42.3 71.2,42.2 70.2,41.5 71.4,41.1 71.7,41.5 72.2,41 73.1,40.8 71.7,40.2 70.4,40.4 70.8,40.7 70.6,41 69.4,40.8 69.2,40.2 68.6,40.2 68.8,39.9 68.5,39.6 67.4,39.5 67.4,39.2 68.1,38.9 68.4,38.2 67.8,37.2 67.3,37.2 66.5,37.4 66.6,38 65.6,38.2 62.5,39.9 61.8,41.2 60.1,41.4 60.2,41.8 59.9,42.3 58.6,42.8 57,41.9',
+    '52.8,41.7 52.8,41.3 52.5,41.8 52.7,41.9 53.2,42.2 54.1,42.3 55.5,41.3 57,41.3 57,41.9 58,42.5 58.5,42.3 58.2,42.6 58.6,42.8 60,42.2 60.1,41.4 61.9,41.1 62.5,40 63.8,39.2 66.6,38 66.5,37.4 65.8,37.6 64.8,37.1 64.5,36.3 63.1,35.8 63,35.4 62.3,35.2 61.3,35.6 61.1,36.6 60.3,36.6 59.3,37.5 57.2,38.2 55.4,38.1 54.7,37.5 53.9,37.3 53.9,38.9 53.1,39.3 53.2,39.6 53.6,39.5 53.5,39.9 52.9,39.9 52.7,40.4 52.9,41 53.9,40.6 54.7,41.1 53.8,42.1 53.2,42.1 52.8,41.7',
+    '69.3,39.7 69.5,40.1 70.5,39.9 71,40.3 71.7,40.2 73.1,40.8 72.2,41 71.7,41.5 71.4,41.1 70.2,41.5 71.2,42.2 70.9,42.3 71.4,42.8 73.5,42.4 73.6,43 74.2,43.2 75.4,42.8 79.1,42.8 80.2,42.1 78.1,41.1 76.9,41 76.3,40.4 74.8,40.5 74,40 73.7,39.5 72.2,39.2 71.5,39.6 70.8,39.4 69.3,39.7',
+    '67.4,39.2 67.7,39.6 68.5,39.6 68.9,40.2 69.3,40.2 69.4,40.8 70.4,41 70.7,40.7 70.4,40.4 70.8,40.1 69.5,40.1 69.3,39.5 71.5,39.6 72.2,39.2 73.6,39.5 73.8,38.6 74.8,38.5 75.1,37.4 73.7,37.2 73.4,37.5 71.7,36.7 71.4,37.1 71.6,37.9 70.9,38.5 70.2,37.6 69.5,37.6 69.3,37.1 68.9,37.3 68,37 67.8,37.5 68.4,38.2 68.1,39 67.4,39.2',
   ],
 } satisfies Record<string, string[]>;
 
