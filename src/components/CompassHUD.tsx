@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { PerformanceTier } from '../hooks/usePerformanceProfile';
+import {
+  MobileSheetDetent,
+  usePhoneViewport,
+  useSheetInsets,
+  useSpringSheet,
+} from '../hooks/useSpringSheet';
 import {
   ColonialPower,
   HistoricalEvent,
@@ -10,6 +17,8 @@ import {
   RouteCategoryKey,
   RouteCategoryState,
 } from '../data/timelineData';
+
+export type VantagePreset = 'orbital' | 'regional' | 'closeup';
 
 interface CompassHUDProps {
   event: HistoricalEvent;
@@ -63,6 +72,12 @@ interface CompassHUDProps {
   onOrbitLeft: () => void;
   onOrbitRight: () => void;
   onResetNorth: () => void;
+  /** Camera height above Earth. If omitted, the HUD remembers the last choice itself. */
+  vantagePreset?: VantagePreset;
+  /** The altitude controls appear only when this is set. */
+  onChangeVantagePreset?: (preset: VantagePreset) => void;
+  /** Replaces the built-in system share sheet and copy-link button */
+  onShare?: () => void;
 }
 
 const ROUTE_CATEGORY_ITEMS: {
@@ -111,6 +126,19 @@ const BASEMAP_STYLES: { id: MapVisualStyle; label: string }[] = [
   { id: 'vintage-parchment', label: 'Parchment' },
 ];
 
+/** The non-breaking hyphen keeps "Close‑Up" on one line in the narrow phone selector. */
+const VANTAGE_PRESETS: {
+  id: VantagePreset;
+  icon: string;
+  label: string;
+  shortLabel: string;
+  hint: string;
+}[] = [
+  { id: 'orbital', icon: '🛰️', label: 'High Orbit', shortLabel: 'High', hint: 'Curved 3D planet' },
+  { id: 'regional', icon: '🦅', label: 'Regional', shortLabel: 'Mid', hint: 'Whole region' },
+  { id: 'closeup', icon: '⛰️', label: 'Terrain Close‑Up', shortLabel: 'Low', hint: '3D landscape' },
+];
+
 const PERFORMANCE_TIERS: { id: PerformanceTier; label: string; hint: string }[] = [
   { id: 'auto', label: 'Auto', hint: 'Matches the detail level to this device' },
   { id: 'high', label: 'High', hint: 'Sharpest map and 3D terrain; uses more battery' },
@@ -135,7 +163,6 @@ const ActionPill: React.FC<{
   badge?: string | number | null;
   priority?: keyof typeof LABEL_CLASSES;
   isExpanded?: boolean;
-  className?: string;
   onClick: () => void;
 }> = ({
   icon,
@@ -145,7 +172,6 @@ const ActionPill: React.FC<{
   badge,
   priority = 'secondary',
   isExpanded,
-  className = '',
   onClick,
 }) => (
   <button
@@ -154,11 +180,11 @@ const ActionPill: React.FC<{
     title={title}
     aria-label={label}
     aria-expanded={isExpanded}
-    className={`relative flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-semibold uppercase tracking-wider transition max-sm:min-w-8 max-sm:flex-1 max-sm:px-1 ${
+    className={`relative flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-semibold uppercase tracking-wider transition ${
       isActive
         ? 'border-[#F4C430]/70 bg-[#F4C430]/20 text-[#F4C430]'
         : 'border-white/10 bg-white/5 text-[#E8DFCA] hover:bg-white/15 hover:text-white'
-    } ${className}`}
+    }`}
   >
     <span aria-hidden="true" className="text-[15px] leading-none">
       {icon}
@@ -193,7 +219,7 @@ const LayerToggle: React.FC<{
       aria-checked={checked}
       aria-label={label}
       onClick={onToggle}
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors before:absolute before:inset-x-0 before:-inset-y-2.5 ${
         checked ? activeClass : 'bg-white/20'
       }`}
     >
@@ -205,6 +231,157 @@ const LayerToggle: React.FC<{
     </button>
   </div>
 );
+
+const CompassNeedle: React.FC<{
+  bearing: number;
+  pitch: number;
+  accent: string;
+  className: string;
+}> = ({ bearing, pitch, accent, className }) => (
+  <svg
+    viewBox="0 0 40 40"
+    aria-hidden="true"
+    className={`transition-transform duration-75 ${className}`}
+    style={{
+      transform: `rotateX(${Math.min(pitch * 0.65, 45)}deg) rotateZ(${-bearing}deg)`,
+    }}
+  >
+    <circle cx="20" cy="20" r="17" fill="none" stroke="rgba(232,223,202,0.28)" strokeWidth="1" />
+    <polygon points="20,4 23.5,20 20,17.5 16.5,20" fill={accent} />
+    <polygon points="20,36 23.5,20 20,22.5 16.5,20" fill="rgba(232,223,202,0.5)" />
+    <circle cx="20" cy="20" r="2" fill="#FFFFFF" />
+  </svg>
+);
+
+const PHONE_ICON_BUTTON =
+  'flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-white/5 text-lg leading-none transition duration-100 active:scale-95 active:bg-white/20';
+
+const PHONE_SECTION_TITLE = 'text-[11px] font-bold uppercase tracking-[0.14em] text-white/65';
+
+const FeatureCard: React.FC<{
+  icon: string;
+  title: string;
+  subtitle: string;
+  isActive: boolean;
+  badge?: number;
+  onClick: () => void;
+}> = ({ icon, title, subtitle, isActive, badge, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`flex min-w-0 cursor-pointer flex-col items-start rounded-2xl border p-3 text-left transition duration-100 active:scale-[0.97] active:bg-white/15 ${
+      isActive ? 'border-[#F4C430]/60 bg-[#F4C430]/10' : 'border-white/10 bg-white/[0.04]'
+    }`}
+  >
+    <span className="flex w-full items-center justify-between">
+      <span aria-hidden="true" className="text-2xl leading-none">
+        {icon}
+      </span>
+      {badge ? (
+        <span className="rounded-full bg-[#F4C430] px-2 font-mono text-[10px] font-bold text-[#0B101B]">
+          {badge} on
+        </span>
+      ) : null}
+    </span>
+    <span className="mt-2 text-[13px] font-bold leading-snug text-white">{title}</span>
+    <span className="mt-0.5 text-[10px] leading-snug text-[#E8DFCA]/70">{subtitle}</span>
+  </button>
+);
+
+/**
+ * The phone's Explore & Tools sheet. It springs in when mounted and calls `onClosed` after it
+ * has sprung out. `children` receives the function that starts closing it.
+ */
+const PhoneExploreSheet: React.FC<{
+  /** `hadFocus` is false if the panel that replaced this sheet already took the focus. */
+  onClosed: (hadFocus: boolean) => void;
+  children: (close: () => void) => React.ReactNode;
+}> = ({ onClosed, children }) => {
+  // Here `peek` has no height, so it means closed.
+  const [detent, setOwnDetent] = useState<MobileSheetDetent>('peek');
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const insets = useSheetInsets(frameRef);
+  const { sheetRef, handleProps, setDetent, isDragging, backdropOpacity } = useSpringSheet({
+    detent,
+    onDetentChange: setOwnDetent,
+    peekHeight: 0,
+    halfRatio: 0.88,
+    fullRatio: 0.88,
+    topInsetPx: insets.top,
+    scrollRef,
+    onRest: (settled) => {
+      if (settled === 'peek') onClosed(Boolean(sheetRef.current?.contains(document.activeElement)));
+    },
+  });
+  const close = () => setDetent('peek');
+
+  useEffect(() => {
+    setDetent('half');
+    sheetRef.current?.focus({ preventScroll: true });
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDetent('peek');
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [setDetent, sheetRef]);
+
+  // A portal, because the top bar's own layer sits below the story sheet and the timeline.
+  return createPortal(
+    <div
+      ref={frameRef}
+      className={`fixed inset-0 z-[45] overflow-hidden pt-[calc(env(safe-area-inset-top)+0.5rem)] ${
+        // The globe takes touches again as soon as the sheet starts to leave.
+        detent === 'peek' ? 'pointer-events-none' : ''
+      }`}
+    >
+      <div
+        aria-hidden="true"
+        onClick={close}
+        className="absolute inset-0 bg-black transition-opacity duration-300 motion-reduce:transition-none"
+        style={{ opacity: backdropOpacity }}
+      />
+      <div
+        ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Explore and tools"
+        tabIndex={-1}
+        className="pointer-events-auto absolute inset-x-0 mx-auto flex max-w-lg flex-col overflow-hidden rounded-t-3xl border border-b-0 border-white/15 bg-[#080E1A]/95 text-xs text-[#E8DFCA] shadow-2xl backdrop-blur-2xl select-none focus:outline-none"
+      >
+        <div
+          {...handleProps}
+          className={`shrink-0 px-4 pt-2 pb-2 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        >
+          <div
+            className={`mx-auto h-[5px] rounded-full transition-all duration-200 ${
+              isDragging ? 'w-12 bg-white/70' : 'w-9 bg-white/35'
+            }`}
+          />
+          <div className="mt-1 flex items-center justify-between">
+            <h2 className="font-serif text-lg font-bold text-white">Explore</h2>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close Explore"
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/10 text-base text-white/80 transition duration-100 active:scale-95 active:bg-white/25"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+        <div
+          ref={scrollRef}
+          data-explore-body
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none px-4 pt-1 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+        >
+          {children(close)}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
 
 export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
   event,
@@ -257,8 +434,15 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
   onOrbitLeft,
   onOrbitRight,
   onResetNorth,
+  vantagePreset,
+  onChangeVantagePreset,
+  onShare,
 }) => {
+  const isPhone = usePhoneViewport();
   const [isLayersOpen, setIsLayersOpen] = useState(false);
+  const [isExploreOpen, setIsExploreOpen] = useState(false);
+  const [ownVantage, setOwnVantage] = useState<VantagePreset>('orbital');
+  const exploreButtonRef = useRef<HTMLButtonElement | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const accent = event.atmosphere.lightAccent;
@@ -288,7 +472,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
     };
   }, [isLayersOpen]);
 
-  const handleCopyLink = () => {
+  const copyLink = () => {
     if (!navigator.clipboard) return;
     navigator.clipboard
       .writeText(window.location.href)
@@ -299,77 +483,494 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
       .catch(() => {});
   };
 
+  /** Phones prefer the system share sheet, and copy the link if there is none. */
+  const shareFromPhone = () => {
+    if (onShare) {
+      onShare();
+    } else if (navigator.share) {
+      navigator
+        .share({ title: `${event.title} · Atlas of Eras`, url: window.location.href })
+        .catch((err: unknown) => {
+          // Closing the share sheet is not a failure.
+          if (!(err instanceof DOMException && err.name === 'AbortError')) copyLink();
+        });
+    } else {
+      copyLink();
+    }
+  };
+
+  const vantage = vantagePreset ?? ownVantage;
+  const vantageMeta = VANTAGE_PRESETS.find((preset) => preset.id === vantage)!;
+  const nextVantage =
+    VANTAGE_PRESETS[(VANTAGE_PRESETS.indexOf(vantageMeta) + 1) % VANTAGE_PRESETS.length];
+  const changeVantage = (preset: VantagePreset) => {
+    setOwnVantage(preset);
+    onChangeVantagePreset?.(preset);
+  };
+
   const handleToggleEmpires = () =>
     onOpenEmpireExhibit(
       activeEmpireExhibit ? null : event.id === 'pizarro-inca-1532' ? 'inca' : 'aztec'
     );
 
-  /** Opens a panel from the phone-only shortcuts in the Layers popover. */
-  const openFromLayers = (open: () => void) => () => {
-    setIsLayersOpen(false);
-    open();
-  };
+  /** The same settings fill the desktop Layers popover and the end of the phone Explore sheet. */
+  const layerSettings = (
+    <>
+      {/* Map Visual Style Selector */}
+      <div className="mb-2.5">
+        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
+          Globe Basemap Style
+        </span>
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl bg-white/5 p-1">
+          {BASEMAP_STYLES.map((style) => (
+            <button
+              key={style.id}
+              type="button"
+              aria-pressed={mapVisualStyle === style.id}
+              onClick={() => onChangeMapStyle(style.id)}
+              className={`min-h-9 cursor-pointer rounded-lg py-1.5 max-md:min-h-11 text-[10.5px] font-semibold transition ${
+                mapVisualStyle === style.id
+                  ? 'bg-[#F4C430]/20 text-[#F4C430] ring-1 ring-[#F4C430]/40'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              {style.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mb-2.5">
+        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
+          Performance Mode
+        </span>
+        <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl bg-white/5 p-1">
+          {PERFORMANCE_TIERS.map((tier) => (
+            <button
+              key={tier.id}
+              type="button"
+              aria-pressed={performanceTier === tier.id}
+              title={tier.hint}
+              onClick={() => onChangePerformanceTier(tier.id)}
+              className={`min-h-9 cursor-pointer rounded-lg py-1.5 max-md:min-h-11 text-[10.5px] font-semibold transition ${
+                performanceTier === tier.id
+                  ? 'bg-[#34D399]/20 text-[#34D399] ring-1 ring-[#34D399]/40'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              {tier.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1 text-[10px] text-white/50">
+          {PERFORMANCE_TIERS.find((tier) => tier.id === performanceTier)?.hint}
+        </p>
+      </div>
+
+      <div className="my-2.5 border-t border-white/10" />
+
+      {/* Powers Filter */}
+      <div className="mb-2">
+        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
+          Empires & Powers
+        </span>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {POWER_KEYS.map((pKey) => {
+            const meta = POWER_META[pKey];
+            const active = powerFilters[pKey];
+            return (
+              <button
+                key={pKey}
+                type="button"
+                onClick={() => onTogglePower(pKey)}
+                aria-pressed={active}
+                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition max-md:min-h-10 max-md:px-3.5 ${
+                  active
+                    ? 'border-white/20 bg-white/10 text-white'
+                    : 'border-white/5 bg-white/[0.02] text-white/40 hover:text-white/70'
+                }`}
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{
+                    backgroundColor: meta.color,
+                    opacity: active ? 1 : 0.3,
+                  }}
+                />
+                <span>{meta.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="my-2.5 border-t border-white/10" />
+
+      {/* Route Categories */}
+      <div className="mb-1.5 flex items-center justify-between">
+        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
+          Route Categories
+        </span>
+        <button
+          type="button"
+          onClick={() => onSetAllRoutes(!allRoutesEnabled)}
+          className="text-[10px] font-semibold uppercase tracking-wider text-[#F4C430] transition hover:text-white max-md:min-h-10 max-md:px-2"
+        >
+          {allRoutesEnabled ? 'Hide All' : 'Show All'}
+        </button>
+      </div>
+
+      <div className="space-y-1.5">
+        {ROUTE_CATEGORY_ITEMS.map((item) => {
+          const active = routeCategories[item.key];
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => onToggleRouteCategory(item.key)}
+              role="switch"
+              aria-checked={active}
+              className={`flex w-full items-center justify-between rounded-xl border px-2.5 py-1.5 text-left transition max-md:min-h-11 ${
+                active
+                  ? 'border-white/15 bg-white/[0.06] text-white'
+                  : 'border-transparent bg-white/[0.02] text-white/45 hover:bg-white/[0.05] hover:text-white/75'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{
+                    backgroundColor: item.color,
+                    opacity: active ? 1 : 0.35,
+                    boxShadow: active ? `0 0 8px ${item.color}` : 'none',
+                  }}
+                />
+                <span className="text-[11px] font-medium">{item.label}</span>
+              </span>
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                  active
+                    ? 'bg-white/15 text-white'
+                    : 'bg-white/5 text-white/40'
+                }`}
+              >
+                {active ? 'On' : 'Off'}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="my-2.5 border-t border-white/10" />
+
+      {/* Live Ships & 3D Terrain Toggles */}
+      <div className="space-y-2">
+        <LayerToggle
+          label="Sailing Ships & Sea Lanes"
+          hint="Treasure fleets & character voyages"
+          activeClass="bg-[#5CE1E6]"
+          checked={showSeaLanes}
+          onToggle={onToggleSeaLanes}
+        />
+        <LayerToggle
+          label="Wikipedia Map Dots"
+          hint="Articles plotted where they happened"
+          activeClass="bg-[#E8DFCA]"
+          checked={showWikiPins}
+          onToggle={onToggleWikiPins}
+        />
+        <LayerToggle
+          label="1494 Tordesillas Division"
+          hint="Pin Spain / Portugal hemisphere border"
+          activeClass="bg-[#10B981]"
+          checked={showTordesillasBorder}
+          onToggle={onToggleTordesillasBorder}
+        />
+        <LayerToggle
+          label="Global Wind & Ocean Gyres"
+          hint="Trade winds, Volta do Mar & Kuroshio"
+          activeClass="bg-[#38BDF8]"
+          checked={showWindGyres}
+          onToggle={onToggleWindGyres}
+        />
+        <LayerToggle
+          label="3D Map Photo Pins"
+          hint="Floating archival images on terrain"
+          activeClass="bg-[#F4C430]"
+          checked={showGeoPhotoPins}
+          onToggle={onToggleGeoPhotoPins}
+        />
+        <LayerToggle
+          label="3D Terrain Relief"
+          hint="Turn off for a smoother map on phones"
+          activeClass="bg-[#F4C430]"
+          checked={terrainEnabled}
+          onToggle={onToggleTerrain}
+        />
+      </div>
+    </>
+  );
+
+  if (isPhone) {
+    const hasActiveFeature =
+      activeOverlayCount > 0 || isGenealogyActive || showMoonViewer || activeEmpireExhibit !== null;
+
+    return (
+      <div
+        className="pointer-events-none fixed inset-x-2.5 top-0 z-30 flex justify-center pt-[max(0.5rem,env(safe-area-inset-top))]"
+      >
+        <div
+          data-topbar="toolbar"
+          className="pointer-events-auto flex w-full max-w-md items-center gap-1 rounded-2xl border border-white/15 bg-[#090F1C]/90 p-0.5 text-[#E8DFCA] shadow-xl backdrop-blur-md"
+        >
+          <button
+            type="button"
+            data-topbar="brand"
+            onClick={onRecenter}
+            aria-label={`Fly back to ${event.title}`}
+            className="flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl pr-1 pl-1.5 text-left transition duration-100 active:scale-[0.98] active:bg-white/10"
+          >
+            <span className="relative shrink-0" style={{ perspective: '180px' }}>
+              <CompassNeedle bearing={bearing} pitch={pitch} accent={accent} className="h-8 w-8" />
+              {activeOverlayCount > 0 && (
+                <span
+                  title={`${activeOverlayCount} map overlays on the globe`}
+                  className="absolute -top-1 -right-1.5 min-w-4 rounded-full bg-[#F4C430] px-1 text-center font-mono text-[9px] font-bold text-[#0B101B]"
+                >
+                  {activeOverlayCount}
+                </span>
+              )}
+            </span>
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-[9px] font-bold tracking-wide" style={{ color: accent }}>
+                {event.era}
+              </span>
+              <span className="block truncate text-[11px] font-semibold text-white">
+                {event.viceroyalty}
+              </span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label="Search"
+            className={PHONE_ICON_BUTTON}
+          >
+            🔍
+          </button>
+
+          {onChangeVantagePreset && (
+            <button
+              type="button"
+              onClick={() => changeVantage(nextVantage.id)}
+              aria-label={`Earth perspective: ${vantageMeta.label}. Switch to ${nextVantage.label}`}
+              className={PHONE_ICON_BUTTON}
+            >
+              {vantageMeta.icon}
+            </button>
+          )}
+
+          <button
+            type="button"
+            ref={exploreButtonRef}
+            onClick={() => setIsExploreOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={isExploreOpen}
+            className="relative flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#F4C430]/45 bg-[#F4C430]/15 px-3 text-[12px] font-bold text-[#F4C430] transition duration-100 active:scale-95 active:bg-[#F4C430]/30"
+          >
+            <span aria-hidden="true">☰</span>
+            Explore
+            {hasActiveFeature && (
+              <span
+                data-active-dot
+                className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#5CE1E6] shadow-[0_0_6px_#5CE1E6]"
+              />
+            )}
+          </button>
+        </div>
+
+        {isExploreOpen && (
+          <PhoneExploreSheet
+            onClosed={(hadFocus) => {
+              setIsExploreOpen(false);
+              if (hadFocus) exploreButtonRef.current?.focus({ preventScroll: true });
+            }}
+          >
+            {(close) => {
+              const openPanel = (open: () => void) => () => {
+                close();
+                open();
+              };
+              return (
+                <div className="space-y-5">
+                  {onChangeVantagePreset && (
+                    <section>
+                      <div className="flex items-center justify-between">
+                        <h3 className={PHONE_SECTION_TITLE}>Earth Perspective</h3>
+                        <button
+                          type="button"
+                          onClick={onResetNorth}
+                          className="min-h-10 cursor-pointer px-2 text-[11px] font-semibold text-[#F4C430] active:text-white"
+                        >
+                          Face north
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white/5 p-1">
+                        {VANTAGE_PRESETS.map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            aria-pressed={vantage === preset.id}
+                            onClick={() => {
+                              // Closes so the move is visible right away.
+                              changeVantage(preset.id);
+                              close();
+                            }}
+                            className={`flex min-w-0 cursor-pointer flex-col items-center rounded-xl px-1 py-2 text-center transition duration-100 active:scale-[0.97] ${
+                              vantage === preset.id
+                                ? 'bg-[#F4C430]/20 text-[#F4C430] ring-1 ring-[#F4C430]/50'
+                                : 'text-white/85 active:bg-white/10'
+                            }`}
+                          >
+                            <span aria-hidden="true" className="text-xl leading-none">
+                              {preset.icon}
+                            </span>
+                            <span className="mt-1 text-[11px] font-bold">{preset.label}</span>
+                            <span className="text-[9px] opacity-70">{preset.hint}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  <section className="grid grid-cols-2 gap-2">
+                    <FeatureCard
+                      icon="🗺️"
+                      title="Maps & Ice Age"
+                      subtitle="Historical borders and archival maps"
+                      isActive={isMapsOpen || activeOverlayCount > 0}
+                      badge={activeOverlayCount}
+                      onClick={openPanel(onOpenMaps)}
+                    />
+                    <FeatureCard
+                      icon="🧬"
+                      title="Genealogy & DNA"
+                      subtitle="Ancient humans and migrations"
+                      isActive={isGenealogyActive}
+                      onClick={openPanel(onOpenGenealogy)}
+                    />
+                    <FeatureCard
+                      icon="📜"
+                      title="Writing & Prehistory Lab"
+                      subtitle="Alphabets, clay tokens, stone tools"
+                      isActive={isWritingLabOpen}
+                      onClick={openPanel(onOpenWritingLab)}
+                    />
+                    <FeatureCard
+                      icon="🔬"
+                      title="Modern Science Labs"
+                      subtitle="Orbits, the internet, and AI"
+                      isActive={isScienceLabOpen}
+                      onClick={openPanel(onOpenScienceLab)}
+                    />
+                    <FeatureCard
+                      icon="📚"
+                      title="Wikipedia Archive"
+                      subtitle="Search and read articles here"
+                      isActive={isWikiOpen}
+                      onClick={openPanel(onOpenWikiReader)}
+                    />
+                    <div className="flex flex-col gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] p-1.5">
+                      {[
+                        {
+                          label: '🏛️ Aztec',
+                          isActive: activeEmpireExhibit === 'aztec',
+                          open: () => onOpenEmpireExhibit('aztec'),
+                        },
+                        {
+                          label: '⛰️ Inca',
+                          isActive: activeEmpireExhibit === 'inca',
+                          open: () => onOpenEmpireExhibit('inca'),
+                        },
+                        { label: '🌕 Moon', isActive: showMoonViewer, open: onToggleMoonViewer },
+                      ].map(({ label, isActive, open }) => (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={openPanel(open)}
+                          className={`min-h-10 flex-1 cursor-pointer rounded-xl border px-3 text-left text-[12px] font-bold transition duration-100 active:scale-[0.97] active:bg-white/20 ${
+                            isActive
+                              ? 'border-[#F4C430]/60 bg-[#F4C430]/15 text-[#F4C430]'
+                              : 'border-white/10 bg-white/5 text-white'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section>
+                    <h3 className={`mb-2 ${PHONE_SECTION_TITLE}`}>Map Style & Layers</h3>
+                    {layerSettings}
+                  </section>
+
+                  <button
+                    type="button"
+                    onClick={shareFromPhone}
+                    className="min-h-12 w-full cursor-pointer rounded-2xl border border-[#5CE1E6]/50 bg-[#5CE1E6]/15 text-sm font-bold text-[#CFF6F8] transition duration-100 active:scale-[0.98] active:bg-[#5CE1E6]/30"
+                  >
+                    {copiedLink ? '✓ Link Copied' : '📤 Share This Era'}
+                  </button>
+                </div>
+              );
+            }}
+          </PhoneExploreSheet>
+        )}
+      </div>
+    );
+  }
 
   return (
-    // One flex row holds both cards, so they can never overlap. On phones the toolbar
-    // buttons share the width and scroll sideways only below 360 px; on wider screens the brand text truncates.
+    // One flex row holds both cards, so they can never overlap. The brand text truncates.
     <div
-      className={`pointer-events-none fixed inset-x-2.5 top-2.5 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3 md:inset-x-4 md:top-4 ${
+      className={`pointer-events-none fixed inset-x-4 top-4 flex items-start justify-between gap-2 ${
         isLayersOpen ? 'z-40' : 'z-30'
       }`}
     >
       {/* Top-Left Brand & Interactive Google-Earth Reset-North Gimbal Compass */}
       <div
         data-topbar="brand"
-        className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-2xl border border-white/15 bg-[#090F1C]/85 px-2 py-1.5 shadow-xl backdrop-blur-md sm:max-w-[26rem] sm:min-w-0 sm:shrink sm:gap-2.5 sm:px-3 sm:py-2 md:gap-3.5 md:px-4 md:py-2.5"
+        className="pointer-events-auto flex max-w-[26rem] min-w-0 items-center gap-3.5 rounded-2xl border border-white/15 bg-[#090F1C]/85 px-4 py-2.5 shadow-xl backdrop-blur-md"
       >
         <button
           type="button"
           onClick={onResetNorth}
-          className="relative flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-white/[0.04] transition hover:scale-105 hover:border-[#F4C430]/70 sm:h-9 sm:w-9 md:h-11 md:w-11"
+          className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-white/[0.04] transition hover:scale-105 hover:border-[#F4C430]/70"
           style={{ perspective: '180px' }}
           title={`Bearing: ${Math.round(bearing)}° · Pitch: ${Math.round(
             pitch
           )}° — Click to Reset North`}
           aria-label="Reset camera North"
         >
-          <svg
-            viewBox="0 0 40 40"
-            className="h-6 w-6 transition-transform duration-75 sm:h-7 sm:w-7 md:h-9 md:w-9"
-            style={{
-              transform: `rotateX(${Math.min(pitch * 0.65, 45)}deg) rotateZ(${-bearing}deg)`,
-            }}
-          >
-            <circle
-              cx="20"
-              cy="20"
-              r="17"
-              fill="none"
-              stroke="rgba(232,223,202,0.28)"
-              strokeWidth="1"
-            />
-            <polygon points="20,4 23.5,20 20,17.5 16.5,20" fill={accent} />
-            <polygon
-              points="20,36 23.5,20 20,22.5 16.5,20"
-              fill="rgba(232,223,202,0.5)"
-            />
-            <circle cx="20" cy="20" r="2" fill="#FFFFFF" />
-          </svg>
+          <CompassNeedle bearing={bearing} pitch={pitch} accent={accent} className="h-9 w-9" />
           <span className="pointer-events-none absolute -top-1 text-[8px] font-bold tracking-widest text-white/75">
             N
           </span>
         </button>
 
-        <div className="hidden min-w-0 text-xs leading-tight sm:block">
-          <div className="flex items-center gap-1.5 md:gap-2">
-            <span className="truncate font-serif text-xs font-bold tracking-wider text-white md:text-sm">
+        <div className="min-w-0 text-xs leading-tight">
+          <div className="flex items-center gap-2">
+            <span className="truncate font-serif text-sm font-bold tracking-wider text-white">
               ATLAS OF ERAS
             </span>
             <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/80">
               {zoom.toFixed(1)}x
             </span>
           </div>
-          <p className="mt-0.5 truncate text-[10px] text-[#E8DFCA]/75 md:text-[11px]">
+          <p className="mt-0.5 truncate text-[10px] text-[#E8DFCA]/75">
             {event.viceroyalty}
           </p>
         </div>
@@ -378,11 +979,11 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
       {/* Top-Right Fleet Counter, Layers Popover & Google Earth 3D Camera Controls */}
       <div
         ref={popoverRef}
-        className="flex min-w-0 flex-col items-end gap-2 max-sm:flex-1 sm:shrink-0"
+        className="flex shrink-0 flex-col items-end gap-2"
       >
         <div
           data-topbar="toolbar"
-          className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto overscroll-x-contain rounded-xl border border-white/15 bg-[#090F1C]/85 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] max-sm:w-full max-sm:max-w-sm sm:gap-1.5 sm:p-1.5 md:backdrop-blur-xl [&::-webkit-scrollbar]:hidden"
+          className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-xl border border-white/15 bg-[#090F1C]/85 p-1.5 shadow-xl backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <ActionPill
             icon="🔍"
@@ -452,7 +1053,6 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
             label="Empires"
             title="Open Aztec, Inca & Global Systems Museum Exhibits"
             isActive={Boolean(activeEmpireExhibit)}
-            className="max-sm:hidden"
             onClick={handleToggleEmpires}
           />
           <ActionPill
@@ -460,7 +1060,6 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
             label="Moon"
             title="Open Interactive 3D Moon & Apollo 11 Landing Sites"
             isActive={showMoonViewer}
-            className="max-sm:hidden"
             onClick={onToggleMoonViewer}
           />
           <ActionPill
@@ -476,8 +1075,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
             label={copiedLink ? 'Copied' : 'Share'}
             title="Copy shareable link to this chapter & year"
             isActive={copiedLink}
-            className="max-sm:hidden"
-            onClick={handleCopyLink}
+            onClick={onShare ?? copyLink}
           />
           <ActionPill
             icon="⌖"
@@ -489,216 +1087,8 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
 
         {/* Granular Map Style, Powers, Route Categories, Ships & 3D Terrain Popover */}
         {isLayersOpen ? (
-          <div className="pointer-events-auto max-h-[72dvh] w-[min(20rem,calc(100vw-1.25rem))] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#080E1A]/95 p-3.5 text-xs text-[#E8DFCA] shadow-2xl backdrop-blur-xl sm:w-80">
-            {/* On phones the top bar has no room for these three buttons */}
-            <div className="mb-3 grid grid-cols-3 gap-1.5 sm:hidden">
-              {[
-                { label: '🏛️ Empires', run: openFromLayers(handleToggleEmpires) },
-                { label: '🌕 Moon', run: openFromLayers(onToggleMoonViewer) },
-                { label: copiedLink ? '✓ Copied' : '🔗 Share', run: handleCopyLink },
-              ].map(({ label, run }) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={run}
-                  className="min-h-11 cursor-pointer rounded-xl border border-white/15 bg-white/5 text-[11px] font-semibold text-white transition hover:bg-white/15"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {/* Map Visual Style Selector */}
-            <div className="mb-2.5">
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
-                Globe Basemap Style
-              </span>
-              <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl bg-white/5 p-1">
-                {BASEMAP_STYLES.map((style) => (
-                  <button
-                    key={style.id}
-                    type="button"
-                    aria-pressed={mapVisualStyle === style.id}
-                    onClick={() => onChangeMapStyle(style.id)}
-                    className={`min-h-9 cursor-pointer rounded-lg py-1.5 text-[10.5px] font-semibold transition ${
-                      mapVisualStyle === style.id
-                        ? 'bg-[#F4C430]/20 text-[#F4C430] ring-1 ring-[#F4C430]/40'
-                        : 'text-white/60 hover:text-white'
-                    }`}
-                  >
-                    {style.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mb-2.5">
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
-                Performance Mode
-              </span>
-              <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl bg-white/5 p-1">
-                {PERFORMANCE_TIERS.map((tier) => (
-                  <button
-                    key={tier.id}
-                    type="button"
-                    aria-pressed={performanceTier === tier.id}
-                    title={tier.hint}
-                    onClick={() => onChangePerformanceTier(tier.id)}
-                    className={`min-h-9 cursor-pointer rounded-lg py-1.5 text-[10.5px] font-semibold transition ${
-                      performanceTier === tier.id
-                        ? 'bg-[#34D399]/20 text-[#34D399] ring-1 ring-[#34D399]/40'
-                        : 'text-white/60 hover:text-white'
-                    }`}
-                  >
-                    {tier.label}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1 text-[10px] text-white/50">
-                {PERFORMANCE_TIERS.find((tier) => tier.id === performanceTier)?.hint}
-              </p>
-            </div>
-
-            <div className="my-2.5 border-t border-white/10" />
-
-            {/* Powers Filter */}
-            <div className="mb-2">
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
-                Empires & Powers
-              </span>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {POWER_KEYS.map((pKey) => {
-                  const meta = POWER_META[pKey];
-                  const active = powerFilters[pKey];
-                  return (
-                    <button
-                      key={pKey}
-                      type="button"
-                      onClick={() => onTogglePower(pKey)}
-                      className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
-                        active
-                          ? 'border-white/20 bg-white/10 text-white'
-                          : 'border-white/5 bg-white/[0.02] text-white/40 hover:text-white/70'
-                      }`}
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{
-                          backgroundColor: meta.color,
-                          opacity: active ? 1 : 0.3,
-                        }}
-                      />
-                      <span>{meta.shortLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="my-2.5 border-t border-white/10" />
-
-            {/* Route Categories */}
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/55">
-                Route Categories
-              </span>
-              <button
-                type="button"
-                onClick={() => onSetAllRoutes(!allRoutesEnabled)}
-                className="text-[10px] font-semibold uppercase tracking-wider text-[#F4C430] transition hover:text-white"
-              >
-                {allRoutesEnabled ? 'Hide All' : 'Show All'}
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              {ROUTE_CATEGORY_ITEMS.map((item) => {
-                const active = routeCategories[item.key];
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => onToggleRouteCategory(item.key)}
-                    role="switch"
-                    aria-checked={active}
-                    className={`flex w-full items-center justify-between rounded-xl border px-2.5 py-1.5 text-left transition ${
-                      active
-                        ? 'border-white/15 bg-white/[0.06] text-white'
-                        : 'border-transparent bg-white/[0.02] text-white/45 hover:bg-white/[0.05] hover:text-white/75'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor: item.color,
-                          opacity: active ? 1 : 0.35,
-                          boxShadow: active ? `0 0 8px ${item.color}` : 'none',
-                        }}
-                      />
-                      <span className="text-[11px] font-medium">{item.label}</span>
-                    </span>
-                    <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
-                        active
-                          ? 'bg-white/15 text-white'
-                          : 'bg-white/5 text-white/40'
-                      }`}
-                    >
-                      {active ? 'On' : 'Off'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="my-2.5 border-t border-white/10" />
-
-            {/* Live Ships & 3D Terrain Toggles */}
-            <div className="space-y-2">
-              <LayerToggle
-                label="Sailing Ships & Sea Lanes"
-                hint="Treasure fleets & character voyages"
-                activeClass="bg-[#5CE1E6]"
-                checked={showSeaLanes}
-                onToggle={onToggleSeaLanes}
-              />
-              <LayerToggle
-                label="Wikipedia Map Dots"
-                hint="Articles plotted where they happened"
-                activeClass="bg-[#E8DFCA]"
-                checked={showWikiPins}
-                onToggle={onToggleWikiPins}
-              />
-              <LayerToggle
-                label="1494 Tordesillas Division"
-                hint="Pin Spain / Portugal hemisphere border"
-                activeClass="bg-[#10B981]"
-                checked={showTordesillasBorder}
-                onToggle={onToggleTordesillasBorder}
-              />
-              <LayerToggle
-                label="Global Wind & Ocean Gyres"
-                hint="Trade winds, Volta do Mar & Kuroshio"
-                activeClass="bg-[#38BDF8]"
-                checked={showWindGyres}
-                onToggle={onToggleWindGyres}
-              />
-              <LayerToggle
-                label="3D Map Photo Pins"
-                hint="Floating archival images on terrain"
-                activeClass="bg-[#F4C430]"
-                checked={showGeoPhotoPins}
-                onToggle={onToggleGeoPhotoPins}
-              />
-              <LayerToggle
-                label="3D Terrain Relief"
-                hint="Turn off for a smoother map on phones"
-                activeClass="bg-[#F4C430]"
-                checked={terrainEnabled}
-                onToggle={onToggleTerrain}
-              />
-            </div>
+          <div className="pointer-events-auto max-h-[72dvh] w-80 overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#080E1A]/95 p-3.5 text-xs text-[#E8DFCA] shadow-2xl backdrop-blur-xl">
+            {layerSettings}
           </div>
         ) : (
           <>
@@ -722,7 +1112,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
 
             {/* Google Earth 3D Navigation Gizmo Pod */}
             <div
-              className="pointer-events-auto hidden items-center gap-1 rounded-xl border border-white/15 bg-[#090F1C]/82 p-1 text-[11px] text-[#E8DFCA] shadow-lg backdrop-blur-xl md:flex"
+              className="pointer-events-auto flex items-center gap-1 rounded-xl border border-white/15 bg-[#090F1C]/82 p-1 text-[11px] text-[#E8DFCA] shadow-lg backdrop-blur-xl"
               title="Google Earth Controls — Left-drag: Pan · Right / Shift / Middle-drag: 3D Tilt & Orbit · Scroll: Zoom"
             >
               <button
@@ -774,6 +1164,32 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
               >
                 +
               </button>
+              {onChangeVantagePreset && (
+                <>
+                  <span className="mx-0.5 h-4 w-px bg-white/15" />
+                  <div role="group" aria-label="Earth perspective" className="flex gap-0.5">
+                    {VANTAGE_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-pressed={vantage === preset.id}
+                        aria-label={preset.label}
+                        title={`${preset.label}: ${preset.hint}`}
+                        onClick={() => changeVantage(preset.id)}
+                        className={`flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-bold transition ${
+                          vantage === preset.id
+                            ? 'bg-[#F4C430]/20 text-[#F4C430]'
+                            : 'text-white/75 hover:bg-white/15 hover:text-white'
+                        }`}
+                      >
+                        <span aria-hidden="true">{preset.icon}</span>
+                        {/* Narrow windows have no room beside the story drawer */}
+                        <span className="hidden lg:inline">{preset.shortLabel}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           </>
         )}
