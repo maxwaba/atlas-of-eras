@@ -12,8 +12,9 @@ export default defineConfig({
     chunkSizeWarningLimit: 1150,
     rollupOptions: {
       output: {
-        // Keeps libraries and atlas text in their own cacheable files. The genealogy,
-        // map-overlay, and ice age geometry stays out of this list because it loads on demand.
+        // Keeps libraries and atlas text in their own cacheable files. Everything that loads on
+        // demand stays out of this list: the genealogy, map-overlay, and ice age geometry, the
+        // Wikidata and ancient DNA trees, the GEDCOM parser, the Time-Machine, and the episodes.
         manualChunks(id) {
           if (/node_modules\/maplibre-gl\//.test(id)) return 'maplibre';
           if (/node_modules\/three\//.test(id)) return 'three';
@@ -21,8 +22,8 @@ export default defineConfig({
           if (/src\/data\/(historicalImagery|galleries|geoPhotoPins)/.test(id)) return 'atlas-galleries';
           if (/src\/data\/(spanishAmericasWikiArchive|worldWikiArchive|prehistoryWritingWikiArchive)/.test(id)) return 'atlas-wiki';
           if (/src\/data\/(campaignSubTimelines|subTimelines)/.test(id)) return 'atlas-campaigns';
-          if (/src\/data\/chapters(\w*Expansion|PrehistoryDeepDive)/.test(id)) return 'atlas-chapters-expansion';
-          if (/src\/data\/(timelineData|chapters|educationalData)/.test(id)) return 'atlas-chapters';
+          if (/src\/data\/chapters(\w*Expansion|PrehistoryDeepDive|LevantHistory)/.test(id)) return 'atlas-chapters-expansion';
+          if (/src\/data\/(timelineData|chapters|chapterLineageFigures|educationalData)/.test(id)) return 'atlas-chapters';
           return undefined;
         },
       },

@@ -1,5 +1,6 @@
 import { FOCUS_EXPANSION_SCALE_ANCHORS } from './chaptersFocusExpansion';
 import { IBERIAN_SCALE_ANCHORS } from './chaptersIberianAmericas';
+import { LEVANT_SCALE_ANCHORS } from './chaptersLevantHistory';
 import { MODERN_SCALE_ANCHORS } from './chaptersModernDeepDives';
 import { PREHISTORY_SCALE_ANCHORS } from './chaptersPrehistoryDeepDive';
 import { WORLD_EXPANSION_SCALE_ANCHORS } from './chaptersWorldExpansion';
@@ -10,6 +11,7 @@ export type ThematicPathwayId =
   | 'prehistory-and-writing'
   | 'origins-first-civs'
   | 'rome-and-spain'
+  | 'levant-israel-palestine'
   | 'iberian-americas'
   | 'new-mexico'
   | 'ww2-ussr'
@@ -129,6 +131,31 @@ export const THEMATIC_PATHWAYS: ThematicPathway[] = [
       'al-andalus-cordoba-711',
       'creation-of-spain-1469',
       'columbus-1492',
+    ],
+  },
+  {
+    id: 'levant-israel-palestine',
+    label: 'Levant, Roman Judea & Israel–Palestine',
+    shortLabel: '🕊️ Levant & Israel–Palestine',
+    color: '#60A5FA',
+    description:
+      'Follow one small region for 3,200 years: Canaan, ancient Israel and Judah, Persian and Roman rule, the caliphates, the Crusades, Ottoman and British Mandate Palestine, and the Israeli–Palestinian conflict from 1948 to 2026.',
+    eventIds: [
+      'proto-sinaitic-invention-of-the-alphabet-1850bce',
+      'bronze-age-collapse-phoenicians',
+      'ancient-israel-judah-first-second-temple-1000bce',
+      'achaemenid-persia-cyrus-persepolis-550bce',
+      'alexander-hellenistic-world',
+      'origins-spread-christianity',
+      'roman-judea-temple-destruction-bar-kokhba-diaspora-70ce',
+      'rise-of-islam-abbasid-baghdad',
+      'crusades-mediterranean-republics',
+      'ottoman-suleiman-vienna-lepanto-1520',
+      'world-war-i-1914-flu',
+      'british-mandate-zionism-balfour-partition-1917',
+      'ww2-holocaust-shoah-nuremberg-1941',
+      'israel-arab-wars-suez-camp-david-1948',
+      'oslo-accords-intifadas-gaza-israel-palestine-1993',
     ],
   },
   {
@@ -710,6 +737,7 @@ export const CHAPTER_SCALE_ANCHORS: Record<string, ScaleAnchorPlaque> = {
   ...WORLD_EXPANSION_SCALE_ANCHORS,
   ...FOCUS_EXPANSION_SCALE_ANCHORS,
   ...PREHISTORY_SCALE_ANCHORS,
+  ...LEVANT_SCALE_ANCHORS,
 };
 
 export interface GlossaryEntry {

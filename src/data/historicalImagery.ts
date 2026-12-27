@@ -1,3 +1,4 @@
+import { LEVANT_CHAPTER_GALLERIES } from './chaptersLevantHistory';
 import { FOCUS_EXPANSION_GALLERIES } from './galleriesFocusExpansion';
 import { IBERIAN_CHAPTER_GALLERIES } from './galleriesIberianAmericas';
 import { MODERN_CHAPTER_GALLERIES } from './galleriesModernDeepDives';
@@ -1485,6 +1486,7 @@ export const CHAPTER_GALLERIES: Record<string, ArchivalImage[]> = {
   ...WORLD_EXPANSION_GALLERIES,
   ...FOCUS_EXPANSION_GALLERIES,
   ...PREHISTORY_CHAPTER_GALLERIES,
+  ...LEVANT_CHAPTER_GALLERIES,
 };
 
 export function getChapterGallery(eventId: string): ArchivalImage[] {

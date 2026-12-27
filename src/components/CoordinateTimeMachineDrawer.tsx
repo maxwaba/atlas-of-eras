@@ -510,7 +510,7 @@ const DrawerPanel: React.FC<Omit<CoordinateTimeMachineDrawerProps, 'isOpen'>> = 
             <p role="status" className="pt-3 text-[12px] text-[#E8DFCA]/80">
               {hasPin
                 ? 'Searching 3.7 million years of history…'
-                : 'Drop a pin to list every chapter, voyage, migration, empire, and ice sheet that ever passed over or near it.'}
+                : `${isPhone ? 'Tap' : 'Click'} the globe to list every chapter, voyage, migration, empire, and ice sheet that ever passed over or near that spot. ${isPhone ? 'You can also press and hold anywhere on the globe.' : 'Shift+click works at any time.'}`}
             </p>
           )}
         </div>

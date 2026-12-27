@@ -156,6 +156,13 @@ interface AtlasGlobeProps {
   /** Opens the in-app article preview; popups always keep the direct Wikipedia link too */
   onOpenWikiSlug?: (slug: string, title?: string) => void;
   performanceTier?: PerformanceTier;
+  /** Turns the next click or tap on the globe into `onInspectCoordinate`, whatever is under it */
+  isPinDropArmed?: boolean;
+  /**
+   * Receives the spot of a click while `isPinDropArmed`, of a Shift+click, and of a long press
+   * on a touch screen
+   */
+  onInspectCoordinate?: (coord: { lng: number; lat: number }) => void;
 }
 
 /** What the hover tooltip and the pinned card show about a route and its vessel */
@@ -305,6 +312,11 @@ function getRouteStrokeColor(
   }
   return ROUTE_COLORS[route.routeType] ?? '#F4C430';
 }
+
+/** A press this long without a drag asks what happened at that spot. */
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_SLOP_PX = 8;
+const SHIFT_CLICK_SLOP_PX = 4;
 
 function normalizeLng(lng: number): number {
   const wrapped = ((((lng + 180) % 360) + 360) % 360) - 180;
@@ -1103,6 +1115,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       extraWikiEntries,
       onOpenWikiSlug,
       performanceTier = 'auto',
+      isPinDropArmed = false,
+      onInspectCoordinate,
     },
     ref
   ) => {
@@ -1176,6 +1190,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     const isPhone = usePhoneViewport();
     const onInspectRouteRef = useRef(onInspectRoute);
     onInspectRouteRef.current = onInspectRoute;
+    const pinDropRef = useRef({ isPinDropArmed, onInspectCoordinate });
+    pinDropRef.current = { isPinDropArmed, onInspectCoordinate };
     const isMobileRef = useRef(isMobile);
     isMobileRef.current = isMobile;
     const vantagePresetRef = useRef(vantagePreset);
@@ -1503,6 +1519,53 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       let lastX = 0;
       let lastY = 0;
 
+      // "What happened right here?" reads a spot from a Shift+click, a long press, or, while it
+      // is armed, a plain click. The first two also end in a browser click, which must not open
+      // whatever lies under the pointer.
+      let ignoreClicksUntil = 0;
+      const inspectSpot = (clientX: number, clientY: number): boolean => {
+        const { onInspectCoordinate: inspect } = pinDropRef.current;
+        if (!inspect) return false;
+        const box = canvasContainer.getBoundingClientRect();
+        const point = new maplibregl.Point(clientX - box.left, clientY - box.top);
+        // The sky around the globe has no coordinates.
+        if (!map.transform.isPointOnMapSurface(point)) return false;
+        const { lng, lat } = map.unproject(point);
+        inspect({ lng: normalizeLng(lng), lat });
+        return true;
+      };
+
+      /** Where a Shift+press started, until it moves far enough to be an orbit drag */
+      let shiftPress: { x: number; y: number } | null = null;
+      let longPressTimer = 0;
+      let longPressStart: { x: number; y: number } | null = null;
+      const cancelLongPress = () => {
+        window.clearTimeout(longPressTimer);
+        longPressStart = null;
+      };
+      const onTouchStart = (e: TouchEvent) => {
+        cancelLongPress();
+        // A second finger starts a pinch, and markers have taps of their own.
+        if (e.touches.length !== 1 || e.target !== map.getCanvas()) return;
+        const { clientX, clientY } = e.touches[0];
+        longPressStart = { x: clientX, y: clientY };
+        longPressTimer = window.setTimeout(() => {
+          longPressStart = null;
+          // The finger is still down. Its release sets the final limit below.
+          if (inspectSpot(clientX, clientY)) ignoreClicksUntil = Infinity;
+        }, LONG_PRESS_MS);
+      };
+      const onTouchMove = (e: TouchEvent) => {
+        if (!longPressStart) return;
+        const { clientX, clientY } = e.touches[0];
+        const moved = Math.hypot(clientX - longPressStart.x, clientY - longPressStart.y);
+        if (moved > LONG_PRESS_SLOP_PX) cancelLongPress();
+      };
+      const onTouchEnd = () => {
+        cancelLongPress();
+        if (ignoreClicksUntil === Infinity) ignoreClicksUntil = performance.now() + 400;
+      };
+
       const onPointerDown = (e: MouseEvent) => {
         if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
           e.preventDefault();
@@ -1510,6 +1573,10 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           geOrbitActive = true;
           lastX = e.clientX;
           lastY = e.clientY;
+          shiftPress =
+            e.button === 0 && e.target === map.getCanvas()
+              ? { x: e.clientX, y: e.clientY }
+              : null;
           map.dragPan.disable();
           canvasContainer.style.cursor = 'grabbing';
         }
@@ -1517,6 +1584,11 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
 
       const onPointerMove = (e: MouseEvent) => {
         if (!geOrbitActive) return;
+        if (shiftPress) {
+          const moved = Math.hypot(e.clientX - shiftPress.x, e.clientY - shiftPress.y);
+          if (moved <= SHIFT_CLICK_SLOP_PX) return;
+          shiftPress = null;
+        }
         const dx = e.clientX - lastX;
         const dy = e.clientY - lastY;
         lastX = e.clientX;
@@ -1532,6 +1604,11 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         noteManualTilt(map.getPitch());
         map.dragPan.enable();
         canvasContainer.style.cursor = '';
+        // MapLibre never saw this press, so its own click event can't report it reliably.
+        if (shiftPress && inspectSpot(shiftPress.x, shiftPress.y)) {
+          ignoreClicksUntil = performance.now() + 400;
+        }
+        shiftPress = null;
       };
 
       // Google Earth Right-Double-Click to Zoom Out
@@ -1586,6 +1663,10 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       window.addEventListener('mousemove', onPointerMove);
       window.addEventListener('mouseup', onPointerUp);
       canvasContainer.addEventListener('contextmenu', onContextMenu);
+      canvasContainer.addEventListener('touchstart', onTouchStart, { passive: true });
+      canvasContainer.addEventListener('touchmove', onTouchMove, { passive: true });
+      canvasContainer.addEventListener('touchend', onTouchEnd);
+      canvasContainer.addEventListener('touchcancel', onTouchEnd);
 
       map.on('style.load', () => {
         map.setProjection({ type: 'globe' });
@@ -2688,6 +2769,11 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           ...interactiveLineLayers,
         ];
         map.on('click', (e: MapMouseEvent) => {
+          if (performance.now() < ignoreClicksUntil) return;
+          if (pinDropRef.current.isPinDropArmed) {
+            inspectSpot(e.originalEvent.clientX, e.originalEvent.clientY);
+            return;
+          }
           const hits = map.queryRenderedFeatures(e.point, {
             layers: clickPriority,
           });
@@ -2788,6 +2874,11 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         window.removeEventListener('mousemove', onPointerMove);
         window.removeEventListener('mouseup', onPointerUp);
         canvasContainer.removeEventListener('contextmenu', onContextMenu);
+        cancelLongPress();
+        canvasContainer.removeEventListener('touchstart', onTouchStart);
+        canvasContainer.removeEventListener('touchmove', onTouchMove);
+        canvasContainer.removeEventListener('touchend', onTouchEnd);
+        canvasContainer.removeEventListener('touchcancel', onTouchEnd);
         canvasContainer.removeEventListener('mousedown', onGlobeHeld, { capture: true });
         canvasContainer.removeEventListener('touchstart', onGlobeHeld, { capture: true });
         releaseEvents.forEach((type) => window.removeEventListener(type, onGlobeReleased));
@@ -4513,7 +4604,11 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     };
 
     return (
-      <div className="relative h-screen w-screen overflow-hidden bg-[#070D19]">
+      <div
+        className={`relative h-screen w-screen overflow-hidden bg-[#070D19] ${
+          isPinDropArmed ? 'atlas-pin-drop' : ''
+        }`}
+      >
         <div ref={containerRef} className="h-full w-full" />
 
         {/* Directional comet streaks along active routes */}
@@ -4548,6 +4643,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
               <button
                 key={pin.id}
                 type="button"
+                data-geo-photo-pin
                 ref={(el) => {
                   geoPhotoPinRefs.current[pin.id] = el;
                 }}

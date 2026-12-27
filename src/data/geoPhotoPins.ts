@@ -1,3 +1,4 @@
+import { LEVANT_GEO_PHOTO_PINS } from './chaptersLevantHistory';
 import { EXTRA_GEO_PHOTO_PINS } from './geoPhotoPinsExpansion';
 import { PREHISTORY_GEO_PHOTO_PINS } from './geoPhotoPinsPrehistory';
 
@@ -231,7 +232,8 @@ function mergePins(
 }
 
 /** Chapter ID to its geo-anchored photo pins. */
-export const CHAPTER_GEO_PHOTO_PINS = mergePins(
-  mergePins(CORE_GEO_PHOTO_PINS, EXTRA_GEO_PHOTO_PINS),
-  PREHISTORY_GEO_PHOTO_PINS
-);
+export const CHAPTER_GEO_PHOTO_PINS = [
+  EXTRA_GEO_PHOTO_PINS,
+  PREHISTORY_GEO_PHOTO_PINS,
+  LEVANT_GEO_PHOTO_PINS,
+].reduce(mergePins, CORE_GEO_PHOTO_PINS);

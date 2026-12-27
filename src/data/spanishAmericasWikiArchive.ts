@@ -1,3 +1,4 @@
+import { LEVANT_WIKI_ARCHIVE } from './chaptersLevantHistory';
 import { PREHISTORY_WRITING_WIKI_ARCHIVE } from './prehistoryWritingWikiArchive';
 import { WORLD_WIKI_ARCHIVE } from './worldWikiArchive';
 
@@ -2050,6 +2051,7 @@ export const ALL_WIKI_ARCHIVE: SpanishAmericasWikiEntry[] = [
     // The Spanish Americas archive comes last, so its entry wins if an ID repeats.
     [
       ...PREHISTORY_WRITING_WIKI_ARCHIVE,
+      ...LEVANT_WIKI_ARCHIVE,
       ...WORLD_WIKI_ARCHIVE,
       ...SPANISH_AMERICAS_WIKI_ARCHIVE,
     ].map((entry) => [entry.id, entry])

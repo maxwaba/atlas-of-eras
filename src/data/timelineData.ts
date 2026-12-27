@@ -5,6 +5,7 @@ import {
   IBERIAN_AMERICAS_EVENTS,
   IBERIAN_ROUTE_CORRIDORS,
 } from './chaptersIberianAmericas';
+import { LEVANT_HISTORY_EVENTS, LEVANT_ROUTE_CORRIDORS } from './chaptersLevantHistory';
 import {
   MODERN_DEEP_DIVE_EVENTS,
   MODERN_ROUTE_CORRIDORS,
@@ -688,6 +689,7 @@ export const ROUTE_CORRIDORS: Record<string, string> = {
   ...WORLD_EXPANSION_ROUTE_CORRIDORS,
   ...FOCUS_EXPANSION_ROUTE_CORRIDORS,
   ...PREHISTORY_ROUTE_CORRIDORS,
+  ...LEVANT_ROUTE_CORRIDORS,
 };
 
 /** The original 50 chapters. `chapterNumber` is reassigned when `TIMELINE_EVENTS` is assembled. */
@@ -6092,6 +6094,7 @@ export const TIMELINE_EVENTS: HistoricalEvent[] = [
   ...WORLD_EXPANSION_EVENTS,
   ...FOCUS_EXPANSION_EVENTS,
   ...PREHISTORY_WRITING_EVENTS,
+  ...LEVANT_HISTORY_EVENTS,
 ]
   .sort((a, b) => a.year - b.year)
   .map((ev, idx) => ({ ...ev, chapterNumber: idx + 1 }));

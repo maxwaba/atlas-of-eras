@@ -15,6 +15,7 @@ import {
 } from '../data/spanishAmericasWikiArchive';
 // Types only: the overlay and genealogy modules hold map geometry, so their data
 // loads the first time the palette opens.
+import type { GuidedDocumentaryEpisode } from '../data/guidedDocumentaryEpisodes';
 import type { HomininSpecies, HumanMigrationRoute } from '../data/humanGenealogyData';
 import { registerOpenPalette } from '../hooks/useCommandSearchShortcut';
 import { normalizeWikiSlug } from '../utils/wikiAutoLinker';
@@ -32,8 +33,8 @@ import { formatAtlasYear, parseYearSpan } from './SimultaneousWorldPanel';
  * <AtlasCommandSearch isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} … />
  * ```
  *
- * Every action closes the palette first, then calls its handler. Map overlays and
- * genealogy appear only when their handlers are passed.
+ * Every action closes the palette first, then calls its handler. Map overlays, genealogy,
+ * episodes, and tools appear only when their props are passed.
  */
 export interface AtlasCommandSearchProps {
   isOpen: boolean;
@@ -51,10 +52,23 @@ export interface AtlasCommandSearchProps {
     routeId: string,
     flyTarget?: { lng: number; lat: number; zoom: number }
   ) => void;
+  /** Panels to list with the guided episodes. Pass a stable array. */
+  tools?: SearchTool[];
+  onPlayEpisode?: (episode: GuidedDocumentaryEpisode) => void;
   /** Defaults to `HISTORICAL_OVERLAY_META`. */
   overlaysMeta?: OverlaySearchMeta[];
   /** Defaults to `HOMININ_SPECIES` followed by `HUMAN_MIGRATION_ROUTES`. */
   genealogyItems?: GenealogySearchItem[];
+}
+
+export interface SearchTool {
+  id: string;
+  icon: string;
+  title: string;
+  detail: string;
+  /** Other words that people may type for it */
+  keywords: string;
+  onOpen: () => void;
 }
 
 export interface OverlaySearchMeta {
@@ -150,13 +164,15 @@ export function parseQuery(query: string): ParsedQuery {
 /* Index                                                                      */
 /* -------------------------------------------------------------------------- */
 
-type ItemKind = 'chapter' | 'wiki' | 'overlay' | 'genealogy';
+type ItemKind = 'chapter' | 'wiki' | 'overlay' | 'genealogy' | 'tool';
 
 type ItemTarget =
   | { kind: 'chapter'; index: number }
   | { kind: 'wiki'; entry: SpanishAmericasWikiEntry }
   | { kind: 'overlay'; id: string }
-  | { kind: 'genealogy'; item: GenealogySearchItem };
+  | { kind: 'genealogy'; item: GenealogySearchItem }
+  | { kind: 'tool'; tool: SearchTool }
+  | { kind: 'tool'; episode: GuidedDocumentaryEpisode };
 
 interface SearchField {
   text: string;
@@ -436,6 +452,48 @@ export function buildGenealogyItems(items: GenealogySearchItem[]): SearchItem[] 
   });
 }
 
+export function buildToolItems(tools: SearchTool[]): SearchItem[] {
+  return tools.map((tool) => ({
+    key: `tool-${tool.id}`,
+    target: { kind: 'tool', tool },
+    title: tool.title,
+    dateLabel: 'Interactive tool',
+    detail: tool.detail,
+    badge: tool.icon,
+    color: '#A5B4FC',
+    year: null,
+    span: null,
+    importance: 2,
+    wiki: null,
+    fields: [field(tool.title, 10), field(tool.keywords, 6), field(tool.detail, 3)],
+    focuses: classify('tool', fold(`${tool.title} ${tool.keywords}`), null, null),
+  }));
+}
+
+export function buildEpisodeItems(episodes: GuidedDocumentaryEpisode[]): SearchItem[] {
+  return episodes.map((episode) => ({
+    key: `episode-${episode.id}`,
+    target: { kind: 'tool', episode },
+    title: episode.shortTitle,
+    dateLabel: episode.eraLabel,
+    detail: `Guided episode in ${episode.stops.length} stops. ${episode.summary}`,
+    badge: '🎬',
+    color: episode.accentColor,
+    year: null,
+    span: null,
+    importance: 2,
+    wiki: null,
+    fields: [
+      field(episode.shortTitle, 10),
+      field(episode.title, 8),
+      field('guided documentary episode audio narrated tour', 6),
+      ...episode.stops.map((stop) => field(stop.headline, 4, { label: 'Stop' })),
+      field(episode.summary, 3, { isProse: true }),
+    ],
+    focuses: classify('tool', fold(`${episode.id} ${episode.title}`), null, null),
+  }));
+}
+
 /** The atlas data never changes at run time, so each array is indexed once. */
 function cachedIndex<T>(build: (source: T[]) => SearchItem[]) {
   const cache = new WeakMap<T[], SearchItem[]>();
@@ -453,6 +511,8 @@ const chapterItems = cachedIndex(buildChapterItems);
 const wikiItems = cachedIndex(buildWikiItems);
 const overlayItems = cachedIndex(buildOverlayItems);
 const genealogyItemsFor = cachedIndex(buildGenealogyItems);
+const toolItems = cachedIndex(buildToolItems);
+const episodeItems = cachedIndex(buildEpisodeItems);
 
 /* -------------------------------------------------------------------------- */
 /* Search                                                                     */
@@ -656,8 +716,9 @@ const KIND_META: Record<ItemKind, { title: string; icon: string; color: string }
   wiki: { title: 'Wikipedia Map Pins', icon: '📍', color: '#5CE1E6' },
   overlay: { title: 'Map Overlays', icon: '🗺️', color: '#FB923C' },
   genealogy: { title: 'Genealogy & DNA', icon: '🧬', color: '#34D399' },
+  tool: { title: 'Episodes & Tools', icon: '🎬', color: '#A5B4FC' },
 };
-const KINDS: ItemKind[] = ['chapter', 'wiki', 'overlay', 'genealogy'];
+const KINDS: ItemKind[] = ['chapter', 'wiki', 'overlay', 'genealogy', 'tool'];
 
 /** Results per group when several kinds match. */
 const GROUP_PREVIEW = 6;
@@ -696,6 +757,9 @@ const loadGenealogy = async (): Promise<GenealogySearchItem[]> => {
   return genealogyDefaults;
 };
 
+const loadEpisodes = async (): Promise<GuidedDocumentaryEpisode[]> =>
+  (await import('../data/guidedDocumentaryEpisodes')).GUIDED_DOCUMENTARY_EPISODES;
+
 const NO_ITEMS: SearchItem[] = [];
 
 export const AtlasCommandSearch: React.FC<AtlasCommandSearchProps> = ({
@@ -714,6 +778,8 @@ const Palette: React.FC<Omit<AtlasCommandSearchProps, 'isOpen'>> = ({
   onOpenWikiSlug,
   onActivateOverlayId,
   onSelectMigrationRoute,
+  tools,
+  onPlayEpisode,
   overlaysMeta,
   genealogyItems,
 }) => {
@@ -733,6 +799,9 @@ const Palette: React.FC<Omit<AtlasCommandSearchProps, 'isOpen'>> = ({
 
   const overlays = useDeferredData(overlaysMeta, loadOverlays);
   const genealogy = useDeferredData(genealogyItems, loadGenealogy);
+  const episodes = useDeferredData(undefined, loadEpisodes);
+  const hasEpisodes = onPlayEpisode !== undefined;
+  const hasTools = tools !== undefined || hasEpisodes;
   const hasOverlays = onActivateOverlayId !== undefined;
   const hasGenealogy = onSelectMigrationRoute !== undefined;
   const itemsByKind = useMemo<Record<ItemKind, SearchItem[]>>(
@@ -741,11 +810,18 @@ const Palette: React.FC<Omit<AtlasCommandSearchProps, 'isOpen'>> = ({
       wiki: wikiItems(wikiArchive),
       overlay: hasOverlays && overlays ? overlayItems(overlays) : NO_ITEMS,
       genealogy: hasGenealogy && genealogy ? genealogyItemsFor(genealogy) : NO_ITEMS,
+      tool: [
+        ...(tools ? toolItems(tools) : NO_ITEMS),
+        ...(hasEpisodes && episodes ? episodeItems(episodes) : NO_ITEMS),
+      ],
     }),
-    [events, wikiArchive, overlays, genealogy, hasOverlays, hasGenealogy]
+    [events, wikiArchive, overlays, genealogy, tools, episodes, hasOverlays, hasGenealogy, hasEpisodes]
   );
   const kinds = KINDS.filter(
-    (kind) => (kind !== 'overlay' || hasOverlays) && (kind !== 'genealogy' || hasGenealogy)
+    (kind) =>
+      (kind !== 'overlay' || hasOverlays) &&
+      (kind !== 'genealogy' || hasGenealogy) &&
+      (kind !== 'tool' || hasTools)
   );
 
   const parsed = useMemo(() => parseQuery(trimmed), [trimmed]);
@@ -761,6 +837,7 @@ const Palette: React.FC<Omit<AtlasCommandSearchProps, 'isOpen'>> = ({
       wiki: find('wiki'),
       overlay: find('overlay'),
       genealogy: find('genealogy'),
+      tool: find('tool'),
     };
   }, [itemsByKind, focus, trimmed, parsed]);
 
@@ -807,9 +884,9 @@ const Palette: React.FC<Omit<AtlasCommandSearchProps, 'isOpen'>> = ({
     return [...listed]
       .sort((a, b) => strength(b) - strength(a))
       .map((kind) => group(kind, listed.length === 1 ? Infinity : GROUP_PREVIEW));
-    // `kinds` follows from the two flags.
+    // `kinds` follows from the three flags.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matches, tab, trimmed, hasOverlays, hasGenealogy]);
+  }, [matches, tab, trimmed, hasOverlays, hasGenealogy, hasTools]);
 
   const allRows = useMemo(() => sections.flatMap((section) => section.rows), [sections]);
   const matchCount = kinds.reduce((sum, kind) => sum + matches[kind].length, 0);
@@ -839,7 +916,10 @@ const Palette: React.FC<Omit<AtlasCommandSearchProps, 'isOpen'>> = ({
       if (target.kind === 'chapter') onSelectChapterIndex(target.index);
       else if (target.kind === 'wiki') onSelectWikiEntry(target.entry);
       else if (target.kind === 'overlay') onActivateOverlayId?.(target.id);
-      else onSelectMigrationRoute?.(target.item.id, target.item.flyTarget);
+      else if (target.kind === 'genealogy') {
+        onSelectMigrationRoute?.(target.item.id, target.item.flyTarget);
+      } else if ('episode' in target) onPlayEpisode?.(target.episode);
+      else target.tool.onOpen();
     });
 
   const readArticle = ({ wiki }: SearchItem) => {
@@ -1343,6 +1423,7 @@ const OPEN_LABELS: Record<ItemKind, { label: string; title: string }> = {
   wiki: { label: 'Fly ⌖', title: 'Plot and fly on the globe' },
   overlay: { label: 'Show', title: 'Show this overlay on the globe' },
   genealogy: { label: 'Fly ⌖', title: 'Show on the globe' },
+  tool: { label: 'Open', title: 'Open this episode or tool' },
 };
 
 const ResultRow: React.FC<{

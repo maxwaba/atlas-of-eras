@@ -1,5 +1,6 @@
 import { EXPANSION_SUB_TIMELINES } from './subTimelinesExpansion';
 import { IBERIAN_SUB_TIMELINES } from './subTimelinesIberian';
+import { LEVANT_SUB_TIMELINES } from './subTimelinesLevant';
 import { MODERN_SUB_TIMELINES } from './subTimelinesModern';
 import { PREHISTORY_SUB_TIMELINES } from './subTimelinesPrehistory';
 
@@ -1318,4 +1319,5 @@ export const CAMPAIGN_SUB_TIMELINES: Record<string, CampaignSubTimeline> = {
   ...MODERN_SUB_TIMELINES,
   ...EXPANSION_SUB_TIMELINES,
   ...PREHISTORY_SUB_TIMELINES,
+  ...LEVANT_SUB_TIMELINES,
 };

@@ -67,6 +67,16 @@
   z-index: 25;
 }
 
+/* While a pin drop is armed, every click goes to the globe, not to what floats above it */
+.atlas-pin-drop .maplibregl-canvas {
+  cursor: crosshair !important;
+}
+
+.atlas-pin-drop .maplibregl-marker,
+.atlas-pin-drop [data-geo-photo-pin] * {
+  pointer-events: none !important;
+}
+
 /* Dark Glassmorphic MapLibre Popups */
 .atlas-dark-popup .maplibregl-popup-content {
   background: rgba(11, 16, 27, 0.92);

@@ -22,7 +22,7 @@ export interface GuidedEpisodeStop {
   overlayIds: HistoricalOverlayId[];
   vantagePreset: VantagePreset;
   headline: string;
-  /** Two or three spoken sentences */
+  /** Two to five spoken sentences */
   narrationText: string;
   /** How long the stop lasts without voiceover */
   holdSeconds: number;
@@ -244,9 +244,9 @@ export const GUIDED_DOCUMENTARY_EPISODES: GuidedDocumentaryEpisode[] = [
     title:
       'Jerusalem & the Levant: From Ancient Canaan, Judah & Roman Judea to the Israel–Palestine Conflict',
     shortTitle: 'Jerusalem & the Levant',
-    eraLabel: '1850 BCE – 1979 CE',
+    eraLabel: '1850 BCE – 2026 CE',
     summary:
-      'Trace one small region through Canaanite, Israelite, Persian, Roman, Islamic, crusader, Ottoman, and British rule, to the war of 1948 and the claims that Israelis and Palestinians still dispute.',
+      'Trace one small region through Canaanite, Israelite, Persian, Roman, Islamic, crusader, Ottoman, and British rule, to the war of 1948, the Oslo Accords, and the war in Gaza, and through the claims that Israelis and Palestinians still dispute.',
     accentColor: '#E6CCB2',
     cover: {
       chapterId: 'rise-of-islam-abbasid-baghdad',
@@ -264,12 +264,11 @@ export const GUIDED_DOCUMENTARY_EPISODES: GuidedDocumentaryEpisode[] = [
         holdSeconds: 27,
       },
       {
-        chapterId: 'babylon-hammurabi-assyria',
+        chapterId: 'ancient-israel-judah-first-second-temple-1000bce',
         overlayIds: ['cradles-of-writing-agriculture'],
         vantagePreset: 'regional',
         headline: 'Israel, Judah, and exile',
         dateLabel: 'c. 900–586 BCE',
-        camera: { lng: 39, lat: 33, zoom: 4.6, pitch: 34, bearing: 0 },
         narrationText:
           'By the ninth century BCE, two kingdoms hold the hill country, Israel in the north and Judah around Jerusalem, with Philistine, Phoenician, Aramean, and Moabite neighbors. Assyria conquers Israel about 722 BCE. About 586 BCE, Babylon destroys Jerusalem and its First Temple and takes many Judeans into exile.',
         holdSeconds: 22,
@@ -289,11 +288,31 @@ export const GUIDED_DOCUMENTARY_EPISODES: GuidedDocumentaryEpisode[] = [
         chapterId: 'origins-spread-christianity',
         overlayIds: ['ancient-empires'],
         vantagePreset: 'regional',
-        headline: 'Roman Judea',
-        dateLabel: 'c. 30–135 CE',
+        headline: 'Jesus and the first Christians',
+        dateLabel: 'c. 30–60 CE',
         narrationText:
-          'About 30 CE, the Roman prefect Pontius Pilate has Jesus of Nazareth, a Jewish teacher, crucified in Jerusalem, and his followers carry a new faith along Roman roads. In 70 CE, Roman troops put down a Jewish revolt and destroy the Second Temple. After another revolt, in the 130s, Hadrian bars Jews from Jerusalem and the province becomes Syria Palaestina, but Jewish communities endure in Galilee and beyond.',
-        holdSeconds: 29,
+          'About 30 CE, the Roman prefect Pontius Pilate has Jesus of Nazareth, a Jewish teacher, crucified in Jerusalem. His followers, Jews at first, believe that he rose from the dead. Within a generation they carry a new faith along Roman roads to Syria, Greece, and Rome itself.',
+        holdSeconds: 21,
+      },
+      {
+        chapterId: 'roman-judea-temple-destruction-bar-kokhba-diaspora-70ce',
+        subStageId: 'judea-diaspora-2-revolt-qumran-masada',
+        overlayIds: ['ancient-empires'],
+        vantagePreset: 'regional',
+        headline: 'The Second Temple burns',
+        narrationText:
+          'In 66 CE, Judea rises against Rome. Four years later, Titus takes Jerusalem, and the city and the Second Temple burn. The fortress of Masada falls in 73 or 74. With the Temple gone, rabbis begin to build a Judaism of study and prayer.',
+        holdSeconds: 20,
+      },
+      {
+        chapterId: 'roman-judea-temple-destruction-bar-kokhba-diaspora-70ce',
+        subStageId: 'judea-diaspora-3-bar-kokhba-galilee',
+        overlayIds: ['ancient-empires'],
+        vantagePreset: 'regional',
+        headline: 'Bar Kokhba, Galilee, and the diaspora',
+        narrationText:
+          'In 132, Judea revolts again, under Simon bar Kokhba. The war ends with heavy losses on both sides, Hadrian bars Jews from Jerusalem, and Judaea becomes Syria Palaestina. Many scholars read the new name as a punishment, though Greek writers had long called the region Palestine. Jewish life goes on in Galilee, where the Mishnah is compiled about 200, and in a diaspora that already reaches from Babylonia to Rome.',
+        holdSeconds: 30,
       },
       {
         chapterId: 'rise-of-islam-abbasid-baghdad',
@@ -316,24 +335,56 @@ export const GUIDED_DOCUMENTARY_EPISODES: GuidedDocumentaryEpisode[] = [
         holdSeconds: 23,
       },
       {
-        chapterId: 'world-war-i-1914-flu',
+        chapterId: 'british-mandate-zionism-balfour-partition-1917',
         overlayIds: [],
         vantagePreset: 'regional',
         headline: 'Ottoman rule to British Mandate',
-        dateLabel: '1516–1922',
-        camera: { lng: 35.2, lat: 32, zoom: 5.4, pitch: 34, bearing: 0 },
+        dateLabel: '1516–1939',
         narrationText:
-          'The Ottoman Empire governs the region from 1516 for four centuries. In the late 1800s, Jews facing persecution in Europe build a movement, Zionism, for a national home in Palestine, where most people are Arabic-speaking Muslims and Christians and a Jewish minority has long lived. During World War I, Britain encourages Arab hopes for independence, in 1917 it also backs a Jewish national home, and afterward it rules Palestine under a League of Nations mandate.',
-        holdSeconds: 32,
+          'The Ottoman Empire governs the region from 1516 for four centuries. From 1881, Jews fleeing pogroms in the Russian Empire found farm villages, and a movement, Zionism, seeks a national home in Palestine, where most people are Arabic-speaking Muslims and Christians and a Jewish minority has long lived. During World War I, Britain encourages Arab hopes for independence, and in 1917 it also backs a Jewish national home. Under the British Mandate, two national movements claim the same land, and in 1936 Arabs revolt against British rule and Jewish immigration.',
+        holdSeconds: 38,
       },
       {
         chapterId: 'israel-arab-wars-suez-camp-david-1948',
+        subStageId: 'levant-5-1948-independence-nakba',
         overlayIds: ['decolonization-chokepoints'],
         vantagePreset: 'regional',
         headline: 'Independence and Nakba',
         narrationText:
-          'In 1947, the United Nations votes to divide Palestine; Jewish leaders accept the plan, and Palestinian and Arab leaders reject it. In 1948, Israel declares independence and survives an attack by five Arab armies, and more than 700,000 Palestinians flee or are expelled, a loss they call the Nakba; in the years that follow, hundreds of thousands of Jews leave or are driven from Arab countries. Israel occupies Gaza and the West Bank in 1967 and signs a peace treaty with Egypt in 1979, while borders, security, refugees, Jerusalem, and Palestinian statehood remain unresolved.',
-        holdSeconds: 39,
+          'In November 1947, two years after the Holocaust, the United Nations votes to divide Palestine. Jewish leaders accept the plan, Palestinian and Arab leaders reject it, and civil war begins. In May 1948, Israel declares independence and survives an attack by five Arab armies. More than 700,000 Palestinians flee or are expelled, a loss they call the Nakba, or catastrophe. In the years that follow, hundreds of thousands of Jews leave or are driven from Arab countries, and most settle in Israel.',
+        holdSeconds: 35,
+      },
+      {
+        chapterId: 'israel-arab-wars-suez-camp-david-1948',
+        subStageId: 'levant-6-1967-camp-david',
+        overlayIds: ['decolonization-chokepoints'],
+        vantagePreset: 'regional',
+        headline: 'The 1967 war and Camp David',
+        dateLabel: '1967–1982',
+        narrationText:
+          'In June 1967, with Egyptian troops in Sinai and the Straits of Tiran closed to its ships, Israel strikes first. In six days it takes the West Bank, East Jerusalem, Gaza, Sinai, and the Golan Heights, and about 300,000 Palestinians are displaced. Egypt and Syria attack in October 1973 to regain their land. The Camp David Accords lead to a treaty between Egypt and Israel in 1979, and Israel leaves Sinai by 1982.',
+        holdSeconds: 31,
+      },
+      {
+        chapterId: 'oslo-accords-intifadas-gaza-israel-palestine-1993',
+        overlayIds: [],
+        vantagePreset: 'regional',
+        headline: 'Intifadas and the Oslo Accords',
+        dateLabel: '1987–2005',
+        narrationText:
+          'In December 1987, Palestinians in Gaza and the West Bank rise against Israeli occupation. In 1993, Yitzhak Rabin and Yasser Arafat shake hands on the first Oslo Accord, which leads to a Palestinian Authority but leaves borders, Jerusalem, settlements, security, and refugees for later. Hamas bombings and an Israeli settler’s massacre in Hebron shake the talks, and a Jewish extremist kills Rabin in 1995. Talks fail in 2000, and the second intifada costs about 3,000 Palestinian and 1,000 Israeli lives.',
+        holdSeconds: 34,
+      },
+      {
+        chapterId: 'oslo-accords-intifadas-gaza-israel-palestine-1993',
+        overlayIds: [],
+        vantagePreset: 'regional',
+        headline: 'October 7 and the war in Gaza',
+        dateLabel: '2005–2026',
+        camera: { lng: 34.36, lat: 31.4, zoom: 8.4, pitch: 46, bearing: 0 },
+        narrationText:
+          'Israel leaves Gaza in 2005, Hamas seizes it in 2007, and Israel and Egypt blockade it, while Israeli settlements in the West Bank keep growing. On October 7, 2023, a Hamas-led attack kills 1,195 people in Israel, most of them civilians, and takes 251 hostages. Israel’s war in Gaza kills more than 74,000 Palestinians, by the count of the Gaza Health Ministry, and displaces nearly everyone there. A ceasefire begins in October 2025, but killings continue, and statehood, borders, and security stay unresolved.',
+        holdSeconds: 35,
       },
     ],
   }),

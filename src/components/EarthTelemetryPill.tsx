@@ -16,7 +16,8 @@ import { formatAtlasYear } from './SimultaneousWorldPanel';
  *
  * Shows the world population, sea level, and CO₂ of the timeline year. A tap opens three
  * curves on one time axis, and a tap or a drag on them moves the timeline. The chart opens
- * in a portal beside the pill and stays inside the screen, so the pill can sit anywhere. It
+ * in a portal beside the pill and stays inside the screen, so the pill can sit anywhere, also
+ * in the phone's Explore sheet, which the chart covers. It
  * stays open while the reader uses the globe or the timeline.
  * ========================================================================== */
 
@@ -238,7 +239,7 @@ const TelemetryPopover: React.FC<{
         // The timeline steps through chapters on arrow keys pressed on window.
         if (e.key.startsWith('Arrow')) e.stopPropagation();
       }}
-      className="pointer-events-auto fixed z-[44] w-[min(25rem,calc(100vw-1rem))] rounded-2xl border border-white/15 bg-[#080E1A]/95 px-4 pt-3 pb-3 text-[#E8DFCA] shadow-[0_24px_64px_rgba(0,0,0,0.8)] backdrop-blur-xl"
+      className="pointer-events-auto fixed z-[46] w-[min(25rem,calc(100vw-1rem))] rounded-2xl border border-white/15 bg-[#080E1A]/95 px-4 pt-3 pb-3 text-[#E8DFCA] shadow-[0_24px_64px_rgba(0,0,0,0.8)] backdrop-blur-xl"
     >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">

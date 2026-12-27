@@ -13,6 +13,8 @@ export interface HistoricalOverlaysState {
   toggleOverlay: (id: HistoricalOverlayId) => void;
   /** Turns an overlay on. Does nothing if a manual pick already shows it. */
   enableOverlay: (id: HistoricalOverlayId) => void;
+  /** Shows exactly these overlays, and stops the auto-sync from adding any. */
+  setExactOverlays: (ids: HistoricalOverlayId[]) => void;
   toggleAutoSync: () => void;
   clear: () => void;
 }
@@ -58,6 +60,11 @@ export function useHistoricalOverlays(
   const enableOverlay = useCallback((id: HistoricalOverlayId) => {
     setManualIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
   }, []);
+  const setExactOverlays = useCallback((ids: HistoricalOverlayId[]) => {
+    setAutoSync(false);
+    // The same list keeps its identity, so the globe doesn't rebuild an unchanged overlay.
+    setManualIds((prev) => (prev.join('|') === ids.join('|') ? prev : [...ids]));
+  }, []);
   const toggleAutoSync = useCallback(() => setAutoSync((v) => !v), []);
   const clear = useCallback(() => {
     setAutoSync(false);
@@ -70,6 +77,7 @@ export function useHistoricalOverlays(
     autoSync,
     toggleOverlay,
     enableOverlay,
+    setExactOverlays,
     toggleAutoSync,
     clear,
   };

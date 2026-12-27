@@ -1,6 +1,17 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
+import type { AncientDnaHaplogroupPanelProps } from './AncientDnaHaplogroupPanel';
+import type { WikidataDynastyExplorerProps } from './WikidataDynastyExplorer';
 import { useIsDesktop } from './WikiPortalPopover';
 import {
   WikiInlineLink,
@@ -46,9 +57,39 @@ import {
   type MigrationEra,
 } from '../data/humanGenealogyData';
 
+// Both hold large data sets of their own, so they load with their tab.
+const WikidataDynastyExplorer = lazy(() => import('./WikidataDynastyExplorer'));
+const AncientDnaHaplogroupPanel = lazy(() => import('./AncientDnaHaplogroupPanel'));
+
+export type GenealogyTabId =
+  | 'hominins'
+  | 'routes'
+  | 'descent'
+  | 'populations'
+  | 'dynasties'
+  | 'ancient-dna';
+
 export interface GenealogyExplorerModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Tab to open on. Without it, the modal returns to the last one, or to the route on the globe. */
+  initialTab?: GenealogyTabId;
+  /** Wikidata ID of the person that the dynasties tab opens on, or null */
+  initialLineageQid?: string | null;
+  /** Year on the atlas timeline, negative for BCE. The ancient DNA list can filter by it. */
+  selectedYear?: number;
+  /** Wikidata ID of the person whose family is on the globe, or null */
+  plottedLineageQid?: string | null;
+  /** Draws a family on the globe, or clears it with `(null, null)`. The modal closes after a plot. */
+  onPlotLineageOnGlobe?: WikidataDynastyExplorerProps['onPlotLineageOnGlobe'];
+  /** ID of the ancient DNA plot on the globe, or null */
+  activeDnaPlotId?: string | null;
+  /** Draws dig sites on the globe, or clears them with null. The modal closes after a plot. */
+  onPlotDnaOnGlobe?: AncientDnaHaplogroupPanelProps['onPlotOnGlobe'];
+  /** Whether the reader's own family tree is on the globe */
+  isPersonalTreeOnGlobe?: boolean;
+  /** Opens the GEDCOM importer. Without it, the button for it is hidden. */
+  onOpenPersonalGedcom?: () => void;
   /** A route or hominin id from humanGenealogyData, or null. */
   activeMigrationRouteId: string | null;
   /**
@@ -63,13 +104,13 @@ export interface GenealogyExplorerModalProps {
   onOpenWikiSlug: (slug: string, title?: string) => void;
 }
 
-type TabId = 'hominins' | 'routes' | 'descent' | 'populations';
-
-const TABS: { id: TabId; label: string }[] = [
+const TABS: { id: GenealogyTabId; label: string }[] = [
   { id: 'hominins', label: 'Ancient humans' },
   { id: 'routes', label: 'Migration routes' },
   { id: 'descent', label: 'Spanish & Latin American descent' },
   { id: 'populations', label: 'World populations' },
+  { id: 'dynasties', label: '🌳 Historical Dynasties' },
+  { id: 'ancient-dna', label: '🧬 Ancient DNA & Haplogroups' },
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -2156,9 +2197,18 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
   activeMigrationRouteId,
   onSelectMigrationRouteOnGlobe,
   onOpenWikiSlug,
+  initialTab,
+  initialLineageQid = null,
+  selectedYear,
+  plottedLineageQid = null,
+  onPlotLineageOnGlobe,
+  activeDnaPlotId = null,
+  onPlotDnaOnGlobe,
+  isPersonalTreeOnGlobe = false,
+  onOpenPersonalGedcom,
 }) => {
   // This state outlives the panel, so reopening returns to the same page.
-  const [tab, setTab] = useState<TabId>('hominins');
+  const [tab, setTab] = useState<GenealogyTabId>(initialTab ?? 'hominins');
   const [homininView, setHomininView] = useState<HomininView>('species');
   const [descentView, setDescentView] = useState<DescentView>('iberia');
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -2194,9 +2244,18 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
     setIsDetailOpen(false);
   };
 
-  // Opening the modal while an item is on the globe opens that item.
+  // Before the first paint, so that the tab from the last visit doesn't flash.
+  useLayoutEffect(() => {
+    if (!isOpen || !initialTab) return;
+    setTab(initialTab);
+    setIsDetailOpen(false);
+  }, [isOpen, initialTab]);
+
+  // Opening the modal while an item is on the globe opens that item, unless a tab was asked for.
+  const hasRequestedTab = useRef(false);
+  hasRequestedTab.current = initialTab !== undefined;
   useEffect(() => {
-    if (!isOpen || !activeMigrationRouteId) return;
+    if (!isOpen || !activeMigrationRouteId || hasRequestedTab.current) return;
     if (HUMAN_MIGRATION_ROUTES.some((r) => r.id === activeMigrationRouteId)) {
       openRoute(activeMigrationRouteId);
     } else if (HOMININ_SPECIES.some((h) => h.id === activeMigrationRouteId)) {
@@ -2228,6 +2287,8 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
         setIsDetailOpen(false);
       }}
       onClose={onClose}
+      isPersonalTreeOnGlobe={isPersonalTreeOnGlobe}
+      onOpenPersonalGedcom={onOpenPersonalGedcom}
     >
       {tab === 'hominins' && (
         <>
@@ -2409,17 +2470,58 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
       {tab === 'populations' && (
         <PopulationsTab onOpenWikiSlug={onOpenWikiSlug} />
       )}
+      {tab === 'dynasties' && (
+        <Suspense fallback={<TabLoading />}>
+          <WikidataDynastyExplorer
+            initialQid={initialLineageQid}
+            plottedRootQid={plottedLineageQid}
+            onPlotLineageOnGlobe={(overlay, rootQid) => {
+              onPlotLineageOnGlobe?.(overlay, rootQid);
+              if (overlay) onClose();
+            }}
+            onOpenWikiSlug={onOpenWikiSlug}
+          />
+        </Suspense>
+      )}
+      {tab === 'ancient-dna' && (
+        <Suspense fallback={<TabLoading />}>
+          <AncientDnaHaplogroupPanel
+            currentYear={selectedYear}
+            activePlotId={activeDnaPlotId}
+            onPlotOnGlobe={(plot) => {
+              onPlotDnaOnGlobe?.(plot);
+              if (plot) onClose();
+            }}
+            onOpenWikiSlug={onOpenWikiSlug}
+          />
+        </Suspense>
+      )}
     </GenealogyPanel>,
     document.body
   );
 };
 
+const TabLoading: React.FC = () => (
+  <p role="status" className="p-6 font-sans text-[14px] text-[#E8DFCA]/70">
+    Loading…
+  </p>
+);
+
 const GenealogyPanel: React.FC<{
-  tab: TabId;
-  onChangeTab: (tab: TabId) => void;
+  tab: GenealogyTabId;
+  onChangeTab: (tab: GenealogyTabId) => void;
   onClose: () => void;
+  isPersonalTreeOnGlobe: boolean;
+  onOpenPersonalGedcom?: () => void;
   children: React.ReactNode;
-}> = ({ tab, onChangeTab, onClose, children }) => {
+}> = ({
+  tab,
+  onChangeTab,
+  onClose,
+  isPersonalTreeOnGlobe,
+  onOpenPersonalGedcom,
+  children,
+}) => {
   const id = useId();
   const isDesktop = useIsDesktop();
   const { panelStyle, dragHandleProps } = useDraggableWindow();
@@ -2494,6 +2596,25 @@ const GenealogyPanel: React.FC<{
           >
             Human genealogy
           </h2>
+          {/* In the header, where it stays in reach however far the tabs scroll */}
+          {onOpenPersonalGedcom && (
+            <button
+              type="button"
+              onClick={onOpenPersonalGedcom}
+              title={
+                isPersonalTreeOnGlobe
+                  ? 'Your family tree is on the globe'
+                  : 'Import a GEDCOM file. It stays on this device.'
+              }
+              className={`min-h-11 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border px-2.5 font-sans text-[13px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5CE1E6] md:min-h-9 md:px-3 md:text-[14px] ${
+                isPersonalTreeOnGlobe
+                  ? 'border-[#34D399]/60 bg-[#34D399]/15 text-[#D5F7E9]'
+                  : 'border-[#F4C430]/45 bg-[#F4C430]/10 text-[#F4C430] hover:bg-[#F4C430]/25'
+              }`}
+            >
+              📂 My Family Tree <span className="hidden sm:inline">(.ged)</span>
+            </button>
+          )}
           <button
             type="button"
             aria-label="Close"

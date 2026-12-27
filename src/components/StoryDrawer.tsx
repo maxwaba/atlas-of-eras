@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getChapterLineageFigures } from '../data/chapterLineageFigures';
 import {
   ColonialPower,
   HistoricalEvent,
@@ -68,6 +69,8 @@ interface StoryDrawerProps {
   phoneBottomInsetPx: number;
   onOpenScienceLab?: (tab: ActiveScienceLabTab) => void;
   onOpenWritingLab?: (tab: ActiveWritingLabTab) => void;
+  /** Opens the family tree of a person, by Wikidata ID. Without it, the family tree card is hidden. */
+  onOpenLineageQid?: (qid: string) => void;
 }
 
 interface WikiSummary {
@@ -138,6 +141,10 @@ const LAB_CARD_TONES = {
   amber: {
     card: 'border-[#E0A458]/45 from-[#E0A458]/[0.2] to-[#5CE1E6]/[0.06] hover:border-[#E0A458]/90',
     text: 'text-[#F0BC78]',
+  },
+  green: {
+    card: 'border-[#34D399]/40 from-[#34D399]/[0.16] to-[#F4C430]/[0.08] hover:border-[#34D399]/80',
+    text: 'text-[#6EE7B7]',
   },
 };
 
@@ -360,6 +367,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
     phoneBottomInsetPx,
     onOpenScienceLab,
     onOpenWritingLab,
+    onOpenLineageQid,
   }) => {
     const isPhone = usePhoneViewport();
     const [ownDetent, setOwnDetent] = useState<MobileSheetDetent>(isCollapsed ? 'peek' : 'half');
@@ -386,6 +394,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
     );
     const scienceLab = getChapterScienceLab(event.id);
     const writingLab = getChapterWritingLab(event.id);
+    const [leadFigure, ...otherFigures] = getChapterLineageFigures(event.id);
     const tabBodyRef = useRef<HTMLDivElement | null>(null);
     const frameRef = useRef<HTMLElement | null>(null);
 
@@ -956,6 +965,34 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                       tone="amber"
                       onClick={() => onOpenWritingLab(writingLab)}
                     />
+                  )}
+
+                  {leadFigure && onOpenLineageQid && (
+                    <div data-lineage-figures className="space-y-1.5">
+                      <LabCard
+                        kicker="🌳 View Dynasty & Family Tree"
+                        copy={{ icon: '👑', title: leadFigure.name, detail: leadFigure.role }}
+                        tone="green"
+                        onClick={() => onOpenLineageQid(leadFigure.qid)}
+                      />
+                      {otherFigures.length > 0 && (
+                        <ul className="flex flex-wrap gap-1.5">
+                          {otherFigures.map(({ qid, name, role }) => (
+                            <li key={qid}>
+                              <button
+                                type="button"
+                                onClick={() => onOpenLineageQid(qid)}
+                                title={role}
+                                aria-label={`View the family tree of ${name}`}
+                                className="min-h-9 cursor-pointer rounded-full border border-[#34D399]/35 bg-[#34D399]/10 px-3 text-[11px] font-semibold text-[#D5F7E9] transition hover:border-[#34D399]/80 hover:bg-[#34D399]/20 max-md:min-h-11"
+                              >
+                                🌳 {name}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   )}
 
                   {/* Museum Scale Anchor Plaque */}

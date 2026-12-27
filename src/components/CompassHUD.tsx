@@ -19,9 +19,13 @@ import {
 } from '../data/timelineData';
 import type { VantagePreset } from '../utils/cameraVantage';
 import type { ShareOutcome } from '../utils/pwaAndShare';
+import { EarthTelemetryPill } from './EarthTelemetryPill';
 
 interface CompassHUDProps {
   event: HistoricalEvent;
+  /** Timeline year, negative for BCE */
+  selectedYear: number;
+  onSelectYear: (year: number) => void;
   bearing: number;
   pitch: number;
   zoom: number;
@@ -45,9 +49,17 @@ interface CompassHUDProps {
   onOpenEmpireExhibit: (empire: 'aztec' | 'inca' | 'systems' | null) => void;
   showMoonViewer: boolean;
   onToggleMoonViewer: () => void;
-  /** True while the explorer is open or a migration route is on the globe */
+  /** True while the explorer is open or something from it is on the globe */
   isGenealogyActive: boolean;
   onOpenGenealogy: () => void;
+  /** True while the reader's own family tree is open or on the globe */
+  isPersonalTreeActive: boolean;
+  onOpenPersonalGedcom: () => void;
+  isEpisodesOpen: boolean;
+  onOpenEpisodes: () => void;
+  /** True while the "What happened right here?" panel is open */
+  isSpotOpen: boolean;
+  onToggleSpot: () => void;
   isMapsOpen: boolean;
   activeOverlayCount: number;
   onOpenMaps: () => void;
@@ -264,14 +276,15 @@ const FeatureCard: React.FC<{
   subtitle: string;
   isActive: boolean;
   badge?: number;
+  className?: string;
   onClick: () => void;
-}> = ({ icon, title, subtitle, isActive, badge, onClick }) => (
+}> = ({ icon, title, subtitle, isActive, badge, className = '', onClick }) => (
   <button
     type="button"
     onClick={onClick}
     className={`flex min-w-0 cursor-pointer flex-col items-start rounded-2xl border p-3 text-left transition duration-100 active:scale-[0.97] active:bg-white/15 ${
       isActive ? 'border-[#F4C430]/60 bg-[#F4C430]/10' : 'border-white/10 bg-white/[0.04]'
-    }`}
+    } ${className}`}
   >
     <span className="flex w-full items-center justify-between">
       <span aria-hidden="true" className="text-2xl leading-none">
@@ -385,6 +398,8 @@ const PhoneExploreSheet: React.FC<{
 
 export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
   event,
+  selectedYear,
+  onSelectYear,
   bearing,
   pitch,
   zoom,
@@ -410,6 +425,12 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
   onToggleMoonViewer,
   isGenealogyActive,
   onOpenGenealogy,
+  isPersonalTreeActive,
+  onOpenPersonalGedcom,
+  isEpisodesOpen,
+  onOpenEpisodes,
+  isSpotOpen,
+  onToggleSpot,
   isMapsOpen,
   activeOverlayCount,
   onOpenMaps,
@@ -694,7 +715,11 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
 
   if (isPhone) {
     const hasActiveFeature =
-      activeOverlayCount > 0 || isGenealogyActive || showMoonViewer || activeEmpireExhibit !== null;
+      activeOverlayCount > 0 ||
+      isGenealogyActive ||
+      isPersonalTreeActive ||
+      showMoonViewer ||
+      activeEmpireExhibit !== null;
 
     return (
       <div
@@ -786,6 +811,17 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
               return (
                 <div className="space-y-5">
                   <section>
+                    <h3 className={`mb-1.5 ${PHONE_SECTION_TITLE}`}>
+                      👥 Earth Population, Sea Level &amp; CO₂
+                    </h3>
+                    <EarthTelemetryPill
+                      year={selectedYear}
+                      onSelectYear={onSelectYear}
+                      className="min-h-11 w-full justify-center"
+                    />
+                  </section>
+
+                  <section>
                     <div className="flex items-center justify-between">
                       <h3 className={PHONE_SECTION_TITLE}>Earth Perspective</h3>
                       <button
@@ -827,6 +863,28 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
 
                   <section className="grid grid-cols-2 gap-2">
                     <FeatureCard
+                      icon="🎬"
+                      title="Guided Documentary Episodes"
+                      subtitle="9 narrated journeys that fly you from chapter to chapter"
+                      isActive={isEpisodesOpen}
+                      className="col-span-2"
+                      onClick={openPanel(onOpenEpisodes)}
+                    />
+                    <FeatureCard
+                      icon="📍"
+                      title="What Happened Right Here?"
+                      subtitle="Tap any spot for its whole history"
+                      isActive={isSpotOpen}
+                      onClick={openPanel(onToggleSpot)}
+                    />
+                    <FeatureCard
+                      icon="📂"
+                      title="My Family Tree (.ged)"
+                      subtitle="Map your ancestors. The file stays on this device"
+                      isActive={isPersonalTreeActive}
+                      onClick={openPanel(onOpenPersonalGedcom)}
+                    />
+                    <FeatureCard
                       icon="🗺️"
                       title="Maps & Ice Age"
                       subtitle="Historical borders and archival maps"
@@ -837,7 +895,7 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
                     <FeatureCard
                       icon="🧬"
                       title="Genealogy & DNA"
-                      subtitle="Ancient humans and migrations"
+                      subtitle="Ancient humans, dynasties, and migrations"
                       isActive={isGenealogyActive}
                       onClick={openPanel(onOpenGenealogy)}
                     />
@@ -993,9 +1051,23 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
           )}
 
           <ActionPill
+            icon="🎬"
+            label="Episodes"
+            title="Play a guided documentary episode"
+            isActive={isEpisodesOpen}
+            onClick={onOpenEpisodes}
+          />
+          <ActionPill
+            icon="📍"
+            label="Spot"
+            title="What happened right here? Click any spot on the globe, or Shift+click at any time"
+            isActive={isSpotOpen}
+            onClick={onToggleSpot}
+          />
+          <ActionPill
             icon="🧬"
             label="Genealogy"
-            title="Open the Genealogy Explorer: ancient humans, migrations & ancestry"
+            title="Open the Genealogy Explorer: ancient humans, migrations, dynasties & ancient DNA"
             priority="primary"
             isActive={isGenealogyActive}
             onClick={onOpenGenealogy}
@@ -1095,86 +1167,94 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
               ))}
             </div>
 
-            {/* Google Earth 3D Navigation Gizmo Pod */}
-            <div
-              className="pointer-events-auto flex items-center gap-1 rounded-xl border border-white/15 bg-[#090F1C]/82 p-1 text-[11px] text-[#E8DFCA] shadow-lg backdrop-blur-xl"
-              title="Google Earth Controls — Left-drag: Pan · Right / Shift / Middle-drag: 3D Tilt & Orbit · Scroll: Zoom"
-            >
-              <button
-                type="button"
-                onClick={onOrbitLeft}
-                className="rounded-lg px-2 py-1 text-xs text-white/80 transition hover:bg-white/15 hover:text-white"
-                title="Orbit camera left (or Shift + Drag)"
-                aria-label="Orbit camera left"
+            {/* Google Earth 3D Navigation Gizmo Pod, with the telemetry below it, or beside it
+                where the story drawer leaves room */}
+            <div className="flex flex-col items-end gap-2 xl:flex-row-reverse xl:items-center">
+              <div
+                className="pointer-events-auto flex items-center gap-1 rounded-xl border border-white/15 bg-[#090F1C]/82 p-1 text-[11px] text-[#E8DFCA] shadow-lg backdrop-blur-xl"
+                title="Google Earth Controls — Left-drag: Pan · Right / Shift / Middle-drag: 3D Tilt & Orbit · Scroll: Zoom"
               >
-                ⟲
-              </button>
-              <button
-                type="button"
-                onClick={onToggleTilt}
-                className={`rounded-lg px-2 py-1 font-mono text-[10px] font-bold transition ${
-                  is3DTilted
-                    ? 'bg-[#F4C430]/20 text-[#F4C430]'
-                    : 'bg-white/10 text-white/80 hover:text-white'
-                }`}
-                title="Toggle 3D Horizon Tilt / 2D Top-Down View"
-              >
-                {is3DTilted ? '3D' : '2D'}
-              </button>
-              <button
-                type="button"
-                onClick={onOrbitRight}
-                className="rounded-lg px-2 py-1 text-xs text-white/80 transition hover:bg-white/15 hover:text-white"
-                title="Orbit camera right (or Shift + Drag)"
-                aria-label="Orbit camera right"
-              >
-                ⟳
-              </button>
-              <span className="mx-0.5 h-4 w-px bg-white/15" />
-              <button
-                type="button"
-                onClick={onZoomOut}
-                className="rounded-lg px-2 py-1 font-mono text-xs font-bold text-white/80 transition hover:bg-white/15 hover:text-white"
-                title="Zoom out"
-                aria-label="Zoom out"
-              >
-                −
-              </button>
-              <button
-                type="button"
-                onClick={onZoomIn}
-                className="rounded-lg px-2 py-1 font-mono text-xs font-bold text-white/80 transition hover:bg-white/15 hover:text-white"
-                title="Zoom in"
-                aria-label="Zoom in"
-              >
-                +
-              </button>
-              {onChangeVantagePreset && (
-                <>
-                  <span className="mx-0.5 h-4 w-px bg-white/15" />
-                  <div role="group" aria-label="Earth perspective" className="flex gap-0.5">
-                    {VANTAGE_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        aria-pressed={vantage === preset.id}
-                        aria-label={preset.label}
-                        title={`${preset.label}: ${preset.hint}`}
-                        onClick={() => changeVantage(preset.id)}
-                        className={`flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-bold transition ${
-                          vantage === preset.id
-                            ? 'bg-[#F4C430]/20 text-[#F4C430]'
-                            : 'text-white/75 hover:bg-white/15 hover:text-white'
-                        }`}
-                      >
-                        <span aria-hidden="true">{preset.icon}</span>
-                        {/* Narrow windows have no room beside the story drawer */}
-                        <span className="hidden lg:inline">{preset.shortLabel}</span>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
+                <button
+                  type="button"
+                  onClick={onOrbitLeft}
+                  className="rounded-lg px-2 py-1 text-xs text-white/80 transition hover:bg-white/15 hover:text-white"
+                  title="Orbit camera left (or Shift + Drag)"
+                  aria-label="Orbit camera left"
+                >
+                  ⟲
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleTilt}
+                  className={`rounded-lg px-2 py-1 font-mono text-[10px] font-bold transition ${
+                    is3DTilted
+                      ? 'bg-[#F4C430]/20 text-[#F4C430]'
+                      : 'bg-white/10 text-white/80 hover:text-white'
+                  }`}
+                  title="Toggle 3D Horizon Tilt / 2D Top-Down View"
+                >
+                  {is3DTilted ? '3D' : '2D'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onOrbitRight}
+                  className="rounded-lg px-2 py-1 text-xs text-white/80 transition hover:bg-white/15 hover:text-white"
+                  title="Orbit camera right (or Shift + Drag)"
+                  aria-label="Orbit camera right"
+                >
+                  ⟳
+                </button>
+                <span className="mx-0.5 h-4 w-px bg-white/15" />
+                <button
+                  type="button"
+                  onClick={onZoomOut}
+                  className="rounded-lg px-2 py-1 font-mono text-xs font-bold text-white/80 transition hover:bg-white/15 hover:text-white"
+                  title="Zoom out"
+                  aria-label="Zoom out"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  onClick={onZoomIn}
+                  className="rounded-lg px-2 py-1 font-mono text-xs font-bold text-white/80 transition hover:bg-white/15 hover:text-white"
+                  title="Zoom in"
+                  aria-label="Zoom in"
+                >
+                  +
+                </button>
+                {onChangeVantagePreset && (
+                  <>
+                    <span className="mx-0.5 h-4 w-px bg-white/15" />
+                    <div role="group" aria-label="Earth perspective" className="flex gap-0.5">
+                      {VANTAGE_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          aria-pressed={vantage === preset.id}
+                          aria-label={preset.label}
+                          title={`${preset.label}: ${preset.hint}`}
+                          onClick={() => changeVantage(preset.id)}
+                          className={`flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-bold transition ${
+                            vantage === preset.id
+                              ? 'bg-[#F4C430]/20 text-[#F4C430]'
+                              : 'text-white/75 hover:bg-white/15 hover:text-white'
+                          }`}
+                        >
+                          <span aria-hidden="true">{preset.icon}</span>
+                          {/* Narrow windows have no room beside the story drawer */}
+                          <span className="hidden lg:inline">{preset.shortLabel}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+              <EarthTelemetryPill
+                year={selectedYear}
+                onSelectYear={onSelectYear}
+                className="!min-h-8"
+              />
             </div>
           </>
         )}

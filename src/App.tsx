@@ -1,4 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ColonialPower,
   DEFAULT_POWER_FILTERS,
@@ -23,9 +31,15 @@ import { TimelineScrubber } from './components/TimelineScrubber';
 import { MiniGlobeInset } from './components/MiniGlobeInset';
 import { ArchivalImageFrame } from './components/ArchivalImageFrame';
 import { LazyPanel } from './components/LazyPanel';
+import type { AncientDnaPlot } from './components/AncientDnaHaplogroupPanel';
+import type { CustomOverlayGeoJSON } from './components/AtlasGlobe';
+import type { SearchTool } from './components/AtlasCommandSearch';
 import type { ActiveEmpireExhibit } from './components/EmpireMuseumExhibit';
+import type { GenealogyTabId } from './components/GenealogyExplorerModal';
 import type { ActiveScienceLabTab } from './components/ModernSystemsLabModal';
 import type { ActiveWritingLabTab } from './components/WritingAndPrehistoryModal';
+import { CAMPAIGN_SUB_TIMELINES } from './data/campaignSubTimelines';
+import type { GuidedDocumentaryEpisode, GuidedEpisodeStop } from './data/guidedDocumentaryEpisodes';
 import { getChapterGallery } from './data/historicalImagery';
 import { THEMATIC_PATHWAYS, ThematicPathwayId } from './data/educationalData';
 import {
@@ -47,8 +61,10 @@ import {
 } from './hooks/useSpringSheet';
 import type { VantagePreset } from './utils/cameraVantage';
 import { getChapterScienceLab, getChapterWritingLab } from './utils/chapterScienceLab';
+import type { CoordinateDnaSample } from './utils/coordinateTimeMachine';
 import { shareAtlasMoment } from './utils/pwaAndShare';
 import { clampYear } from './utils/timelineScale';
+import type { LineageOverlay } from './utils/wikidataGenealogy';
 
 const GenealogyExplorerModal = lazy(() => import('./components/GenealogyExplorerModal'));
 const AtlasCommandSearch = lazy(() => import('./components/AtlasCommandSearch'));
@@ -70,19 +86,34 @@ const ActiveMapOverlayLegend = lazy(() =>
   import('./components/MapsOverlayDrawer').then((m) => ({ default: m.ActiveMapOverlayLegend }))
 );
 
+const PersonalGedcomPanel = lazy(() => import('./components/PersonalGedcomPanel'));
+const CoordinateTimeMachineDrawer = lazy(() => import('./components/CoordinateTimeMachineDrawer'));
+const GuidedEpisodesModal = lazy(() => import('./components/GuidedEpisodesModal'));
+const GuidedEpisodePlayerBar = lazy(() =>
+  import('./components/GuidedEpisodesModal').then((m) => ({ default: m.GuidedEpisodePlayerBar }))
+);
+
 const TOUR_STEP_MS = 7500;
+/**
+ * The globe starts its own flight to a chapter in an effect, which would override a flight
+ * that starts in the same tick. An episode stop with its own camera waits this long.
+ */
+const EPISODE_CAMERA_DELAY_MS = 50;
 /** Height of the phone timeline until it reports its own. */
 const PHONE_TIMELINE_HEIGHT_PX = 95;
 /** Safari throws after 100 history updates in 30 seconds, so URL updates wait for a pause. */
 const URL_SYNC_DELAY_MS = 300;
 
 /**
- * Headline numbers on the title screen. The overlay, map, and lab counts are typed in
- * because the modules that hold them load on demand.
+ * Headline numbers on the title screen. Most counts are typed in, because the modules that
+ * hold them load on demand.
  */
 const ATLAS_METRICS: { value: number; label: string }[] = [
   { value: TIMELINE_EVENTS.length, label: 'chapters' },
   { value: ALL_WIKI_ARCHIVE.length, label: 'mapped Wikipedia articles' },
+  { value: Object.keys(CAMPAIGN_SUB_TIMELINES).length, label: 'campaign sub-timelines' },
+  { value: 9, label: 'guided documentary episodes' },
+  { value: 210, label: 'sequenced ancient genomes' },
   { value: 13, label: 'historical map overlays' },
   { value: 20, label: 'archival maps' },
   { value: 6, label: 'interactive Labs' },
@@ -94,6 +125,46 @@ interface WikiReaderState {
   slug: string | null;
   title?: string;
 }
+
+/** The spot that the "What happened right here?" panel describes, if any. */
+type SpotCoordinate = { lng: number; lat: number };
+
+/** What the genealogy explorer opens on. An empty request returns to the last tab. */
+interface GenealogyRequest {
+  tab?: GenealogyTabId;
+  lineageQid?: string;
+}
+
+/** Names something that a panel drew on the globe, with buttons to reopen the panel or clear it. */
+const GlobePlotChip: React.FC<{
+  label: string;
+  openLabel: string;
+  onOpen: () => void;
+  onClear: () => void;
+}> = ({ label, openLabel, onOpen, onClear }) => (
+  <div
+    data-globe-plot-chip
+    className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-[#F4C430]/45 bg-[#090F1C]/90 px-3 py-1.5 text-[11px] font-semibold text-[#E8DFCA] shadow-xl backdrop-blur-md"
+  >
+    <span className="min-w-0 flex-1 truncate md:basis-full" title={label}>
+      {label}
+    </span>
+    <button
+      type="button"
+      onClick={onOpen}
+      className="min-h-8 shrink-0 cursor-pointer rounded-lg border border-[#F4C430]/45 bg-[#F4C430]/15 px-2 text-[#F4C430] transition hover:bg-[#F4C430]/30"
+    >
+      {openLabel}
+    </button>
+    <button
+      type="button"
+      onClick={onClear}
+      className="min-h-8 shrink-0 cursor-pointer rounded-lg border border-white/15 bg-white/5 px-2 transition hover:bg-white/20 hover:text-white"
+    >
+      ✕ Clear
+    </button>
+  </div>
+);
 
 const chapterIndexById = (id: string) => TIMELINE_EVENTS.findIndex((e) => e.id === id);
 
@@ -167,7 +238,25 @@ export default function App() {
     useState<ActiveEmpireExhibit | null>(null);
   const [showMoonViewer, setShowMoonViewer] = useState(false);
   const [isGenealogyOpen, setIsGenealogyOpen] = useState(false);
+  const [genealogyRequest, setGenealogyRequest] = useState<GenealogyRequest>({});
   const [activeMigrationRouteId, setActiveMigrationRouteId] = useState<string | null>(null);
+  /** The Wikidata family on the globe */
+  const [lineagePlot, setLineagePlot] = useState<{ qid: string; overlay: LineageOverlay } | null>(
+    null
+  );
+  const [dnaPlot, setDnaPlot] = useState<AncientDnaPlot | null>(null);
+  const [isGedcomOpen, setIsGedcomOpen] = useState(false);
+  /** The reader's own family tree on the globe. It never leaves this device. */
+  const [familyOverlay, setFamilyOverlay] = useState<CustomOverlayGeoJSON | null>(null);
+  const [isSpotOpen, setIsSpotOpen] = useState(false);
+  /** While true, the next click on the globe picks the spot. */
+  const [isPinDropArmed, setIsPinDropArmed] = useState(false);
+  const [spot, setSpot] = useState<SpotCoordinate | null>(null);
+  const [spotOverlay, setSpotOverlay] = useState<CustomOverlayGeoJSON | null>(null);
+  const [dnaSamples, setDnaSamples] = useState<CoordinateDnaSample[] | undefined>(undefined);
+  const [isEpisodesOpen, setIsEpisodesOpen] = useState(false);
+  const [playingEpisode, setPlayingEpisode] = useState<GuidedDocumentaryEpisode | null>(null);
+  const [isVoiceoverOn, setIsVoiceoverOn] = useState(true);
   const [isMapsOpen, setIsMapsOpen] = useState(false);
   const [overlayOpacity, setOverlayOpacity] = useState(1);
   const [showPaleogeography, setShowPaleogeography] = useState(true);
@@ -200,13 +289,20 @@ export default function App() {
     activeEvent.id === 'tordesillas-1494' || pinTordesillasBorder;
 
   const overlays = useHistoricalOverlays(selectedYear, activeEvent);
-  const { enableOverlay } = overlays;
+  const { enableOverlay, setExactOverlays } = overlays;
   const globeOverlay = useGlobeOverlay(
     overlays.visibleIds,
     activeMigrationRouteId,
     overlayOpacity,
-    { selectedYear, showPaleogeography, dynamicBorders }
+    {
+      selectedYear,
+      showPaleogeography,
+      dynamicBorders,
+      extraOverlays: [lineagePlot?.overlay.geojson, dnaPlot?.geojson, familyOverlay, spotOverlay],
+    }
   );
+  /** The tour and the episodes hide the HUD and play over the bare globe. */
+  const isPlayback = isAutoTour || playingEpisode !== null;
 
   // The tour plays every chapter in order, whatever pathway is selected.
   const nextIndex = pathwayStep(activeIndex, 1, isAutoTour ? 'all' : activePathway);
@@ -216,6 +312,8 @@ export default function App() {
   );
 
   const hasOpenedGenealogy = useHasBeenTrue(isGenealogyOpen);
+  const hasOpenedGedcom = useHasBeenTrue(isGedcomOpen);
+  const hasOpenedEpisodes = useHasBeenTrue(isEpisodesOpen);
   const hasOpenedMaps = useHasBeenTrue(isMapsOpen);
   const hasOpenedWiki = useHasBeenTrue(wikiReader.open);
   const hasOpenedWritingLab = useHasBeenTrue(isWritingLabOpen);
@@ -391,20 +489,174 @@ export default function App() {
     setIsAutoTour(false);
   }, []);
 
+  const handleCloseSpot = useCallback(() => {
+    setIsSpotOpen(false);
+    setIsPinDropArmed(false);
+  }, []);
+
   // The large panels share the screen, so opening one closes the others.
   const closeLargePanels = useCallback(() => {
+    handleCloseSpot();
+    setIsGedcomOpen(false);
+    setIsEpisodesOpen(false);
     setActiveEmpireExhibit(null);
     setShowMoonViewer(false);
     setIsMapsOpen(false);
     setIsGenealogyOpen(false);
     setScienceLab(null);
     setIsWritingLabOpen(false);
+  }, [handleCloseSpot]);
+
+  const openGenealogyAt = useCallback(
+    (request: GenealogyRequest) => {
+      closeLargePanels();
+      setGenealogyRequest(request);
+      setIsGenealogyOpen(true);
+    },
+    [closeLargePanels]
+  );
+
+  const handleOpenGenealogy = useCallback(() => openGenealogyAt({}), [openGenealogyAt]);
+
+  const handleOpenLineage = useCallback(
+    (lineageQid?: string) => openGenealogyAt({ tab: 'dynasties', lineageQid }),
+    [openGenealogyAt]
+  );
+
+  const handleOpenAncientDna = useCallback(
+    () => openGenealogyAt({ tab: 'ancient-dna' }),
+    [openGenealogyAt]
+  );
+
+  const handlePlotLineage = useCallback(
+    (overlay: LineageOverlay | null, qid: string | null) => {
+      setLineagePlot(overlay && qid ? { qid, overlay } : null);
+      if (overlay?.flyTarget) handleFlyToCamera(overlay.flyTarget);
+    },
+    [handleFlyToCamera]
+  );
+
+  const handlePlotDna = useCallback(
+    (plot: AncientDnaPlot | null) => {
+      setDnaPlot(plot);
+      if (plot) handleFlyToCamera(plot.flyTarget);
+    },
+    [handleFlyToCamera]
+  );
+
+  const handleOpenGedcom = useCallback(() => {
+    closeLargePanels();
+    setIsGedcomOpen(true);
+  }, [closeLargePanels]);
+
+  const handleCloseGedcom = useCallback(() => setIsGedcomOpen(false), []);
+
+  const handlePlotFamily = useCallback(
+    (geojson: CustomOverlayGeoJSON | null, camera?: FlyToCameraTarget) => {
+      setFamilyOverlay(geojson);
+      if (camera) handleFlyToCamera(camera);
+    },
+    [handleFlyToCamera]
+  );
+
+  const handleOpenSpot = useCallback(() => {
+    closeLargePanels();
+    setMobileDetent('peek');
+    setSpot(null);
+    setIsSpotOpen(true);
+    setIsPinDropArmed(true);
+  }, [closeLargePanels]);
+
+  const handleInspectCoordinate = useCallback(
+    (coordinate: SpotCoordinate) => {
+      closeLargePanels();
+      setMobileDetent('peek');
+      setIsAutoTour(false);
+      setSpot(coordinate);
+      setIsSpotOpen(true);
+    },
+    [closeLargePanels]
+  );
+
+  /** The panel's own button picks a spot too, and then no click needs to. */
+  const handleChangeSpot = useCallback((coordinate: SpotCoordinate) => {
+    setSpot(coordinate);
+    setIsPinDropArmed(false);
   }, []);
 
-  const handleOpenGenealogy = useCallback(() => {
+  useEffect(() => {
+    if (!isSpotOpen || dnaSamples) return;
+    let isStale = false;
+    import('./data/ancientDnaAndHaplogroups')
+      .then((m) => {
+        if (isStale) return;
+        setDnaSamples(
+          m.ANCIENT_DNA_SAMPLES.map((sample) => ({
+            id: sample.id,
+            name: `${sample.sampleId}, ${sample.siteName}`,
+            lng: sample.lng,
+            lat: sample.lat,
+            year: sample.year,
+            dateLabel: sample.dateLabel,
+            place: sample.region,
+            summary: `${[
+              sample.yHaplogroup && `Y-DNA ${sample.yHaplogroup}`,
+              `mtDNA ${sample.mtHaplogroup}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}. ${sample.ancestrySummary}`,
+            color: m.ANCIENT_DNA_REGION_COLORS[sample.macroRegion],
+            wikiSlug: sample.wikiSlug,
+          }))
+        );
+      })
+      .catch((error) => console.warn('Could not load the ancient genomes.', error));
+    return () => {
+      isStale = true;
+    };
+  }, [isSpotOpen, dnaSamples]);
+
+  const handleOpenEpisodes = useCallback(() => {
     closeLargePanels();
-    setIsGenealogyOpen(true);
+    setIsEpisodesOpen(true);
   }, [closeLargePanels]);
+
+  const handleCloseEpisodes = useCallback(() => setIsEpisodesOpen(false), []);
+
+  const handlePlayEpisode = useCallback(
+    (episode: GuidedDocumentaryEpisode) => {
+      closeLargePanels();
+      setMobileDetent('peek');
+      setIsAutoTour(false);
+      setPlayingEpisode(episode);
+    },
+    [closeLargePanels]
+  );
+
+  const episodeCameraTimer = useRef(0);
+  const handleActivateStop = useCallback(
+    (stop: GuidedEpisodeStop) => {
+      window.clearTimeout(episodeCameraTimer.current);
+      setIsAutoTour(false);
+      goToChapter(chapterIndexById(stop.chapterId), true);
+      // After `goToChapter`, which clears the stage.
+      setActiveSubStageId(stop.subStageId ?? null);
+      setVantagePreset(stop.vantagePreset);
+      setExactOverlays(stop.overlayIds);
+      const { camera } = stop;
+      if (!camera) return;
+      episodeCameraTimer.current = window.setTimeout(
+        () => globeRef.current?.flyToCamera(camera),
+        EPISODE_CAMERA_DELAY_MS
+      );
+    },
+    [goToChapter, setExactOverlays]
+  );
+
+  const handleExitEpisode = useCallback(() => {
+    window.clearTimeout(episodeCameraTimer.current);
+    setPlayingEpisode(null);
+  }, []);
 
   const handleCloseGenealogy = useCallback(() => setIsGenealogyOpen(false), []);
 
@@ -454,8 +706,9 @@ export default function App() {
   const handleOpenSearch = useCallback(() => {
     setHasEntered(true);
     setIsAutoTour(false);
+    handleExitEpisode();
     setIsSearchOpen(true);
-  }, []);
+  }, [handleExitEpisode]);
   useCommandSearchShortcut(handleOpenSearch);
 
   const handleCloseSearch = useCallback(() => setIsSearchOpen(false), []);
@@ -474,6 +727,44 @@ export default function App() {
       if (flyTarget) handleFlyToCamera(flyTarget);
     },
     [handleFlyToCamera]
+  );
+
+  const searchTools = useMemo<SearchTool[]>(
+    () => [
+      {
+        id: 'spot',
+        icon: '📍',
+        title: 'What Happened Right Here?',
+        detail: 'Pick any spot on the globe to list everything that ever happened near it',
+        keywords: 'spot time machine coordinate pin place location nearby',
+        onOpen: handleOpenSpot,
+      },
+      {
+        id: 'dynasties',
+        icon: '🌳',
+        title: 'Historical Dynasties',
+        detail: 'Climb the family trees of rulers and explorers, live from Wikidata',
+        keywords: 'dynasty royal family tree lineage ancestors king queen emperor genealogy wikidata',
+        onOpen: () => handleOpenLineage(),
+      },
+      {
+        id: 'ancient-dna',
+        icon: '🧬',
+        title: 'Ancient DNA & Haplogroups',
+        detail: '210 sequenced ancient genomes on the paternal and maternal family trees',
+        keywords: 'aadr reich genome y-dna mtdna haplogroup phylogeny archaeogenetics',
+        onOpen: handleOpenAncientDna,
+      },
+      {
+        id: 'personal-gedcom',
+        icon: '📂',
+        title: 'My Family Tree (.ged)',
+        detail: 'Map your own ancestors from a GEDCOM file, which stays on this device',
+        keywords: 'gedcom ged personal family tree ancestry genealogy import migration',
+        onOpen: handleOpenGedcom,
+      },
+    ],
+    [handleOpenSpot, handleOpenLineage, handleOpenAncientDna, handleOpenGedcom]
   );
 
   // A search result that shows something on the globe also clears the panels that cover it.
@@ -665,7 +956,7 @@ export default function App() {
         onOpenEmpireExhibit={handleOpenEmpireExhibit}
         activeSubStageId={activeSubStageId}
         onSelectSubStage={setActiveSubStageId}
-        isDrawerCollapsed={(isPhone ? mobileDetent === 'peek' : isDrawerCollapsed) || isAutoTour}
+        isDrawerCollapsed={(isPhone ? mobileDetent === 'peek' : isDrawerCollapsed) || isPlayback}
         phoneBottomInsetPx={timelineHeight + SHEET_PEEK_HEIGHT_PX}
         onInspectRoute={handleInspectRoute}
         vantagePreset={vantagePreset}
@@ -679,6 +970,8 @@ export default function App() {
         extraWikiEntries={ALL_WIKI_ARCHIVE}
         onOpenWikiSlug={handleOpenWikiSlug}
         performanceTier={performanceTier}
+        isPinDropArmed={isPinDropArmed}
+        onInspectCoordinate={hasEntered && !playingEpisode ? handleInspectCoordinate : undefined}
       />
 
       {/* Documentary Mode 2.39:1 Letterbox Bars */}
@@ -730,11 +1023,41 @@ export default function App() {
         </div>
       )}
 
+      {playingEpisode && (
+        <LazyPanel>
+          <GuidedEpisodePlayerBar
+            episode={playingEpisode}
+            isVoiceoverOn={isVoiceoverOn}
+            onVoiceoverChange={setIsVoiceoverOn}
+            onActivateStop={handleActivateStop}
+            onExit={handleExitEpisode}
+          />
+        </LazyPanel>
+      )}
+
+      {/* Outside the HUD, because it holds the reader's family tree in memory. The tour and the
+          episodes unmount the HUD, and a lost tree would have to be imported again. */}
+      {hasOpenedGedcom && (
+        <LazyPanel>
+          <PersonalGedcomPanel
+            isOpen={isGedcomOpen}
+            onClose={handleCloseGedcom}
+            selectedYear={selectedYear}
+            onSelectYear={handleSelectYear}
+            isOnGlobe={familyOverlay !== null}
+            onPlotOnGlobe={handlePlotFamily}
+            onOpenWikiSlug={handleOpenWikiSlug}
+          />
+        </LazyPanel>
+      )}
+
       {/* Interactive HUD */}
-      {hasEntered && !isAutoTour && (
+      {hasEntered && !isPlayback && (
         <>
           <CompassHUD
             event={activeEvent}
+            selectedYear={selectedYear}
+            onSelectYear={handleSelectYear}
             bearing={cameraTelemetry.bearing}
             pitch={cameraTelemetry.pitch}
             zoom={cameraTelemetry.zoom}
@@ -758,8 +1081,19 @@ export default function App() {
             onOpenEmpireExhibit={handleOpenEmpireExhibit}
             showMoonViewer={showMoonViewer}
             onToggleMoonViewer={handleToggleMoonViewer}
-            isGenealogyActive={isGenealogyOpen || activeMigrationRouteId !== null}
+            isGenealogyActive={
+              isGenealogyOpen ||
+              activeMigrationRouteId !== null ||
+              lineagePlot !== null ||
+              dnaPlot !== null
+            }
             onOpenGenealogy={handleOpenGenealogy}
+            isPersonalTreeActive={isGedcomOpen || familyOverlay !== null}
+            onOpenPersonalGedcom={handleOpenGedcom}
+            isEpisodesOpen={isEpisodesOpen}
+            onOpenEpisodes={handleOpenEpisodes}
+            isSpotOpen={isSpotOpen}
+            onToggleSpot={isSpotOpen ? handleCloseSpot : handleOpenSpot}
             isMapsOpen={isMapsOpen}
             activeOverlayCount={overlays.visibleIds.length}
             onOpenMaps={handleOpenMaps}
@@ -807,6 +1141,7 @@ export default function App() {
             onStepNext={handleStepNext}
             onOpenScienceLab={handleOpenScienceLab}
             onOpenWritingLab={handleOpenWritingLab}
+            onOpenLineageQid={handleOpenLineage}
           />
 
           <MiniGlobeInset
@@ -826,25 +1161,36 @@ export default function App() {
             }`}
           >
             {activeMigrationRouteId && (
-              <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-[#F4C430]/45 bg-[#090F1C]/90 px-3 py-1.5 text-[11px] font-semibold text-[#E8DFCA] shadow-xl backdrop-blur-md">
-                <span className="min-w-0 flex-1 truncate md:basis-full" title={globeOverlay.migrationName ?? undefined}>
-                  🧬 {globeOverlay.migrationName ?? 'Viewing Migration/Hominin Overlay'}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleOpenGenealogy}
-                  className="min-h-8 shrink-0 cursor-pointer rounded-lg border border-[#F4C430]/45 bg-[#F4C430]/15 px-2 text-[#F4C430] transition hover:bg-[#F4C430]/30"
-                >
-                  Open Genealogy
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveMigrationRouteId(null)}
-                  className="min-h-8 shrink-0 cursor-pointer rounded-lg border border-white/15 bg-white/5 px-2 transition hover:bg-white/20 hover:text-white"
-                >
-                  ✕ Clear
-                </button>
-              </div>
+              <GlobePlotChip
+                label={`🧬 ${globeOverlay.migrationName ?? 'Viewing Migration/Hominin Overlay'}`}
+                openLabel="Open Genealogy"
+                onOpen={handleOpenGenealogy}
+                onClear={() => setActiveMigrationRouteId(null)}
+              />
+            )}
+            {lineagePlot && (
+              <GlobePlotChip
+                label={`🌳 ${lineagePlot.overlay.summaryLabel}`}
+                openLabel="Open Tree"
+                onOpen={() => handleOpenLineage(lineagePlot.qid)}
+                onClear={() => setLineagePlot(null)}
+              />
+            )}
+            {dnaPlot && (
+              <GlobePlotChip
+                label={`🧬 ${dnaPlot.title}`}
+                openLabel="Open Ancient DNA"
+                onOpen={handleOpenAncientDna}
+                onClear={() => setDnaPlot(null)}
+              />
+            )}
+            {familyOverlay && (
+              <GlobePlotChip
+                label="📂 My family’s migrations"
+                openLabel="Open Tree"
+                onOpen={handleOpenGedcom}
+                onClear={() => setFamilyOverlay(null)}
+              />
             )}
             {(overlays.visibleIds.length > 0 || globeOverlay.paleoPhaseLabel) && (
               <LazyPanel>
@@ -926,8 +1272,49 @@ export default function App() {
               <GenealogyExplorerModal
                 isOpen={isGenealogyOpen}
                 onClose={handleCloseGenealogy}
+                initialTab={genealogyRequest.tab}
+                initialLineageQid={genealogyRequest.lineageQid}
+                selectedYear={selectedYear}
+                plottedLineageQid={lineagePlot?.qid}
+                onPlotLineageOnGlobe={handlePlotLineage}
+                activeDnaPlotId={dnaPlot?.id}
+                onPlotDnaOnGlobe={handlePlotDna}
+                isPersonalTreeOnGlobe={familyOverlay !== null}
+                onOpenPersonalGedcom={handleOpenGedcom}
                 activeMigrationRouteId={activeMigrationRouteId}
                 onSelectMigrationRouteOnGlobe={handleSelectMigrationRoute}
+                onOpenWikiSlug={handleOpenWikiSlug}
+              />
+            </LazyPanel>
+          )}
+
+          {isSpotOpen && (
+            <LazyPanel>
+              <CoordinateTimeMachineDrawer
+                isOpen
+                onClose={handleCloseSpot}
+                coordinate={spot}
+                onChangeCoordinate={handleChangeSpot}
+                mapCenter={cameraTelemetry}
+                onSelectChapterIndex={handleSelectIndex}
+                onSelectSubStage={setActiveSubStageId}
+                onSelectYear={handleSelectYear}
+                onFlyToCamera={handleFlyToCamera}
+                onOpenWikiSlug={handleOpenWikiSlug}
+                onChangeGlobeOverlay={setSpotOverlay}
+                ancientDnaSamples={dnaSamples}
+              />
+            </LazyPanel>
+          )}
+
+          {hasOpenedEpisodes && (
+            <LazyPanel>
+              <GuidedEpisodesModal
+                isOpen={isEpisodesOpen}
+                onClose={handleCloseEpisodes}
+                onPlayEpisode={handlePlayEpisode}
+                isVoiceoverOn={isVoiceoverOn}
+                onVoiceoverChange={setIsVoiceoverOn}
                 onOpenWikiSlug={handleOpenWikiSlug}
               />
             </LazyPanel>
@@ -970,6 +1357,8 @@ export default function App() {
                 onOpenWikiSlug={handleOpenWikiSlug}
                 onActivateOverlayId={handleSearchOverlay}
                 onSelectMigrationRoute={handleSearchMigration}
+                tools={searchTools}
+                onPlayEpisode={handlePlayEpisode}
               />
             </LazyPanel>
           )}
