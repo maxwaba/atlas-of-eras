@@ -276,7 +276,6 @@ const GLIDE_TAU_MS = 95;
 const YEAR_SEND_MS = 66;
 const HAPTIC_GAP_MS = 90;
 const HAPTIC_MAX_PX_PER_MS = 1;
-const BUBBLE_LINGER_MS = 450;
 
 let lastHapticAt = 0;
 
@@ -444,7 +443,6 @@ const MomentumRuler: React.FC<MomentumRulerProps> = ({
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const ribbonRef = useRef<HTMLDivElement | null>(null);
-  const bubbleRef = useRef<HTMLDivElement | null>(null);
 
   const pips = useMemo(() => buildPips(events), [events]);
   /** Chapters that catch the needle: the ones in the active pathway. */
@@ -468,11 +466,6 @@ const MomentumRuler: React.FC<MomentumRulerProps> = ({
     caughtCoast: boolean;
     samples: { at: number; x: number }[];
   } | null>(null);
-  const fingerXRef = useRef(0);
-  const [bubble, setBubble] = useState<{ year: number; pip: RulerPip | null } | null>(
-    null
-  );
-  const bubbleTimer = useRef(0);
 
   const place = (x: number) => {
     positionRef.current = x;
@@ -507,8 +500,6 @@ const MomentumRuler: React.FC<MomentumRulerProps> = ({
       hapticTick();
     }
     const year = xToYear(x);
-    window.clearTimeout(bubbleTimer.current);
-    setBubble({ year, pip: nearestPip(snapPips, x) });
     send(year, false);
   };
 
@@ -579,7 +570,6 @@ const MomentumRuler: React.FC<MomentumRulerProps> = ({
       motionRef.current = 'idle';
       if (pip) hapticTick();
       send(year, true);
-      bubbleTimer.current = window.setTimeout(() => setBubble(null), BUBBLE_LINGER_MS);
     });
   };
 
@@ -622,7 +612,6 @@ const MomentumRuler: React.FC<MomentumRulerProps> = ({
     motionRef.current = 'idle';
     cancelAnimationFrame(frameRef.current);
     place(yearToX(year));
-    setBubble(null);
     send(year, true);
   };
   useEffect(() => {
@@ -636,7 +625,6 @@ const MomentumRuler: React.FC<MomentumRulerProps> = ({
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown, true);
       cancelAnimationFrame(frameRef.current);
-      window.clearTimeout(bubbleTimer.current);
       window.clearTimeout(sendTimer.current);
     };
   }, []);
@@ -649,16 +637,6 @@ const MomentumRuler: React.FC<MomentumRulerProps> = ({
     place(clamp(positionRef.current + px, 0, RULER_PX));
     send(xToYear(positionRef.current), true);
   });
-
-  // Keep the bubble over the finger, but inside the screen.
-  useLayoutEffect(() => {
-    const el = bubbleRef.current;
-    const width = hostRef.current?.clientWidth;
-    if (!el || !width) return;
-    const half = el.offsetWidth / 2;
-    const center = clamp(fingerXRef.current, half, Math.max(half, width - half));
-    el.style.transform = `translateX(${center - half}px)`;
-  }, [bubble]);
 
   const endGesture = (e: React.PointerEvent, isCancelled: boolean) => {
     const gesture = gestureRef.current;
@@ -685,32 +663,9 @@ const MomentumRuler: React.FC<MomentumRulerProps> = ({
   };
 
   const activePip = pips[activeIndex];
-  const bubbleEvent = bubble?.pip ? events[bubble.pip.index] : null;
 
   return (
     <div className="relative">
-      {bubble && (
-        <div
-          ref={bubbleRef}
-          data-ruler-bubble
-          className="pointer-events-none absolute bottom-[calc(100%+3.5rem)] left-0 z-40 flex max-w-[86vw] items-center gap-2 whitespace-nowrap rounded-full border border-[#F4C430]/50 bg-[#080E1A]/85 px-3.5 py-1.5 shadow-2xl backdrop-blur-md"
-        >
-          <span className="font-serif text-base font-bold text-[#F4C430]">
-            {formatYearShort(bubble.year)}
-          </span>
-          {bubbleEvent && (
-            <>
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: POWER_META[bubbleEvent.power].color }}
-              />
-              <span className="min-w-0 truncate text-[11px] text-[#E8DFCA]">
-                {bubbleEvent.title}
-              </span>
-            </>
-          )}
-        </div>
-      )}
       <div
         ref={hostRef}
         role="slider"
@@ -764,8 +719,6 @@ const MomentumRuler: React.FC<MomentumRulerProps> = ({
               sample === previous || e.timeStamp - sample.at <= VELOCITY_WINDOW_MS
           );
           gesture.samples.push({ at: e.timeStamp, x: e.clientX });
-          fingerXRef.current =
-            e.clientX - e.currentTarget.getBoundingClientRect().left;
 
           const wanted = gesture.originPosition - (e.clientX - gesture.originX);
           const bounded = clamp(wanted, 0, RULER_PX);

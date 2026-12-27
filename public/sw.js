@@ -5,7 +5,7 @@
  * To drop everything that older releases stored, change VERSION.
  */
 const PREFIX = 'atlas-of-eras-';
-const VERSION = `${PREFIX}v5-1`;
+const VERSION = `${PREFIX}v6-2`;
 const IMAGE_CACHE = `${VERSION}-images`;
 const IMAGE_LIMIT = 120;
 /** One build has about 25 files, so this keeps the last few releases. */
