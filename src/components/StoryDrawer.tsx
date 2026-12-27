@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ColonialPower,
@@ -22,6 +22,15 @@ import type { ActiveWritingLabTab } from './WritingAndPrehistoryModal';
 import type { SpanishAmericasWikiEntry } from '../data/spanishAmericasWikiArchive';
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
 import { useNarration } from '../hooks/useNarration';
+import {
+  MobileSheetDetent,
+  SETTLE_SPRING,
+  rubberband,
+  runSpring,
+  usePhoneViewport,
+  useSheetInsets,
+  useSpringSheet,
+} from '../hooks/useSpringSheet';
 import { getChapterScienceLab, getChapterWritingLab } from '../utils/chapterScienceLab';
 import {
   OpenWikiSlug,
@@ -45,9 +54,15 @@ interface StoryDrawerProps {
   /** Receives an index into `events`. */
   onSelectChapterIndex: (index: number) => void;
   onSelectWikiEntry: (entry: SpanishAmericasWikiEntry) => void;
-  /** A sideways swipe on the collapsed phone drawer calls these. */
+  /** A sideways swipe on the phone sheet's header calls these. */
   onStepPrev?: () => void;
   onStepNext?: () => void;
+  /**
+   * Height of the phone sheet. If omitted, the drawer keeps its own height, and `isCollapsed`
+   * and `onToggleCollapse` stand for `peek`. If set, phones ignore those two.
+   */
+  mobileDetent?: MobileSheetDetent;
+  onMobileDetentChange?: (detent: MobileSheetDetent) => void;
   onOpenScienceLab?: (tab: ActiveScienceLabTab) => void;
   onOpenWritingLab?: (tab: ActiveWritingLabTab) => void;
 }
@@ -63,8 +78,14 @@ type DrawerTab = 'narrative' | 'gallery' | 'sources' | 'wiki' | 'video';
 type Perspective = 'spanish' | 'counter';
 
 const SWIPE_MIN_PX = 56;
-/** How much farther sideways than vertically a touch must travel to count as a swipe. */
-const SWIPE_RATIO = 1.8;
+/** A quick flick (px/s) changes the chapter after a shorter swipe. */
+const SWIPE_FLICK_SPEED = 450;
+const SWIPE_FLICK_MIN_PX = 20;
+/** The header follows a swipe 1:1 at first and never slides farther than this. */
+const SWIPE_SLIDE_PX = 28;
+
+/** Header height, and so the whole sheet at `peek`. Fits a two-line title. */
+const PEEK_HEIGHT_PX = 78;
 
 interface LabCardCopy {
   icon: string;
@@ -252,6 +273,74 @@ function getCounterPerspectiveLabel(power: ColonialPower): string {
   return power === 'world' ? 'Another perspective' : 'Indigenous / Counter';
 }
 
+/**
+ * Slides the phone header with a sideways swipe, then steps to the next or previous chapter.
+ * The new chapter's header arrives from the side the swipe pulled it from.
+ */
+function useChapterSwipe(chapterId: string, onStepPrev?: () => void, onStepNext?: () => void) {
+  const slideRef = useRef<HTMLDivElement | null>(null);
+  const prevHintRef = useRef<HTMLSpanElement | null>(null);
+  const nextHintRef = useRef<HTMLSpanElement | null>(null);
+  const stopSpringRef = useRef<(() => void) | null>(null);
+  const enterFromRef = useRef(0);
+
+  const slideTo = (x: number) => {
+    if (slideRef.current) slideRef.current.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
+  };
+  const showHints = (dx: number) => {
+    const strength = Math.min(1, Math.abs(dx) / SWIPE_MIN_PX);
+    if (prevHintRef.current) prevHintRef.current.style.opacity = String(dx > 0 ? strength : 0);
+    if (nextHintRef.current) nextHintRef.current.style.opacity = String(dx < 0 ? strength : 0);
+  };
+  const settleFrom = (x: number) => {
+    stopSpringRef.current?.();
+    slideTo(x);
+    stopSpringRef.current = runSpring({
+      from: x,
+      to: 0,
+      ...SETTLE_SPRING,
+      onFrame: slideTo,
+      // Drops the entrance if there was no chapter to step to.
+      onRest: () => {
+        enterFromRef.current = 0;
+      },
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (enterFromRef.current !== 0) settleFrom(enterFromRef.current);
+    enterFromRef.current = 0;
+  }, [chapterId]);
+
+  useEffect(() => () => stopSpringRef.current?.(), []);
+
+  const canSwipe = Boolean(onStepPrev || onStepNext);
+  return {
+    slideRef,
+    prevHintRef,
+    nextHintRef,
+    onSwipeMove: canSwipe
+      ? (dx: number) => {
+          stopSpringRef.current?.();
+          slideTo(rubberband(dx, SWIPE_SLIDE_PX, 1));
+          showHints(dx);
+        }
+      : undefined,
+    onSwipeEnd: (dx: number, velocity: number) => {
+      const isFlick =
+        Math.abs(velocity) > SWIPE_FLICK_SPEED &&
+        Math.abs(dx) > SWIPE_FLICK_MIN_PX &&
+        Math.sign(velocity) === Math.sign(dx);
+      showHints(0);
+      settleFrom(rubberband(dx, SWIPE_SLIDE_PX, 1));
+      if (Math.abs(dx) <= SWIPE_MIN_PX && !isFlick) return;
+      enterFromRef.current = dx < 0 ? SWIPE_SLIDE_PX : -SWIPE_SLIDE_PX;
+      if (dx < 0) onStepNext?.();
+      else onStepPrev?.();
+    },
+  };
+}
+
 export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
   ({
     event,
@@ -266,9 +355,17 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
     onSelectWikiEntry,
     onStepPrev,
     onStepNext,
+    mobileDetent,
+    onMobileDetentChange,
     onOpenScienceLab,
     onOpenWritingLab,
   }) => {
+    const isPhone = usePhoneViewport();
+    const [ownDetent, setOwnDetent] = useState<MobileSheetDetent>(isCollapsed ? 'peek' : 'half');
+    const detent = mobileDetent ?? ownDetent;
+    /** On phones, only the header shows. On larger screens, the drawer is tucked to the side. */
+    const isClosed = isPhone ? detent === 'peek' : isCollapsed;
+
     const [activeTab, setActiveTab] = useState<DrawerTab>('narrative');
     const [perspective, setPerspective] = useState<Perspective>('spanish');
     const [compareSourcesMode, setCompareSourcesMode] = useState(false);
@@ -284,12 +381,40 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
     } = useDraggableWindow();
     const narration = useNarration(
       `${event.yearDisplay}. ${event.title}. ${event.summary}`,
-      `${event.id}|${isCollapsed}`
+      `${event.id}|${isClosed}`
     );
     const scienceLab = getChapterScienceLab(event.id);
     const writingLab = getChapterWritingLab(event.id);
     const tabBodyRef = useRef<HTMLDivElement | null>(null);
-    const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+    const frameRef = useRef<HTMLElement | null>(null);
+
+    useEffect(() => {
+      setOwnDetent((prev) => (isCollapsed ? 'peek' : prev === 'peek' ? 'half' : prev));
+    }, [isCollapsed]);
+
+    const handleDetentChange = (next: MobileSheetDetent) => {
+      onMobileDetentChange?.(next);
+      if (mobileDetent !== undefined) return;
+      setOwnDetent(next);
+      if (isCollapsed !== (next === 'peek')) onToggleCollapse();
+    };
+
+    const swipe = useChapterSwipe(event.id, onStepPrev, onStepNext);
+    const insets = useSheetInsets(frameRef, isPhone);
+    const { sheetRef, handleProps, setDetent, isDragging, backdropOpacity, hiddenPx } =
+      useSpringSheet({
+        detent,
+        onDetentChange: handleDetentChange,
+        peekHeight: PEEK_HEIGHT_PX,
+        halfRatio: 0.46,
+        fullRatio: 0.86,
+        bottomInsetPx: insets.bottom,
+        topInsetPx: insets.top,
+        enabled: isPhone,
+        scrollRef: tabBodyRef,
+        onSwipeMove: swipe.onSwipeMove,
+        onSwipeEnd: swipe.onSwipeEnd,
+      });
 
     const [wikiData, setWikiData] = useState<WikiSummary | null>(null);
     const [wikiLoading, setWikiLoading] = useState(false);
@@ -382,26 +507,6 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
       setFailedUrls((prev) => ({ ...prev, [url]: true }));
     };
 
-    const handleSwipeStart = (e: React.TouchEvent) => {
-      const canSwipe = isCollapsed && window.innerWidth < 768 && e.touches.length === 1;
-      swipeStartRef.current = canSwipe
-        ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
-        : null;
-    };
-
-    const handleSwipeEnd = (e: React.TouchEvent) => {
-      const start = swipeStartRef.current;
-      swipeStartRef.current = null;
-      if (!start) return;
-      const dx = e.changedTouches[0].clientX - start.x;
-      const dy = e.changedTouches[0].clientY - start.y;
-      if (Math.abs(dx) <= SWIPE_MIN_PX || Math.abs(dx) <= Math.abs(dy) * SWIPE_RATIO) return;
-      // Without this, a swipe that ends on the title could also count as a tap on it.
-      if (e.cancelable) e.preventDefault();
-      if (dx < 0) onStepNext?.();
-      else onStepPrev?.();
-    };
-
     const activeQuote =
       perspective === 'spanish'
         ? event.assets.spanishSource
@@ -410,6 +515,15 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
     const youtubeWatchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(
       event.assets.youtubeId
     )}`;
+
+    // At `peek`, takes the clipped content out of the tab order once the sheet has come to rest.
+    const isBodyHidden = isClosed && !isDragging;
+    const bodyVisibility: React.CSSProperties | undefined = isPhone
+      ? {
+          visibility: isBodyHidden ? 'hidden' : 'visible',
+          transition: `visibility 0s ${isBodyHidden ? 600 : 0}ms`,
+        }
+      : undefined;
 
     const tabs: { id: DrawerTab; label: string }[] = [
       { id: 'narrative', label: 'Story' },
@@ -421,19 +535,36 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
 
     return (
       <>
+        {isPhone && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-20 bg-black transition-opacity duration-300 motion-reduce:transition-none"
+            style={{ opacity: backdropOpacity }}
+          />
+        )}
+
+        {/* On phones, this is a fixed frame that ends above the timeline and clips the sheet inside
+            it. Its top padding keeps the full-height sheet clear of the top bar. */}
         <aside
+          ref={frameRef}
           data-draggable-panel
-          style={drawerDragStyle}
-          className={`pointer-events-auto fixed inset-x-2.5 bottom-[calc(var(--timeline-height,11rem)+env(safe-area-inset-bottom)+0.9rem)] z-30 sm:inset-x-3 md:inset-x-auto md:top-[5.25rem] md:bottom-auto md:left-4 md:flex md:max-h-[calc(100dvh-var(--timeline-height,13rem)-6.75rem)] md:w-[430px] md:flex-col lg:w-[465px] ${
-            isDrawerDragging ? 'transition-none' : 'transition-all duration-500'
-          } ${
-            isCollapsed
-              ? 'md:-translate-x-[calc(100%-3.25rem)]'
-              : 'md:translate-x-0'
-          }`}
+          style={isPhone ? undefined : drawerDragStyle}
+          className={
+            isPhone
+              ? 'pointer-events-none fixed inset-x-2.5 top-0 bottom-[calc(var(--timeline-height,11rem)+env(safe-area-inset-bottom)+0.9rem)] z-30 overflow-hidden rounded-b-2xl pt-[calc(max(0.5rem,env(safe-area-inset-top))+3.75rem)] sm:inset-x-3'
+              : `pointer-events-auto fixed top-[5.25rem] left-4 z-30 flex max-h-[calc(100dvh-var(--timeline-height,13rem)-6.75rem)] w-[430px] flex-col lg:w-[465px] ${
+                  isDrawerDragging ? 'transition-none' : 'transition-all duration-500'
+                } ${isCollapsed ? '-translate-x-[calc(100%-3.25rem)]' : 'translate-x-0'}`
+          }
         >
           <div
-            className="relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-[#080E1A]/92 text-[#E8DFCA] shadow-2xl backdrop-blur-md md:backdrop-blur-xl"
+            ref={sheetRef}
+            data-story-sheet={isPhone ? detent : undefined}
+            className={`flex min-h-0 flex-col overflow-hidden rounded-2xl border text-[#E8DFCA] shadow-2xl ${
+              isPhone
+                ? 'pointer-events-auto absolute inset-x-0 bg-[#080E1A]/94 backdrop-blur-md'
+                : 'relative bg-[#080E1A]/92 backdrop-blur-xl'
+            }`}
             style={{ borderColor: `${accent}44` }}
           >
             {/* Draggable Window Grip Bar (Desktop only so phones keep maximum globe view) */}
@@ -459,107 +590,230 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
               )}
             </div>
 
-            {/* Header. On phones, a sideways swipe on the collapsed drawer changes the chapter. */}
-            <div
-              data-story-header
-              onTouchStart={handleSwipeStart}
-              onTouchEnd={handleSwipeEnd}
-              onTouchCancel={() => {
-                swipeStartRef.current = null;
-              }}
-              className={`flex items-start justify-between gap-3 border-b border-white/10 px-4 py-3 md:p-4 ${
-                isCollapsed ? 'max-md:touch-pan-y' : ''
-              }`}
-            >
-              <button
-                type="button"
-                onClick={onRecenter}
-                title="Click to fly camera to this chapter's 3D vantage point"
-                className="group min-w-0 flex-1 text-left focus:outline-none"
+            {/* Phone header: drag it up or down to resize the sheet, or sideways to change chapter. */}
+            {isPhone ? (
+              <div
+                data-story-header
+                {...handleProps}
+                className={`relative shrink-0 border-b border-white/10 select-none ${
+                  isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                }`}
+                style={{ ...handleProps.style, height: PEEK_HEIGHT_PX }}
               >
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider"
-                    style={{
-                      borderColor: `${powerMeta.color}55`,
-                      backgroundColor: `${powerMeta.color}1A`,
-                      color: powerMeta.color,
-                    }}
-                  >
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: powerMeta.color }}
-                    />
-                    {powerMeta.shortLabel}
-                  </span>
-                  <span
-                    className="truncate text-[10px] font-semibold uppercase tracking-[0.16em]"
-                    style={{ color: accent }}
-                  >
-                    Ch. {event.chapterNumber} · {event.region} ⌖
-                  </span>
-                </div>
-
-                <h2
-                  className={`mt-1 font-serif font-bold leading-snug text-white transition group-hover:text-[#F4C430] ${
-                    isCollapsed
-                      ? 'truncate text-sm md:whitespace-normal md:text-lg'
-                      : 'text-base md:text-lg'
-                  }`}
-                >
-                  {event.title}
-                </h2>
-              </button>
-
-              <div className="flex shrink-0 flex-col items-end gap-1.5">
                 <button
                   type="button"
-                  onClick={onToggleCollapse}
-                  aria-expanded={!isCollapsed}
-                  className="min-h-9 cursor-pointer rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-white/80 transition hover:bg-white/15 hover:text-white md:min-h-0 md:px-2.5"
-                  aria-label={
-                    isCollapsed ? 'Expand story drawer' : 'Collapse story drawer'
-                  }
+                  onClick={() => setDetent(detent === 'half' ? 'full' : 'half')}
+                  aria-label={detent === 'half' ? 'Expand story to full height' : 'Show story at half height'}
+                  className="absolute inset-x-0 top-0 z-10 mx-auto flex h-4 w-28 justify-center pt-1.5"
                 >
-                  <span className="md:hidden">
-                    {isCollapsed ? '▲ Story' : '▼ Hide'}
-                  </span>
-                  <span className="hidden md:inline">
-                    {isCollapsed ? '→' : '←'}
-                  </span>
+                  <span
+                    className={`h-[5px] rounded-full transition-all duration-200 ${
+                      isDragging ? 'w-12 bg-white/70' : 'w-9 bg-white/35'
+                    }`}
+                  />
                 </button>
-                {narration.isSupported && !isCollapsed && (
+
+                <span
+                  ref={swipe.prevHintRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center text-2xl leading-none opacity-0 transition-opacity duration-150"
+                  style={{ color: accent }}
+                >
+                  ‹
+                </span>
+                <span
+                  ref={swipe.nextHintRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-1.5 flex items-center text-2xl leading-none opacity-0 transition-opacity duration-150"
+                  style={{ color: accent }}
+                >
+                  ›
+                </span>
+
+                <div
+                  ref={swipe.slideRef}
+                  className="flex h-full items-center gap-1.5 pt-3 pr-2 pb-0.5 pl-3.5"
+                >
                   <button
                     type="button"
-                    onClick={narration.toggle}
-                    aria-pressed={narration.isSpeaking}
+                    onClick={() => {
+                      if (detent !== 'half') setDetent('half');
+                      if (detent !== 'peek') onRecenter();
+                    }}
                     title={
-                      narration.isSpeaking ? 'Stop reading aloud' : 'Read this chapter aloud'
+                      detent === 'peek' ? 'Read this chapter' : "Fly to this chapter's 3D vantage point"
                     }
-                    className={`min-h-9 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition md:min-h-0 ${
-                      narration.isSpeaking
-                        ? 'border-[#F4C430]/70 bg-[#F4C430]/20 text-[#F4C430]'
-                        : 'border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white'
-                    }`}
+                    className="flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-center text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F4C430]/70"
                   >
-                    {narration.isSpeaking ? '⏹ Stop' : '🔊 Listen'}
+                    <span className="flex w-full items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider">
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5"
+                        style={{
+                          borderColor: `${powerMeta.color}55`,
+                          backgroundColor: `${powerMeta.color}1A`,
+                          color: powerMeta.color,
+                        }}
+                      >
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: powerMeta.color }}
+                        />
+                        {powerMeta.shortLabel}
+                      </span>
+                      <span className="truncate" style={{ color: accent }}>
+                        Ch. {event.chapterNumber} · {event.region}
+                      </span>
+                    </span>
+                    <span
+                      role="heading"
+                      aria-level={2}
+                      className="mt-0.5 line-clamp-2 font-serif text-sm font-bold leading-[1.2] text-white"
+                    >
+                      {event.title}
+                    </span>
                   </button>
-                )}
-              </div>
-            </div>
 
-            {/* 5-Tab Bar */}
+                  {/* One slot for both, so the title never reflows between heights */}
+                  {isClosed || !narration.isSupported ? (
+                    <span
+                      aria-hidden="true"
+                      title="Swipe sideways to change chapter"
+                      className="flex w-11 shrink-0 flex-col items-center text-white/50"
+                    >
+                      <span className="text-lg leading-none tracking-[0.2em]">‹›</span>
+                      <span className="mt-0.5 text-[9px] font-semibold">Swipe</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={narration.toggle}
+                      aria-pressed={narration.isSpeaking}
+                      aria-label={
+                        narration.isSpeaking ? 'Stop reading aloud' : 'Read this chapter aloud'
+                      }
+                      className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border text-base transition active:scale-95 ${
+                        narration.isSpeaking
+                          ? 'border-[#F4C430]/70 bg-[#F4C430]/20'
+                          : 'border-white/15 bg-white/5'
+                      }`}
+                    >
+                      {narration.isSpeaking ? '⏹' : '🔊'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setDetent(isClosed ? 'half' : 'peek')}
+                    aria-expanded={!isClosed}
+                    aria-label={isClosed ? 'Expand story drawer' : 'Collapse story drawer'}
+                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white/85 transition active:scale-95 active:bg-white/20"
+                  >
+                    <svg
+                      viewBox="0 0 20 20"
+                      aria-hidden="true"
+                      className={`h-5 w-5 transition-transform duration-300 ${isClosed ? '' : 'rotate-180'}`}
+                    >
+                      <path
+                        d="M5 12.5 10 7.5l5 5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div
+                data-story-header
+                className="flex items-start justify-between gap-3 border-b border-white/10 p-4"
+              >
+                <button
+                  type="button"
+                  onClick={onRecenter}
+                  title="Click to fly camera to this chapter's 3D vantage point"
+                  className="group min-w-0 flex-1 text-left focus:outline-none"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider"
+                      style={{
+                        borderColor: `${powerMeta.color}55`,
+                        backgroundColor: `${powerMeta.color}1A`,
+                        color: powerMeta.color,
+                      }}
+                    >
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: powerMeta.color }}
+                      />
+                      {powerMeta.shortLabel}
+                    </span>
+                    <span
+                      className="truncate text-[10px] font-semibold uppercase tracking-[0.16em]"
+                      style={{ color: accent }}
+                    >
+                      Ch. {event.chapterNumber} · {event.region} ⌖
+                    </span>
+                  </div>
+
+                  <h2 className="mt-1 font-serif text-lg font-bold leading-7 text-white transition group-hover:text-[#F4C430]">
+                    {event.title}
+                  </h2>
+                </button>
+
+                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onToggleCollapse}
+                    aria-expanded={!isCollapsed}
+                    className="cursor-pointer rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-semibold text-white/80 transition hover:bg-white/15 hover:text-white"
+                    aria-label={
+                      isCollapsed ? 'Expand story drawer' : 'Collapse story drawer'
+                    }
+                  >
+                    {isCollapsed ? '→' : '←'}
+                  </button>
+                  {narration.isSupported && !isCollapsed && (
+                    <button
+                      type="button"
+                      onClick={narration.toggle}
+                      aria-pressed={narration.isSpeaking}
+                      title={
+                        narration.isSpeaking ? 'Stop reading aloud' : 'Read this chapter aloud'
+                      }
+                      className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition ${
+                        narration.isSpeaking
+                          ? 'border-[#F4C430]/70 bg-[#F4C430]/20 text-[#F4C430]'
+                          : 'border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white'
+                      }`}
+                    >
+                      {narration.isSpeaking ? '⏹ Stop' : '🔊 Listen'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 5-Tab Bar. On phones, it also drags the sheet, so no part of the sheet is dead to a grab. */}
             <div
-              className={`grid-cols-5 border-b border-white/10 bg-white/[0.02] text-[10px] font-semibold uppercase tracking-wider ${
-                isCollapsed ? 'hidden md:grid' : 'grid'
+              {...(isPhone ? handleProps : undefined)}
+              className={`border-b border-white/10 bg-white/[0.02] text-[10px] font-semibold uppercase ${
+                isPhone
+                  ? 'flex shrink-0 justify-between px-1.5 tracking-wide'
+                  : 'grid grid-cols-5 tracking-wider'
               }`}
+              style={bodyVisibility && { ...handleProps.style, ...bodyVisibility }}
             >
               {tabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className="py-2.5 transition-colors"
+                  className={`transition-colors ${
+                    isPhone ? 'min-h-11 px-2 whitespace-nowrap active:bg-white/10' : 'py-2.5'
+                  }`}
                   style={{
                     color:
                       activeTab === tab.id ? accent : 'rgba(232,223,202,0.55)',
@@ -578,9 +832,17 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
             <div
               ref={tabBodyRef}
               data-tooltip-bounds
-              className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-3.5 text-sm leading-relaxed max-h-[42dvh] md:max-h-none md:p-4 ${
-                isCollapsed ? 'hidden md:block' : 'block'
+              className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto text-sm leading-relaxed ${
+                isPhone ? 'overscroll-none p-3.5' : 'overscroll-contain p-4'
               }`}
+              style={
+                bodyVisibility && {
+                  ...bodyVisibility,
+                  // Below full height, the end of the text would otherwise stay under the timeline.
+                  paddingBottom: hiddenPx + 14,
+                  transition: `padding-bottom 300ms, ${bodyVisibility.transition}`,
+                }
+              }
             >
               {activeTab === 'narrative' && (
                 <div className="space-y-3.5">

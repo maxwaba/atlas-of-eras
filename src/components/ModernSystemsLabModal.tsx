@@ -69,6 +69,23 @@ const PRIMARY_BUTTON = `inline-flex min-h-[46px] items-center justify-center gap
 /** The site's display font has no lowercase letters, which formulas need. */
 const FORMULA = "font-['Georgia',serif] text-[#F4C430]";
 
+/** Pins the stage to the top of the scroll area and covers the text that passes under it. */
+const PINNED_STAGE =
+  "sticky top-0 z-20 -mx-3 border-b border-white/10 bg-[#080E1A]/95 px-3 py-2 backdrop-blur-md after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-gradient-to-b after:from-[#080E1A]/80 after:to-transparent after:content-['']";
+/** The stage takes 34% of a phone screen. Short landscape screens have no room to pin it. */
+const PINNED_CANVAS = '[&>canvas]:!h-[clamp(190px,32dvh,320px)] [@media(max-height:500px)]:relative';
+
+/**
+ * Keeps a simulation in view on phones while its controls scroll below it. Put the stage
+ * directly inside the column that holds those controls, because a sticky box can't leave its
+ * parent.
+ */
+const StickyStage: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div data-lab-stage className={useIsDesktop() ? undefined : `${PINNED_STAGE} ${PINNED_CANVAS}`}>
+    {children}
+  </div>
+);
+
 const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <h4 className="font-serif text-[17px] font-semibold leading-snug text-[#FBF6E9]">{children}</h4>
 );
@@ -86,7 +103,7 @@ interface SegmentedProps<T extends string | number> {
 
 function Segmented<T extends string | number>({ label, value, options, onChange }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 rounded-xl border border-white/10 bg-white/[0.04] p-0.5">
+    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap rounded-xl border border-white/10 bg-white/[0.04] p-0.5">
       {options.map((option) => (
         <button
           key={option.value}
@@ -323,48 +340,57 @@ const SpaceLab: React.FC<LabProps> = ({ onOpenWikiSlug, onJump }) => {
   ];
   const tone = TONES[flight.outcome.tone];
   const sign = missionId === 'vostok' ? '−' : burn >= 0 ? '+' : '−';
+  const isDesktop = useIsDesktop();
+
+  const missionPicker = (
+    <div key="missions" role="group" aria-label="Mission" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {MISSIONS.map((m) => (
+        <button
+          key={m.id}
+          type="button"
+          data-mission={m.id}
+          aria-pressed={m.id === missionId}
+          onClick={() => {
+            setMissionId(m.id);
+            setView('auto');
+          }}
+          className={`min-h-[48px] rounded-xl border px-3 py-1.5 text-left font-sans transition ${FOCUS_RING} ${
+            m.id === missionId
+              ? 'border-[#F4C430]/70 bg-[#F4C430]/15'
+              : 'border-white/10 bg-white/[0.035] hover:border-white/30'
+          }`}
+        >
+          <span
+            className={`block text-[14.5px] font-semibold leading-tight ${
+              m.id === missionId ? 'text-[#F4C430]' : 'text-[#F5EFE0]'
+            }`}
+          >
+            {m.name}
+          </span>
+          <span className="block text-[13px] leading-tight text-[#E8DFCA]/70">{m.year}</span>
+        </button>
+      ))}
+    </div>
+  );
+  // The keys let the flight continue when a phone turns and the order changes.
+  const stage = (
+    <StickyStage key="stage">
+      <SpaceLabCanvas
+        active
+        flight={flight}
+        view={view}
+        rotatingFrame={rotatingFrame}
+        paused={paused}
+        speed={speed}
+        replayTick={replayTick}
+      />
+    </StickyStage>
+  );
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
       <div className="min-w-0 space-y-3">
-        <div role="group" aria-label="Mission" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {MISSIONS.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              data-mission={m.id}
-              aria-pressed={m.id === missionId}
-              onClick={() => {
-                setMissionId(m.id);
-                setView('auto');
-              }}
-              className={`min-h-[48px] rounded-xl border px-3 py-1.5 text-left font-sans transition ${FOCUS_RING} ${
-                m.id === missionId
-                  ? 'border-[#F4C430]/70 bg-[#F4C430]/15'
-                  : 'border-white/10 bg-white/[0.035] hover:border-white/30'
-              }`}
-            >
-              <span
-                className={`block text-[14.5px] font-semibold leading-tight ${
-                  m.id === missionId ? 'text-[#F4C430]' : 'text-[#F5EFE0]'
-                }`}
-              >
-                {m.name}
-              </span>
-              <span className="block text-[13px] leading-tight text-[#E8DFCA]/70">{m.year}</span>
-            </button>
-          ))}
-        </div>
-
-        <SpaceLabCanvas
-          active
-          flight={flight}
-          view={view}
-          rotatingFrame={rotatingFrame}
-          paused={paused}
-          speed={speed}
-          replayTick={replayTick}
-        />
+        {isDesktop ? [missionPicker, stage] : [stage, missionPicker]}
 
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setPaused((v) => !v)} className={`${QUIET_BUTTON} min-w-[92px]`}>
@@ -791,9 +817,12 @@ const PHASE_TEXT: Record<NetworkSnapshot['phase'], { text: string; tone: keyof t
 const CUSTOM = 'custom';
 const DAMAGE_BUTTON = `${QUIET_BUTTON} flex-1 whitespace-nowrap max-sm:px-2 sm:flex-none`;
 
-const NetworkSession: React.FC<LabProps & { topologyId: NetworkTopologyId; copy: NetworkCopy }> = ({
+const NetworkSession: React.FC<
+  LabProps & { topologyId: NetworkTopologyId; copy: NetworkCopy; networkPicker: React.ReactNode }
+> = ({
   topologyId,
   copy,
+  networkPicker,
   onOpenWikiSlug,
   onJump,
 }) => {
@@ -825,6 +854,7 @@ const NetworkSession: React.FC<LabProps & { topologyId: NetworkTopologyId; copy:
   const phase = PHASE_TEXT[state.phase];
   const phaseTone = phase.tone && TONES[phase.tone];
   const routeNames = state.route?.map((id) => simulation.nameOf(id));
+  const isDesktop = useIsDesktop();
 
   const nodeSelect = (label: string, value: string, onChange: (id: string) => void, exclude: string) => (
     <label className="block min-w-0 font-sans">
@@ -848,7 +878,10 @@ const NetworkSession: React.FC<LabProps & { topologyId: NetworkTopologyId; copy:
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
       <div className="min-w-0 space-y-3">
-        <NetworkLabCanvas active simulation={simulation} from={from} to={to} />
+        <StickyStage>
+          <NetworkLabCanvas active simulation={simulation} from={from} to={to} />
+        </StickyStage>
+        {!isDesktop && networkPicker}
 
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => simulation.transmit()} className={`${PRIMARY_BUTTON} w-full sm:w-auto`}>
@@ -1062,18 +1095,29 @@ const NetworkSession: React.FC<LabProps & { topologyId: NetworkTopologyId; copy:
 const InternetLab: React.FC<LabProps> = (props) => {
   const [topologyId, setTopologyId] = useState<NetworkTopologyId>('arpanet');
   const copy = useMemo(() => networkCopy(props.onOpenWikiSlug), [props.onOpenWikiSlug]);
+  const isDesktop = useIsDesktop();
+  const networkPicker = (
+    <Segmented
+      label="Network"
+      value={topologyId}
+      options={(['arpanet', 'subsea'] as const).map((id) => ({
+        value: id,
+        label: `${copy[id].name}, ${copy[id].years}`,
+      }))}
+      onChange={setTopologyId}
+    />
+  );
+  // Phones show the picker below the pinned map, which the session owns.
   return (
     <div className="space-y-3">
-      <Segmented
-        label="Network"
-        value={topologyId}
-        options={(['arpanet', 'subsea'] as const).map((id) => ({
-          value: id,
-          label: `${copy[id].name}, ${copy[id].years}`,
-        }))}
-        onChange={setTopologyId}
+      {isDesktop && networkPicker}
+      <NetworkSession
+        key={topologyId}
+        topologyId={topologyId}
+        copy={copy[topologyId]}
+        networkPicker={networkPicker}
+        {...props}
       />
-      <NetworkSession key={topologyId} topologyId={topologyId} copy={copy[topologyId]} {...props} />
     </div>
   );
 };
@@ -1128,6 +1172,7 @@ const AiLab: React.FC<LabProps> = ({ onOpenWikiSlug, onJump }) => {
   const [selected, setSelected] = useState(sentence.start.reference);
   const [hovered, setHovered] = useState<number | null>(null);
   const tokensRef = useRef<HTMLDivElement>(null);
+  const isDesktop = useIsDesktop();
 
   const attention = useMemo(() => computeAttention(sentence, head), [sentence, head]);
   const words = useMemo(() => sentence.tokens.map((t) => t.text), [sentence]);
@@ -1144,9 +1189,33 @@ const AiLab: React.FC<LabProps> = ({ onOpenWikiSlug, onJump }) => {
     setSelected(TEACHING_SENTENCES[nextSentence].start[nextHead]);
   };
 
+  const matrix = (
+    <>
+      <StickyStage>
+        <AttentionMatrixCanvas
+          active
+          tokens={words}
+          weights={attention.weights}
+          selected={focus}
+          color={style.rgb}
+          causal={head === 'next'}
+          onSelect={(i) => {
+            setSelected(i);
+            setHovered(null);
+          }}
+        />
+      </StickyStage>
+      <p className="font-sans text-[13px] leading-snug text-[#E8DFCA]/70">
+        Each row is one word asking, and each column is a word that answers. Every row adds up to 100%.
+        {head === 'next' && ' The empty half is the causal mask: a word can’t see what comes after it.'}
+      </p>
+    </>
+  );
+
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
       <div className="min-w-0 space-y-3">
+        {!isDesktop && matrix}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <Segmented
             label="Sentence"
@@ -1251,22 +1320,7 @@ const AiLab: React.FC<LabProps> = ({ onOpenWikiSlug, onJump }) => {
           </div>
         )}
 
-        <AttentionMatrixCanvas
-          active
-          tokens={words}
-          weights={attention.weights}
-          selected={focus}
-          color={style.rgb}
-          causal={head === 'next'}
-          onSelect={(i) => {
-            setSelected(i);
-            setHovered(null);
-          }}
-        />
-        <p className="font-sans text-[13px] leading-snug text-[#E8DFCA]/70">
-          Each row is one word asking, and each column is a word that answers. Every row adds up to 100%.
-          {head === 'next' && ' The empty half is the causal mask: a word can’t see what comes after it.'}
-        </p>
+        {isDesktop && matrix}
       </div>
 
       <aside className="min-w-0 space-y-4">
@@ -1644,7 +1698,7 @@ const LabPanel: React.FC<Omit<ModernSystemsLabModalProps, 'isOpen'>> = ({
       >
         <header
           {...(isDesktop ? dragHandleProps : {})}
-          className="flex shrink-0 items-center gap-3 px-4 pb-1 pt-[max(0.6rem,env(safe-area-inset-top))] md:cursor-grab md:pt-3"
+          className="flex shrink-0 items-center gap-3 px-4 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))] md:cursor-grab md:pt-3"
         >
           <span aria-hidden="true" className="hidden select-none font-mono text-[14px] text-[#E8DFCA]/35 md:block">
             ⋮⋮
@@ -1702,7 +1756,7 @@ const LabPanel: React.FC<Omit<ModernSystemsLabModalProps, 'isOpen'>> = ({
           id={`${id}-panel`}
           role="tabpanel"
           aria-labelledby={`${id}-tab-${tab}`}
-          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:px-5 md:pt-4"
+          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-5 md:pb-[max(1.5rem,env(safe-area-inset-bottom))] md:pt-4"
         >
           {tab === 'space' && <SpaceLab onOpenWikiSlug={onOpenWikiSlug} onJump={jump} />}
           {tab === 'internet' && <InternetLab onOpenWikiSlug={onOpenWikiSlug} onJump={jump} />}

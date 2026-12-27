@@ -167,44 +167,111 @@ const ListRow: React.FC<{
   </button>
 );
 
+/** Hides a pinned figure and its caption after the reader folds it on a phone. */
+const FOLDABLE = 'group-data-[folded=true]/detail:hidden';
+
+/**
+ * Keeps a map or chart in view on phones while the text scrolls below it. Place it directly
+ * inside the scrolling column, because a sticky box can't leave its parent. Short landscape
+ * screens have no room to pin it. Desktop shows the figure in the text or the list instead.
+ */
+const PinnedFigure: React.FC<{ top: 'top-0' | 'top-11'; children: React.ReactNode }> = ({
+  top,
+  children,
+}) => (
+  <div
+    data-pinned-figure
+    className={`sticky ${top} z-10 -mx-4 border-b border-white/10 bg-[#070D19]/95 px-4 py-2 backdrop-blur-md md:hidden [@media(max-height:500px)]:static ${FOLDABLE}`}
+  >
+    {children}
+  </div>
+);
+
+const FoldButton: React.FC<{
+  figure: 'map' | 'chart';
+  isFolded: boolean;
+  onToggle: () => void;
+}> = ({ figure, isFolded, onToggle }) => (
+  <button
+    type="button"
+    aria-expanded={!isFolded}
+    aria-label={`${isFolded ? 'Show' : 'Hide'} the ${figure}`}
+    onClick={onToggle}
+    className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 font-sans text-[14px] font-semibold text-[#E8DFCA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5CE1E6]"
+  >
+    {figure === 'map' ? 'Map' : 'Chart'}
+    <span aria-hidden="true">{isFolded ? '▾' : '▴'}</span>
+  </button>
+);
+
 /** Two panes from 768px up. On phones, the list opens the detail as a page. */
 const ListDetail: React.FC<{
   list: React.ReactNode;
   detail: React.ReactNode;
-  detailKey: string;
+  /** Item IDs in the order of the list. Phones step through them from the detail page. */
+  ids: string[];
+  selectedId: string;
+  onStep: (id: string) => void;
+  /** Set when the detail has a `PinnedFigure`, so phones can fold it. */
+  figure?: 'map' | 'chart';
   isDetailOpen: boolean;
   onBack: () => void;
   backLabel: string;
-}> = ({ list, detail, detailKey, isDetailOpen, onBack, backLabel }) => (
-  <div className="flex min-h-0 flex-1">
-    <div
-      className={`${
-        isDetailOpen ? 'hidden' : 'block'
-      } w-full overflow-y-auto overscroll-contain p-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:block md:w-[350px] md:shrink-0 md:border-r md:border-white/[0.08]`}
-    >
-      {list}
-    </div>
-    <div
-      key={detailKey}
-      className={`${
-        isDetailOpen ? 'block' : 'hidden'
-      } min-w-0 flex-1 overflow-y-auto overscroll-contain md:block`}
-    >
-      <div className="sticky top-0 z-10 border-b border-white/[0.08] bg-[#0A1322]/95 px-2 backdrop-blur md:hidden">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex min-h-[44px] items-center gap-2 px-2 font-sans text-[14px] font-semibold text-[#5CE1E6]"
-        >
-          <span aria-hidden="true">←</span> {backLabel}
-        </button>
+}> = ({ list, detail, ids, selectedId, onStep, figure, isDetailOpen, onBack, backLabel }) => {
+  const [isFolded, setIsFolded] = useState(false);
+  const index = ids.indexOf(selectedId);
+  return (
+    <div className="flex min-h-0 flex-1">
+      <div
+        className={`${
+          isDetailOpen ? 'hidden' : 'block'
+        } w-full overflow-y-auto overscroll-contain p-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:block md:w-[350px] md:shrink-0 md:border-r md:border-white/[0.08]`}
+      >
+        {list}
       </div>
-      <div className="space-y-6 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 md:px-7 md:pt-6">
-        {detail}
+      <div
+        key={selectedId}
+        data-folded={isFolded}
+        className={`${
+          isDetailOpen ? 'block' : 'hidden'
+        } group/detail min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain md:block`}
+      >
+        <div className="sticky top-0 z-20 flex h-[45px] items-center border-b border-white/[0.08] bg-[#0A1322]/95 px-2 backdrop-blur-md md:hidden">
+          <button
+            type="button"
+            onClick={onBack}
+            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 px-2 font-sans text-[14px] font-semibold text-[#5CE1E6]"
+          >
+            <span aria-hidden="true">←</span>
+            <span className="truncate">{backLabel}</span>
+          </button>
+          {figure && (
+            <FoldButton
+              figure={figure}
+              isFolded={isFolded}
+              onToggle={() => setIsFolded((v) => !v)}
+            />
+          )}
+          {([[-1, 'Previous', '‹'], [1, 'Next', '›']] as const).map(([step, label, arrow]) => (
+            <button
+              key={label}
+              type="button"
+              aria-label={label}
+              disabled={!ids[index + step]}
+              onClick={() => onStep(ids[index + step])}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg font-sans text-[24px] leading-none text-[#5CE1E6] disabled:opacity-30"
+            >
+              <span aria-hidden="true">{arrow}</span>
+            </button>
+          ))}
+        </div>
+        <div className="space-y-6 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 md:px-7 md:pt-6">
+          {detail}
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 const DetailHeading: React.FC<{
   title: string;
@@ -440,6 +507,7 @@ function fitBounds(points: LngLat[]) {
 const LocatorMap: React.FC<{ item: HomininSpecies | HumanMigrationRoute }> = ({
   item,
 }) => {
+  const isDesktop = useIsDesktop();
   const { view, dots, unit, markers } = useMemo(() => {
     const shapes: LngLat[] =
       'range' in item
@@ -474,93 +542,110 @@ const LocatorMap: React.FC<{ item: HomininSpecies | HumanMigrationRoute }> = ({
   const hasLand =
     'corridors' in item && item.corridors.some((c) => c.domain === 'overland');
 
-  return (
-    <figure>
-      <div
-        className="relative overflow-hidden rounded-2xl border border-white/[0.1] bg-[#050A14]"
-        style={{ aspectRatio: MAP_RATIO }}
+  const map = (
+    <div
+      className="relative mx-auto overflow-hidden rounded-2xl border border-white/[0.1] bg-[#050A14]"
+      style={{
+        aspectRatio: MAP_RATIO,
+        // On short phones, a narrower map leaves more room for the text.
+        maxWidth: isDesktop ? undefined : `${24 * MAP_RATIO}dvh`,
+      }}
+    >
+      <svg
+        viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}
+        className="absolute inset-0 h-full w-full"
+        role="img"
+        aria-label={`Map of ${item.name}`}
       >
-        <svg
-          viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}
-          className="absolute inset-0 h-full w-full"
-          role="img"
-          aria-label={`Map of ${item.name}`}
-        >
-          <path
-            d={dots}
-            fill="none"
-            stroke="#33486B"
-            strokeWidth={1.25}
-            strokeLinecap="round"
-          />
-          {'range' in item
-            ? item.range.map((ring, i) => (
-                <polygon
-                  key={i}
-                  points={ring.map(([lng, lat]) => `${lng},${-lat}`).join(' ')}
-                  fill={item.color}
-                  fillOpacity={0.24}
-                  stroke={item.color}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ))
-            : item.corridors.map((c) => {
-                const line = c.coordinates;
-                const [endX, endLat] = line[line.length - 1];
-                const [fromX, fromLat] = line[Math.max(0, line.length - 3)];
-                const angle =
-                  (Math.atan2(-endLat + fromLat, endX - fromX) * 180) / Math.PI;
-                return (
-                  <g key={c.id}>
-                    <polyline
-                      points={line.map(([lng, lat]) => `${lng},${-lat}`).join(' ')}
-                      fill="none"
-                      stroke={item.color}
-                      strokeWidth={2.5}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeDasharray={c.domain === 'maritime' ? '1 6' : undefined}
-                      vectorEffect="non-scaling-stroke"
-                    >
-                      <title>{c.label}</title>
-                    </polyline>
-                    <path
-                      d="M1.9 0 -0.9 1.2 -0.9 -1.2Z"
-                      fill={item.color}
-                      transform={`translate(${endX} ${-endLat}) rotate(${angle}) scale(${unit})`}
-                    />
-                  </g>
-                );
-              })}
-        </svg>
-        {item.sites.map((site, i) => (
-          <span
-            key={site.name}
-            title={site.name}
-            aria-hidden="true"
-            className="absolute grid h-5 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-[#050A14] bg-[#FBF6E9] font-sans font-bold leading-none text-[#0A101C]"
-            style={{
-              fontSize: 11,
-              left: `${((markers[i][0] - view.x) / view.width) * 100}%`,
-              top: `${((-site.lat - view.y) / view.height) * 100}%`,
-            }}
-          >
-            {i + 1}
-          </span>
-        ))}
-      </div>
-      <figcaption className="mt-2 font-sans text-[12.5px] text-[#E8DFCA]/60">
+        <path
+          d={dots}
+          fill="none"
+          stroke="#33486B"
+          strokeWidth={1.25}
+          strokeLinecap="round"
+        />
         {'range' in item
-          ? 'Approximate known range. Numbers match the sites listed below.'
-          : `Generalized paths. ${
-              hasSea && hasLand
-                ? 'Solid lines run over land, and dotted lines run by sea. '
-                : ''
-            }Numbers match the sites listed below.`}
+          ? item.range.map((ring, i) => (
+              <polygon
+                key={i}
+                points={ring.map(([lng, lat]) => `${lng},${-lat}`).join(' ')}
+                fill={item.color}
+                fillOpacity={0.24}
+                stroke={item.color}
+                strokeWidth={2}
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))
+          : item.corridors.map((c) => {
+              const line = c.coordinates;
+              const [endX, endLat] = line[line.length - 1];
+              const [fromX, fromLat] = line[Math.max(0, line.length - 3)];
+              const angle =
+                (Math.atan2(-endLat + fromLat, endX - fromX) * 180) / Math.PI;
+              return (
+                <g key={c.id}>
+                  <polyline
+                    points={line.map(([lng, lat]) => `${lng},${-lat}`).join(' ')}
+                    fill="none"
+                    stroke={item.color}
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray={c.domain === 'maritime' ? '1 6' : undefined}
+                    vectorEffect="non-scaling-stroke"
+                  >
+                    <title>{c.label}</title>
+                  </polyline>
+                  <path
+                    d="M1.9 0 -0.9 1.2 -0.9 -1.2Z"
+                    fill={item.color}
+                    transform={`translate(${endX} ${-endLat}) rotate(${angle}) scale(${unit})`}
+                  />
+                </g>
+              );
+            })}
+      </svg>
+      {item.sites.map((site, i) => (
+        <span
+          key={site.name}
+          title={site.name}
+          aria-hidden="true"
+          className="absolute grid h-5 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-[#050A14] bg-[#FBF6E9] font-sans font-bold leading-none text-[#0A101C]"
+          style={{
+            fontSize: 11,
+            left: `${((markers[i][0] - view.x) / view.width) * 100}%`,
+            top: `${((-site.lat - view.y) / view.height) * 100}%`,
+          }}
+        >
+          {i + 1}
+        </span>
+      ))}
+    </div>
+  );
+  const caption =
+    'range' in item
+      ? 'Approximate known range. Numbers match the sites listed below.'
+      : `Generalized paths. ${
+          hasSea && hasLand
+            ? 'Solid lines run over land, and dotted lines run by sea. '
+            : ''
+        }Numbers match the sites listed below.`;
+
+  return isDesktop ? (
+    <figure>
+      {map}
+      <figcaption className="mt-2 font-sans text-[12.5px] text-[#E8DFCA]/60">
+        {caption}
       </figcaption>
     </figure>
+  ) : (
+    <>
+      <PinnedFigure top="top-11">{map}</PinnedFigure>
+      <p className={`!mt-2 font-sans text-[12.5px] text-[#E8DFCA]/60 ${FOLDABLE}`}>
+        {caption}
+      </p>
+    </>
   );
 };
 
@@ -1153,7 +1238,9 @@ const CANARY_REGION_ID = 'region-canary-islands';
 const IberiaMap: React.FC<{
   selectedId: string;
   onSelect: (id: string) => void;
-}> = ({ selectedId, onSelect }) => {
+  /** Fits the map into a pinned figure, with larger numbers and no caption. */
+  isCompact?: boolean;
+}> = ({ selectedId, onSelect, isCompact }) => {
   const clipId = useId();
   const canaries = IBERIAN_REGIONAL_PROFILES.find((r) => r.id === CANARY_REGION_ID);
   const mainland = IBERIAN_REGIONAL_PROFILES.filter((r) => r.id !== CANARY_REGION_ID);
@@ -1164,11 +1251,13 @@ const IberiaMap: React.FC<{
     className: 'cursor-pointer transition-[fill-opacity] hover:[fill-opacity:0.65]',
   });
   const numberLabel = (region: IberianRegionalProfile, x: number, y: number) => (
-    <g pointerEvents="none">
-      <circle cx={x} cy={y} r={0.36} fill="#FBF6E9" stroke="#050A14" strokeWidth={0.07} />
+    <g
+      pointerEvents="none"
+      transform={`translate(${x} ${y}) scale(${isCompact ? 1.45 : 1})`}
+    >
+      <circle r={0.36} fill="#FBF6E9" stroke="#050A14" strokeWidth={0.07} />
       <text
-        x={x}
-        y={y + 0.155}
+        y={0.155}
         textAnchor="middle"
         fill="#0A101C"
         className="font-sans font-bold"
@@ -1179,12 +1268,14 @@ const IberiaMap: React.FC<{
     </g>
   );
   return (
-    <figure className="mx-3 mb-3 mt-2">
+    <figure className={isCompact ? undefined : 'mx-3 mb-3 mt-2'}>
       <svg
         viewBox="-7.75 -44.15 10.75 10.15"
         role="img"
         aria-label="Map of four regions: Galicia and Portugal, the Basque Country and Navarre, western Andalusia and Extremadura, and the Canary Islands"
-        className="block w-full rounded-2xl border border-white/[0.1] bg-[#050A14]"
+        className={`block w-full rounded-2xl border border-white/[0.1] bg-[#050A14] ${
+          isCompact ? 'h-[24dvh] min-h-[150px]' : ''
+        }`}
       >
         <clipPath id={clipId}>
           <polygon points={mapPoints(IBERIA_MAP_OUTLINE)} />
@@ -1239,9 +1330,11 @@ const IberiaMap: React.FC<{
           </g>
         )}
       </svg>
-      <figcaption className="mt-2 font-sans text-[12.5px] leading-relaxed text-[#E8DFCA]/60">
-        Approximate areas. The Canary Islands are shown closer than they are.
-      </figcaption>
+      {!isCompact && (
+        <figcaption className="mt-2 font-sans text-[12.5px] leading-relaxed text-[#E8DFCA]/60">
+          Approximate areas. The Canary Islands are shown closer than they are.
+        </figcaption>
+      )}
     </figure>
   );
 };
@@ -1292,11 +1385,16 @@ const RegionList: React.FC<{
 
 const RegionDetail: React.FC<{
   region: IberianRegionalProfile;
+  onSelect: (id: string) => void;
   onOpenRoute: (id: string) => void;
   onOpenWikiSlug: OpenWikiSlug;
-}> = ({ region, onOpenRoute, onOpenWikiSlug }) => (
+}> = ({ region, onSelect, onOpenRoute, onOpenWikiSlug }) => (
   <>
     <DetailHeading title={region.name} lead={region.subtitle} color={region.color} />
+    {/* On desktop, the same map is in the list beside this text. */}
+    <PinnedFigure top="top-11">
+      <IberiaMap selectedId={region.id} onSelect={onSelect} isCompact />
+    </PinnedFigure>
     <div
       className="rounded-2xl border p-4 md:p-5"
       style={{
@@ -1406,6 +1504,20 @@ const AdmixtureBar: React.FC<{ sample: AdmixtureSample; height: number }> = ({
   </span>
 );
 
+/** Thin labeled bars for a pinned chart. */
+const CompactBars: React.FC<{ samples: AdmixtureSample[] }> = ({ samples }) => (
+  <ul className="space-y-1.5">
+    {samples.map((sample, i) => (
+      <li key={i}>
+        <span className="mb-1 block truncate font-sans text-[13px] font-semibold leading-tight text-[#F5EFE0]">
+          {sample.label}
+        </span>
+        <AdmixtureBar sample={sample} height={12} />
+      </li>
+    ))}
+  </ul>
+);
+
 const ProfileList: React.FC<{
   selectedId: string;
   onSelect: (id: string) => void;
@@ -1444,88 +1556,101 @@ const ProfileDetail: React.FC<{
   onCompare: (profileId: string) => void;
   onOpenRoute: (id: string) => void;
   onOpenWikiSlug: OpenWikiSlug;
-}> = ({ profile, onCompare, onOpenRoute, onOpenWikiSlug }) => (
-  <>
-    <DetailHeading
-      title={profile.name}
-      lead={profile.subtitle}
-      color={profile.color}
-    />
-    <figure className="space-y-4">
-      <AncestryLegend />
-      {profile.samples.map((sample) => (
-        <div key={sample.label}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 font-sans">
-            <span className="text-[14.5px] font-semibold text-[#F5EFE0]">
-              {sample.label}
-            </span>
-            <a
-              href={doiUrl(sample.source.doi)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[12.5px] text-[#E8DFCA]/60 underline decoration-white/25 underline-offset-2 hover:text-[#5CE1E6]"
-            >
-              {sample.source.label}
-            </a>
+}> = ({ profile, onCompare, onOpenRoute, onOpenWikiSlug }) => {
+  const isDesktop = useIsDesktop();
+  return (
+    <>
+      <DetailHeading
+        title={profile.name}
+        lead={profile.subtitle}
+        color={profile.color}
+      />
+      {!isDesktop && (
+        <PinnedFigure top="top-11">
+          <div className="space-y-2">
+            <AncestryLegend />
+            <CompactBars samples={profile.samples} />
           </div>
-          <div className="mt-1.5">
-            <AdmixtureBar sample={sample} height={22} />
-          </div>
-          <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 font-sans text-[13.5px] text-[#E8DFCA]/85">
-            {presentShares(sample).map(({ key, value }) => (
-              <span key={key}>
-                {ANCESTRY_META[key].label}{' '}
-                <strong className="font-semibold text-[#FBF6E9]">{value}%</strong>
+        </PinnedFigure>
+      )}
+      <figure className="space-y-4">
+        {isDesktop && <AncestryLegend />}
+        {profile.samples.map((sample) => (
+          <div key={sample.label}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 font-sans">
+              <span className="text-[14.5px] font-semibold text-[#F5EFE0]">
+                {sample.label}
               </span>
-            ))}
-          </p>
+              <a
+                href={doiUrl(sample.source.doi)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[12.5px] text-[#E8DFCA]/60 underline decoration-white/25 underline-offset-2 hover:text-[#5CE1E6]"
+              >
+                {sample.source.label}
+              </a>
+            </div>
+            {isDesktop && (
+              <div className="mt-1.5">
+                <AdmixtureBar sample={sample} height={22} />
+              </div>
+            )}
+            <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 font-sans text-[13.5px] text-[#E8DFCA]/85">
+              {presentShares(sample).map(({ key, value }) => (
+                <span key={key}>
+                  {ANCESTRY_META[key].label}{' '}
+                  <strong className="font-semibold text-[#FBF6E9]">{value}%</strong>
+                </span>
+              ))}
+            </p>
+          </div>
+        ))}
+        <figcaption className="max-w-[68ch] font-sans text-[13px] leading-relaxed text-[#E8DFCA]/65">
+          {AMERICAS_ADMIXTURE_NOTE}
+        </figcaption>
+      </figure>
+      <p className="max-w-[56ch] font-sans text-[18px] font-semibold leading-snug text-[#F4C430]">
+        <WikiRichText text={profile.highlight} onOpenWikiSlug={onOpenWikiSlug} />
+      </p>
+      <div className="space-y-3">
+        {profile.narrative.map((paragraph) => (
+          <Prose
+            key={paragraph}
+            text={paragraph}
+            onOpenWikiSlug={onOpenWikiSlug}
+          />
+        ))}
+      </div>
+      <section>
+        <SectionTitle>Founding peoples</SectionTitle>
+        <div className="mt-1.5">
+          <Prose
+            text={`${profile.foundingPeoples.join(', ')}.`}
+            onOpenWikiSlug={onOpenWikiSlug}
+          />
         </div>
-      ))}
-      <figcaption className="max-w-[68ch] font-sans text-[13px] leading-relaxed text-[#E8DFCA]/65">
-        {AMERICAS_ADMIXTURE_NOTE}
-      </figcaption>
-    </figure>
-    <p className="max-w-[56ch] font-sans text-[18px] font-semibold leading-snug text-[#F4C430]">
-      <WikiRichText text={profile.highlight} onOpenWikiSlug={onOpenWikiSlug} />
-    </p>
-    <div className="space-y-3">
-      {profile.narrative.map((paragraph) => (
-        <Prose
-          key={paragraph}
-          text={paragraph}
-          onOpenWikiSlug={onOpenWikiSlug}
-        />
-      ))}
-    </div>
-    <section>
-      <SectionTitle>Founding peoples</SectionTitle>
-      <div className="mt-1.5">
-        <Prose
-          text={`${profile.foundingPeoples.join(', ')}.`}
-          onOpenWikiSlug={onOpenWikiSlug}
+      </section>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => onCompare(profile.id)}
+          className={`${NAVIGATION_BUTTON} py-2 text-left`}
+        >
+          <span aria-hidden="true">⚖️</span> Compare with another region
+        </button>
+        <RelatedRouteButton
+          routeId={profile.relatedRouteId}
+          onOpenRoute={onOpenRoute}
         />
       </div>
-    </section>
-    <div className="flex flex-wrap gap-2">
-      <button
-        type="button"
-        onClick={() => onCompare(profile.id)}
-        className={`${NAVIGATION_BUTTON} py-2 text-left`}
-      >
-        <span aria-hidden="true">⚖️</span> Compare with another region
-      </button>
-      <RelatedRouteButton
-        routeId={profile.relatedRouteId}
-        onOpenRoute={onOpenRoute}
-      />
-    </div>
-    <section className="space-y-3">
-      <SectionTitle>Read more on Wikipedia</SectionTitle>
-      <WikiChips links={profile.wikiLinks} onOpenWikiSlug={onOpenWikiSlug} />
-      <Sources citations={profile.citations} />
-    </section>
-  </>
-);
+      <section className="space-y-3">
+        <SectionTitle>Read more on Wikipedia</SectionTitle>
+        <WikiChips links={profile.wikiLinks} onOpenWikiSlug={onOpenWikiSlug} />
+        <Sources citations={profile.citations} />
+      </section>
+    </>
+  );
+};
 
 /* Comparator --------------------------------------------------------------- */
 
@@ -1712,13 +1837,32 @@ const CompareView: React.FC<{
   onOpenProfile: (id: string) => void;
   onOpenWikiSlug: OpenWikiSlug;
 }> = ({ choices, onChange, onOpenProfile, onOpenWikiSlug }) => {
+  const isDesktop = useIsDesktop();
+  const [isFolded, setIsFolded] = useState(false);
   const sides: [ComparedSide, ComparedSide] = [
     resolveChoice(choices[0]),
     resolveChoice(choices[1]),
   ];
   return (
     <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div className="mx-auto max-w-[980px] space-y-8 px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-5 md:px-8 md:pt-7">
+      <div className="mx-auto max-w-[980px] space-y-8 px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] md:px-8 md:pt-7">
+        {!isDesktop && (
+          <PinnedFigure top="top-0">
+            <div className="flex items-center justify-between gap-2">
+              <AncestryLegend />
+              <FoldButton
+                figure="chart"
+                isFolded={isFolded}
+                onToggle={() => setIsFolded((v) => !v)}
+              />
+            </div>
+            {!isFolded && (
+              <div className="mt-1.5">
+                <CompactBars samples={sides.map((side) => side.sample)} />
+              </div>
+            )}
+          </PinnedFigure>
+        )}
         <section>
           <h3 className="font-serif text-[25px] font-semibold leading-tight text-[#FBF6E9] md:text-[30px]">
             Compare two regions side by side
@@ -1748,7 +1892,7 @@ const CompareView: React.FC<{
 
         <section className="space-y-4">
           <SectionTitle>Ancestry across the whole genome</SectionTitle>
-          <AncestryLegend />
+          {isDesktop && <AncestryLegend />}
           <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
             {sides.map(({ profile, sample }, i) => (
               <div key={i}>
@@ -1758,9 +1902,11 @@ const CompareView: React.FC<{
                 <p className="font-sans text-[12.5px] leading-snug text-[#E8DFCA]/60">
                   {profile.name}. <SourceLink source={sample.source} />
                 </p>
-                <div className="mt-2">
-                  <AdmixtureBar sample={sample} height={26} />
-                </div>
+                {isDesktop && (
+                  <div className="mt-2">
+                    <AdmixtureBar sample={sample} height={26} />
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -1986,6 +2132,21 @@ const PopulationsTab: React.FC<{ onOpenWikiSlug: OpenWikiSlug }> = ({
 /* Modal                                                                      */
 /* -------------------------------------------------------------------------- */
 
+const idsOf = (items: { id: string }[]) => items.map((item) => item.id);
+/** Item IDs in the order in which each list shows them. */
+const LIST_ORDER = {
+  hominins: idsOf(HOMININ_SPECIES),
+  genes: SOURCE_ORDER.flatMap((source) =>
+    idsOf(ARCHAIC_INTROGRESSED_GENES.filter((g) => g.source === source))
+  ),
+  routes: ERA_ORDER.flatMap((era) =>
+    idsOf(HUMAN_MIGRATION_ROUTES.filter((r) => r.era === era))
+  ),
+  layers: idsOf(IBERIAN_ANCESTRAL_LAYERS),
+  regions: idsOf(IBERIAN_REGIONAL_PROFILES),
+  profiles: idsOf(AMERICAS_ADMIXTURE_PROFILES),
+};
+
 const findById = <T extends { id: string }>(items: T[], id: string): T =>
   items.find((item) => item.id === id) ?? items[0];
 
@@ -2095,7 +2256,10 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
                   onOpenWikiSlug={onOpenWikiSlug}
                 />
               }
-              detailKey={homininId}
+              ids={LIST_ORDER.hominins}
+              selectedId={homininId}
+              onStep={setHomininId}
+              figure="map"
               isDetailOpen={isDetailOpen}
               onBack={closeDetail}
               backLabel="All ancient humans"
@@ -2112,7 +2276,9 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
                   onOpenWikiSlug={onOpenWikiSlug}
                 />
               }
-              detailKey={geneId}
+              ids={LIST_ORDER.genes}
+              selectedId={geneId}
+              onStep={setGeneId}
               isDetailOpen={isDetailOpen}
               onBack={closeDetail}
               backLabel="All genes"
@@ -2136,7 +2302,10 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
               onOpenWikiSlug={onOpenWikiSlug}
             />
           }
-          detailKey={routeId}
+          ids={LIST_ORDER.routes}
+          selectedId={routeId}
+          onStep={setRouteId}
+          figure="map"
           isDetailOpen={isDetailOpen}
           onBack={closeDetail}
           backLabel="All routes"
@@ -2169,7 +2338,9 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
                   onOpenWikiSlug={onOpenWikiSlug}
                 />
               }
-              detailKey={layerId}
+              ids={LIST_ORDER.layers}
+              selectedId={layerId}
+              onStep={setLayerId}
               isDetailOpen={isDetailOpen}
               onBack={closeDetail}
               backLabel="All layers"
@@ -2186,11 +2357,15 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
               detail={
                 <RegionDetail
                   region={findById(IBERIAN_REGIONAL_PROFILES, regionId)}
+                  onSelect={setRegionId}
                   onOpenRoute={openRoute}
                   onOpenWikiSlug={onOpenWikiSlug}
                 />
               }
-              detailKey={regionId}
+              ids={LIST_ORDER.regions}
+              selectedId={regionId}
+              onStep={setRegionId}
+              figure="map"
               isDetailOpen={isDetailOpen}
               onBack={closeDetail}
               backLabel="All regions of Iberia"
@@ -2220,7 +2395,10 @@ export const GenealogyExplorerModal: React.FC<GenealogyExplorerModalProps> = ({
                   onOpenWikiSlug={onOpenWikiSlug}
                 />
               }
-              detailKey={profileId}
+              ids={LIST_ORDER.profiles}
+              selectedId={profileId}
+              onStep={setProfileId}
+              figure="chart"
               isDetailOpen={isDetailOpen}
               onBack={closeDetail}
               backLabel="All regions"
@@ -2302,7 +2480,7 @@ const GenealogyPanel: React.FC<{
       >
         <header
           {...(isDesktop ? dragHandleProps : {})}
-          className="flex shrink-0 items-center gap-3 px-4 pb-1 pt-[max(0.6rem,env(safe-area-inset-top))] md:cursor-grab md:pt-3"
+          className="flex shrink-0 items-center gap-3 px-4 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))] md:cursor-grab md:pt-3"
         >
           <span
             aria-hidden="true"

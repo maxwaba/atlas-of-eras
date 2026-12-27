@@ -3,31 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#070D19" />
     <title>Atlas of Eras — Interactive 3D Atlas of Human History</title>
     <meta
       name="description"
-      content="Explore human history from 300,000 BCE to 2026 CE on an interactive 3D satellite globe: Neanderthals, ocean migrations, first civilizations, Rome, the Iberian empires, the World Wars, the Space Race, the internet, and AI."
+      content="Explore human history from 3.3 million BCE to 2026 CE on an interactive 3D satellite globe: Neanderthals, ocean migrations, first civilizations, Rome, the Iberian empires, the World Wars, the Space Race, the internet, and AI."
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Atlas of Eras — Interactive 3D Atlas of Human History" />
     <meta
       property="og:description"
-      content="192 chapters from 300,000 BCE to 2026 CE with animated 3D fleets, interactive Science Labs, a genealogy explorer, 12 historical map overlays, and 630 geo-plotted Wikipedia entries."
+      content="210 chapters from 3.3 million BCE to 2026 CE with animated 3D fleets, interactive Science Labs, a genealogy explorer, 13 historical map overlays, and 749 geo-plotted Wikipedia entries."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Atlas of Eras — Interactive 3D Atlas of Human History" />
     <meta
       name="twitter:description"
-      content="Explore human history from 300,000 BCE to 2026 CE on an interactive 3D satellite globe."
+      content="Explore human history from 3.3 million BCE to 2026 CE on an interactive 3D satellite globe."
     />
     <link
       rel="icon"
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%230B101B' stroke='%23D4AF37' stroke-width='2'/%3E%3Cpolygon points='20,5 24,20 20,17 16,20' fill='%23D4AF37'/%3E%3Cpolygon points='20,35 24,20 20,23 16,20' fill='%23E8DFCA' fill-opacity='0.5'/%3E%3Ccircle cx='20' cy='20' r='2.2' fill='%23FFFFFF'/%3E%3C/svg%3E"
     />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-192.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -38,5 +41,9 @@
   <body class="bg-[#0B101B] text-[#E8DFCA] antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script type="module">
+      import { registerAtlasServiceWorker } from '/src/utils/pwaAndShare.ts';
+      registerAtlasServiceWorker();
+    </script>
   </body>
 </html>
