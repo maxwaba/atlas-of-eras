@@ -32,11 +32,11 @@ const LANDMARK_MIN_ZOOM = 4;
 
 /**
  * Limits on the size of the globe, given as the zoom that draws it at the equator. The widest
- * view fits the planet on screen. The closest orbital view still shows the curved horizon,
- * which leaves a phone's narrow screen sooner than a desktop's.
+ * view fits the planet on screen. The closest orbital view keeps the curved horizon in frame,
+ * below the top bar.
  */
 const WIDEST_SIZE = { desktop: 1.65, mobile: 1.45 };
-const CLOSEST_ORBITAL_SIZE = { desktop: 3.8, mobile: 2.75 };
+const CLOSEST_ORBITAL_SIZE = { desktop: 3.1, mobile: 2.3 };
 
 /**
  * Year glides never go closer than this. Without it, stepping past a chapter that zooms in on
@@ -119,9 +119,11 @@ export function resolveVantageCamera(
     };
   }
 
-  const clearsDrawer = !isMobile && !isDrawerCollapsed && window.innerWidth >= 1024;
+  // Phones have a sheet below the globe. Other screens have the drawer on its left, which
+  // covers the middle of a tablet held upright.
+  const isBesideDrawer = !isDrawerCollapsed && window.innerWidth >= 768;
   const offset: [number, number] = [
-    clearsDrawer ? 70 : 0,
+    isBesideDrawer ? (window.innerWidth < 1024 ? 215 : 70) : 0,
     -window.innerHeight * (isMobile ? 0.13 : 0.04),
   ];
 

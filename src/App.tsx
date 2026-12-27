@@ -1,4 +1,4 @@
-import { lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ColonialPower,
   DEFAULT_POWER_FILTERS,
@@ -40,7 +40,14 @@ import {
   PerformanceTier,
   usePerformanceProfile,
 } from './hooks/usePerformanceProfile';
+import {
+  MobileSheetDetent,
+  SHEET_PEEK_HEIGHT_PX,
+  usePhoneViewport,
+} from './hooks/useSpringSheet';
+import type { VantagePreset } from './utils/cameraVantage';
 import { getChapterScienceLab, getChapterWritingLab } from './utils/chapterScienceLab';
+import { shareAtlasMoment } from './utils/pwaAndShare';
 import { clampYear } from './utils/timelineScale';
 
 const GenealogyExplorerModal = lazy(() => import('./components/GenealogyExplorerModal'));
@@ -64,6 +71,8 @@ const ActiveMapOverlayLegend = lazy(() =>
 );
 
 const TOUR_STEP_MS = 7500;
+/** Height of the phone timeline until it reports its own. */
+const PHONE_TIMELINE_HEIGHT_PX = 95;
 /** Safari throws after 100 history updates in 30 seconds, so URL updates wait for a pause. */
 const URL_SYNC_DELAY_MS = 300;
 
@@ -161,6 +170,8 @@ export default function App() {
   const [activeMigrationRouteId, setActiveMigrationRouteId] = useState<string | null>(null);
   const [isMapsOpen, setIsMapsOpen] = useState(false);
   const [overlayOpacity, setOverlayOpacity] = useState(1);
+  const [showPaleogeography, setShowPaleogeography] = useState(true);
+  const [dynamicBorders, setDynamicBorders] = useState(true);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   /** The open lab, or null while the Science Labs are closed. */
   const [scienceLab, setScienceLab] = useState<ActiveScienceLabTab | null>(null);
@@ -175,6 +186,11 @@ export default function App() {
   const [isDrawerCollapsed, setIsDrawerCollapsed] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 768
   );
+  const isPhone = usePhoneViewport();
+  /** Height of the story sheet on phones, which ignore `isDrawerCollapsed`. */
+  const [mobileDetent, setMobileDetent] = useState<MobileSheetDetent>('peek');
+  const [timelineHeight, setTimelineHeight] = useState(PHONE_TIMELINE_HEIGHT_PX);
+  const [vantagePreset, setVantagePreset] = useState<VantagePreset>('orbital');
   const [isAutoTour, setIsAutoTour] = useState(false);
   const [recenterTick, setRecenterTick] = useState(0);
   const [cameraNavTick, setCameraNavTick] = useState(0);
@@ -188,7 +204,8 @@ export default function App() {
   const globeOverlay = useGlobeOverlay(
     overlays.visibleIds,
     activeMigrationRouteId,
-    overlayOpacity
+    overlayOpacity,
+    { selectedYear, showPaleogeography, dynamicBorders }
   );
 
   // The tour plays every chapter in order, whatever pathway is selected.
@@ -319,6 +336,14 @@ export default function App() {
     setShowGeoPhotoPins((v) => !v);
   }, []);
 
+  const handleTogglePaleogeography = useCallback(() => {
+    setShowPaleogeography((v) => !v);
+  }, []);
+
+  const handleToggleDynamicBorders = useCallback(() => {
+    setDynamicBorders((v) => !v);
+  }, []);
+
   const handleToggleTerrain = useCallback(() => {
     setTerrainEnabled((v) => !v);
   }, []);
@@ -347,8 +372,23 @@ export default function App() {
     setWikiReader((prev) => ({ ...prev, open: false }));
   }, []);
 
-  const handleFlyToCamera = useCallback((camera: FlyToCameraTarget) => {
-    globeRef.current?.flyToCamera(camera);
+  /** At full height the phone sheet hides the globe, so lower it before the globe moves. */
+  const uncoverGlobe = useCallback(() => {
+    setMobileDetent((detent) => (detent === 'full' ? 'half' : detent));
+  }, []);
+
+  const handleFlyToCamera = useCallback(
+    (camera: FlyToCameraTarget) => {
+      uncoverGlobe();
+      globeRef.current?.flyToCamera(camera);
+    },
+    [uncoverGlobe]
+  );
+
+  /** The route card takes the place of the open story sheet, and of the tour's caption. */
+  const handleInspectRoute = useCallback(() => {
+    setMobileDetent('peek');
+    setIsAutoTour(false);
   }, []);
 
   // The large panels share the screen, so opening one closes the others.
@@ -431,9 +471,9 @@ export default function App() {
   const handleSelectMigrationRoute = useCallback(
     (routeId: string | null, flyTarget?: FlyToCameraTarget) => {
       setActiveMigrationRouteId(routeId);
-      if (flyTarget) globeRef.current?.flyToCamera(flyTarget);
+      if (flyTarget) handleFlyToCamera(flyTarget);
     },
-    []
+    [handleFlyToCamera]
   );
 
   // A search result that shows something on the globe also clears the panels that cover it.
@@ -453,9 +493,9 @@ export default function App() {
       const overlay = HISTORICAL_OVERLAY_META.find((meta) => meta.id === overlayId);
       if (!overlay) return;
       enableOverlay(overlay.id);
-      globeRef.current?.flyToCamera(overlay.defaultCamera);
+      handleFlyToCamera(overlay.defaultCamera);
     },
-    [closeLargePanels, enableOverlay]
+    [closeLargePanels, enableOverlay, handleFlyToCamera]
   );
 
   const handleSearchMigration = useCallback(
@@ -509,9 +549,13 @@ export default function App() {
     globeRef.current?.resetNorth();
   }, []);
 
-  const handleFocusRoute = useCallback((routeId: string) => {
-    globeRef.current?.flyToRouteById(routeId);
-  }, []);
+  const handleFocusRoute = useCallback(
+    (routeId: string) => {
+      uncoverGlobe();
+      globeRef.current?.flyToRouteById(routeId);
+    },
+    [uncoverGlobe]
+  );
 
   const handleFlyToEmpire = useCallback(
     (empire: ActiveEmpireExhibit) => {
@@ -543,8 +587,8 @@ export default function App() {
   }, [goToChapter]);
 
   const handleSelectYear = useCallback((year: number) => {
-    // Update selectedYear AND highlight the closest chapter on the globe & story drawer
-    // WITHOUT yanking the user's chosen globe camera position or orientation!
+    // The globe glides along with the year. Leaving `cameraNavTick` alone keeps that glide
+    // from turning into a flight to the closest chapter, which opens in the story drawer.
     setSelectedYear(year);
     const bestIdx = closestChapterIndex(year);
     const bestDiff = Math.abs(TIMELINE_EVENTS[bestIdx].year - year);
@@ -570,9 +614,10 @@ export default function App() {
   const handleSelectWikiEntry = useCallback(
     (entry: SpanishAmericasWikiEntry) => {
       setSelectedYear(entry.year);
+      uncoverGlobe();
       globeRef.current?.flyToWikiEntry(entry);
     },
-    []
+    [uncoverGlobe]
   );
 
   const handleSearchWikiEntry = useCallback(
@@ -588,6 +633,16 @@ export default function App() {
       globeRef.current?.flyToMilestone(milestone);
     },
     []
+  );
+
+  const handleShare = useCallback(
+    () =>
+      shareAtlasMoment({
+        chapterTitle: activeEvent.title,
+        yearDisplay: activeEvent.yearDisplay,
+        summary: activeEvent.summary,
+      }),
+    [activeEvent]
   );
 
   return (
@@ -610,7 +665,10 @@ export default function App() {
         onOpenEmpireExhibit={handleOpenEmpireExhibit}
         activeSubStageId={activeSubStageId}
         onSelectSubStage={setActiveSubStageId}
-        isDrawerCollapsed={isDrawerCollapsed || isAutoTour}
+        isDrawerCollapsed={(isPhone ? mobileDetent === 'peek' : isDrawerCollapsed) || isAutoTour}
+        phoneBottomInsetPx={timelineHeight + SHEET_PEEK_HEIGHT_PX}
+        onInspectRoute={handleInspectRoute}
+        vantagePreset={vantagePreset}
         terrainEnabled={terrainEnabled}
         recenterTick={recenterTick}
         cameraNavTick={cameraNavTick}
@@ -726,6 +784,9 @@ export default function App() {
             onOrbitLeft={handleOrbitLeft}
             onOrbitRight={handleOrbitRight}
             onResetNorth={handleResetNorth}
+            vantagePreset={vantagePreset}
+            onChangeVantagePreset={setVantagePreset}
+            onShare={handleShare}
           />
 
           <StoryDrawer
@@ -734,6 +795,9 @@ export default function App() {
             wikiArchive={ALL_WIKI_ARCHIVE}
             isCollapsed={isDrawerCollapsed}
             onToggleCollapse={handleToggleCollapse}
+            mobileDetent={mobileDetent}
+            onMobileDetentChange={setMobileDetent}
+            phoneBottomInsetPx={timelineHeight}
             onRecenter={handleRecenter}
             onFocusRoute={handleFocusRoute}
             onOpenWikiSlug={handleOpenWikiSlug}
@@ -755,7 +819,7 @@ export default function App() {
           />
 
           {/* What is drawn on the globe: under the top bar on phones, under the camera controls on larger screens */}
-          <div className="pointer-events-none fixed top-[3.75rem] left-1/2 z-20 flex w-max max-w-[calc(100vw-1.25rem)] -translate-x-1/2 flex-col items-center gap-1.5 md:top-[9.5rem] md:right-4 md:left-auto md:w-[19rem] md:translate-x-0 md:items-stretch">
+          <div className="pointer-events-none fixed top-[calc(max(0.5rem,env(safe-area-inset-top))+3.65rem)] left-1/2 z-20 flex w-max max-w-[calc(100vw-1.25rem)] -translate-x-1/2 flex-col items-center gap-1.5 md:top-[9.5rem] md:right-4 md:left-auto md:w-[19rem] md:translate-x-0 md:items-stretch">
             {activeMigrationRouteId && (
               <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-[#F4C430]/45 bg-[#090F1C]/90 px-3 py-1.5 text-[11px] font-semibold text-[#E8DFCA] shadow-xl backdrop-blur-md">
                 <span className="min-w-0 flex-1 truncate md:basis-full" title={globeOverlay.migrationName ?? undefined}>
@@ -777,15 +841,23 @@ export default function App() {
                 </button>
               </div>
             )}
-            {overlays.visibleIds.length > 0 && (
+            {(overlays.visibleIds.length > 0 || globeOverlay.paleoPhaseLabel) && (
               <LazyPanel>
-                <ActiveMapOverlayLegend
-                  overlays={overlays}
-                  onOpenDrawer={handleOpenMaps}
-                  overlayOpacity={overlayOpacity}
-                  onChangeOverlayOpacity={setOverlayOpacity}
-                  positionClassName=""
-                />
+                {/* Scrubbing the timeline can bring this up, so it loads without a notice. */}
+                <Suspense fallback={null}>
+                  <ActiveMapOverlayLegend
+                    overlays={overlays}
+                    onOpenDrawer={handleOpenMaps}
+                    overlayOpacity={overlayOpacity}
+                    onChangeOverlayOpacity={setOverlayOpacity}
+                    positionClassName=""
+                    showPaleogeography={showPaleogeography}
+                    onTogglePaleogeography={handleTogglePaleogeography}
+                    paleoPhaseLabel={globeOverlay.paleoPhaseLabel}
+                    dynamicBorders={dynamicBorders}
+                    onToggleDynamicBorders={handleToggleDynamicBorders}
+                  />
+                </Suspense>
               </LazyPanel>
             )}
           </div>
@@ -835,6 +907,11 @@ export default function App() {
                 onToggleGeoPhotoPins={handleToggleGeoPhotoPins}
                 showWikiDots={showWikiPins}
                 onToggleWikiDots={handleToggleWikiPins}
+                showPaleogeography={showPaleogeography}
+                onTogglePaleogeography={handleTogglePaleogeography}
+                paleoPhaseLabel={globeOverlay.paleoPhaseLabel}
+                dynamicBorders={dynamicBorders}
+                onToggleDynamicBorders={handleToggleDynamicBorders}
               />
             </LazyPanel>
           )}
@@ -918,6 +995,7 @@ export default function App() {
             isAutoTour={isAutoTour}
             onToggleAutoTour={handleToggleAutoTour}
             onFlyToMilestone={handleFlyToMilestone}
+            onHeightChange={setTimelineHeight}
           />
         </>
       )}

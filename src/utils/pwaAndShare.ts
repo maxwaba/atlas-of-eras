@@ -19,6 +19,8 @@ export function registerAtlasServiceWorker(): void {
   else window.addEventListener('load', register, { once: true });
 }
 
+export type ShareOutcome = 'shared' | 'copied' | 'failed';
+
 export interface AtlasMoment {
   chapterTitle: string;
   yearDisplay: string;
@@ -39,7 +41,7 @@ export async function shareAtlasMoment({
   yearDisplay,
   summary,
   url = window.location.href,
-}: AtlasMoment): Promise<'shared' | 'copied' | 'failed'> {
+}: AtlasMoment): Promise<ShareOutcome> {
   const heading = `${chapterTitle} (${yearDisplay})`;
   if (typeof navigator.share === 'function') {
     try {

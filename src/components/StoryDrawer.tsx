@@ -27,8 +27,9 @@ import {
   SETTLE_SPRING,
   rubberband,
   runSpring,
+  SHEET_PEEK_HEIGHT_PX,
   usePhoneViewport,
-  useSheetInsets,
+  useSheetTopInset,
   useSpringSheet,
 } from '../hooks/useSpringSheet';
 import { getChapterScienceLab, getChapterWritingLab } from '../utils/chapterScienceLab';
@@ -63,6 +64,8 @@ interface StoryDrawerProps {
    */
   mobileDetent?: MobileSheetDetent;
   onMobileDetentChange?: (detent: MobileSheetDetent) => void;
+  /** Height of the timeline, including the safe area. The phone sheet rests on top of it. */
+  phoneBottomInsetPx: number;
   onOpenScienceLab?: (tab: ActiveScienceLabTab) => void;
   onOpenWritingLab?: (tab: ActiveWritingLabTab) => void;
 }
@@ -83,9 +86,6 @@ const SWIPE_FLICK_SPEED = 450;
 const SWIPE_FLICK_MIN_PX = 20;
 /** The header follows a swipe 1:1 at first and never slides farther than this. */
 const SWIPE_SLIDE_PX = 28;
-
-/** Header height, and so the whole sheet at `peek`. Fits a two-line title. */
-const PEEK_HEIGHT_PX = 78;
 
 interface LabCardCopy {
   icon: string;
@@ -357,6 +357,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
     onStepNext,
     mobileDetent,
     onMobileDetentChange,
+    phoneBottomInsetPx,
     onOpenScienceLab,
     onOpenWritingLab,
   }) => {
@@ -400,16 +401,15 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
     };
 
     const swipe = useChapterSwipe(event.id, onStepPrev, onStepNext);
-    const insets = useSheetInsets(frameRef, isPhone);
+    const topInsetPx = useSheetTopInset(frameRef, isPhone);
     const { sheetRef, handleProps, setDetent, isDragging, backdropOpacity, hiddenPx } =
       useSpringSheet({
         detent,
         onDetentChange: handleDetentChange,
-        peekHeight: PEEK_HEIGHT_PX,
         halfRatio: 0.46,
         fullRatio: 0.86,
-        bottomInsetPx: insets.bottom,
-        topInsetPx: insets.top,
+        bottomInsetPx: phoneBottomInsetPx,
+        topInsetPx,
         enabled: isPhone,
         scrollRef: tabBodyRef,
         onSwipeMove: swipe.onSwipeMove,
@@ -548,10 +548,10 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
         <aside
           ref={frameRef}
           data-draggable-panel
-          style={isPhone ? undefined : drawerDragStyle}
+          style={isPhone ? { bottom: phoneBottomInsetPx } : drawerDragStyle}
           className={
             isPhone
-              ? 'pointer-events-none fixed inset-x-2.5 top-0 bottom-[calc(var(--timeline-height,11rem)+env(safe-area-inset-bottom)+0.9rem)] z-30 overflow-hidden rounded-b-2xl pt-[calc(max(0.5rem,env(safe-area-inset-top))+3.75rem)] sm:inset-x-3'
+              ? 'pointer-events-none fixed inset-x-2.5 top-0 z-30 overflow-hidden pt-[calc(max(0.5rem,env(safe-area-inset-top))+3.75rem)] sm:inset-x-3'
               : `pointer-events-auto fixed top-[5.25rem] left-4 z-30 flex max-h-[calc(100dvh-var(--timeline-height,13rem)-6.75rem)] w-[430px] flex-col lg:w-[465px] ${
                   isDrawerDragging ? 'transition-none' : 'transition-all duration-500'
                 } ${isCollapsed ? '-translate-x-[calc(100%-3.25rem)]' : 'translate-x-0'}`
@@ -598,7 +598,7 @@ export const StoryDrawer: React.FC<StoryDrawerProps> = React.memo(
                 className={`relative shrink-0 border-b border-white/10 select-none ${
                   isDragging ? 'cursor-grabbing' : 'cursor-grab'
                 }`}
-                style={{ ...handleProps.style, height: PEEK_HEIGHT_PX }}
+                style={{ ...handleProps.style, height: SHEET_PEEK_HEIGHT_PX }}
               >
                 <button
                   type="button"

@@ -12,8 +12,8 @@ export default defineConfig({
     chunkSizeWarningLimit: 1150,
     rollupOptions: {
       output: {
-        // Keeps libraries and atlas text in their own cacheable files. The genealogy and
-        // map-overlay geometry stays out of this list because it loads on demand.
+        // Keeps libraries and atlas text in their own cacheable files. The genealogy,
+        // map-overlay, and ice age geometry stays out of this list because it loads on demand.
         manualChunks(id) {
           if (/node_modules\/maplibre-gl\//.test(id)) return 'maplibre';
           if (/node_modules\/three\//.test(id)) return 'three';

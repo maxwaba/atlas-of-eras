@@ -12,6 +12,9 @@ import {
 
 export type MobileSheetDetent = 'peek' | 'half' | 'full';
 
+/** Visible height of a sheet at `peek`, unless it sets its own. */
+export const SHEET_PEEK_HEIGHT_PX = 78;
+
 /** `dampingRatio` 1 never overshoots; `response` is roughly the settle time in seconds. */
 export interface SpringConfig {
   dampingRatio: number;
@@ -361,25 +364,21 @@ function subscribeToResize(onChange: () => void): () => void {
 }
 
 /**
- * Measures the space a fixed, full-height frame leaves for its sheet: its top padding, and
- * the gap below it. Both can use `env()` and CSS variables, which JavaScript can't read.
+ * Measures the top padding of a sheet's fixed frame, which is the space to keep clear above the
+ * sheet. The padding can use `env()`, which JavaScript can't read.
  */
-export function useSheetInsets(frameRef: RefObject<HTMLElement>, enabled = true) {
-  const [insets, setInsets] = useState({ top: 0, bottom: 0 });
+export function useSheetTopInset(frameRef: RefObject<HTMLElement>, enabled = true): number {
+  const [top, setTop] = useState(0);
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!enabled || !frame) return;
-    const measure = () => {
-      const top = parseFloat(getComputedStyle(frame).paddingTop) || 0;
-      const bottom = Math.max(0, window.innerHeight - frame.getBoundingClientRect().bottom);
-      setInsets((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
-    };
+    const measure = () => setTop(parseFloat(getComputedStyle(frame).paddingTop) || 0);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
     return () => observer.disconnect();
   }, [frameRef, enabled]);
-  return insets;
+  return top;
 }
 
 /** True if something between the target and the scroller handles its own touches, such as a slider. */
@@ -424,7 +423,7 @@ interface UseSpringSheetOptions {
 export function useSpringSheet({
   detent,
   onDetentChange,
-  peekHeight = 78,
+  peekHeight = SHEET_PEEK_HEIGHT_PX,
   halfRatio = 0.46,
   fullRatio = 0.86,
   bottomInsetPx = 0,

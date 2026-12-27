@@ -53,8 +53,8 @@ export const CaravelSailsGuide: React.FC<CaravelSailsGuideProps> = ({
         isDragging ? 'transition-none' : 'transition-all'
       } ${
         isDrawerCollapsed
-          ? 'left-1/2 w-[640px] -translate-x-1/2'
-          : 'left-[30rem] right-[355px] max-w-[615px]'
+          ? 'left-1/2 w-[min(640px,calc(100vw-47rem))] -translate-x-1/2'
+          : 'left-[30rem] right-[375px] max-w-[615px]'
       }`}
     >
       {/* Draggable Header */}

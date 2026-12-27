@@ -53,6 +53,7 @@ import {
   WIKI_CATEGORY_META,
 } from '../data/spanishAmericasWikiArchive';
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
+import { usePhoneViewport } from '../hooks/useSpringSheet';
 import { wikiArticleUrl } from '../utils/wikiAutoLinker';
 import {
   computeYearDrivenTarget,
@@ -136,6 +137,10 @@ interface AtlasGlobeProps {
   activeSubStageId?: string | null;
   onSelectSubStage?: (stageId: string | null) => void;
   isDrawerCollapsed?: boolean;
+  /** Space the timeline and the story sheet at `peek` take on phones, below the route card */
+  phoneBottomInsetPx?: number;
+  /** Called when a tap on a route or a vessel opens its card */
+  onInspectRoute?: () => void;
   terrainEnabled?: boolean;
   recenterTick?: number;
   cameraNavTick?: number;
@@ -235,6 +240,9 @@ const getIntroCamera = (isMobile: boolean) => ({
   pitch: 14,
   bearing: 0,
 });
+
+/** Space between the pinned route card and the story sheet on phones */
+const PHONE_CARD_GAP_PX = 10;
 
 const HISPANIOLA_CHAPTER_ID = 'conquest-of-hispaniola-1493';
 /** Farther out, the infographic's callouts cover the island and each other */
@@ -1082,6 +1090,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       activeSubStageId = null,
       onSelectSubStage,
       isDrawerCollapsed = false,
+      phoneBottomInsetPx = 0,
+      onInspectRoute,
       terrainEnabled: terrainEnabledProp,
       recenterTick = 0,
       cameraNavTick = 0,
@@ -1163,6 +1173,9 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     isPageVisibleRef.current = isPageVisible;
     const maxThreePixelRatioRef = useRef(maxThreePixelRatio);
     maxThreePixelRatioRef.current = maxThreePixelRatio;
+    const isPhone = usePhoneViewport();
+    const onInspectRouteRef = useRef(onInspectRoute);
+    onInspectRouteRef.current = onInspectRoute;
     const isMobileRef = useRef(isMobile);
     isMobileRef.current = isMobile;
     const vantagePresetRef = useRef(vantagePreset);
@@ -1283,6 +1296,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       hoveredRouteIdRef.current = '';
       setHoveredRoute(null);
       setInspectedRoute(info);
+      onInspectRouteRef.current?.();
     };
 
     const frameRoute = (routeId: string) => {
@@ -3301,8 +3315,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
 
     // On a phone the open story drawer covers the globe and the pinned card
     useEffect(() => {
-      if (isMobile && !isDrawerCollapsed) setInspectedRoute(null);
-    }, [isMobile, isDrawerCollapsed]);
+      if (isPhone && !isDrawerCollapsed) setInspectedRoute(null);
+    }, [isPhone, isDrawerCollapsed]);
 
     // 6d. Keep the pinned route lit on the globe
     useEffect(() => {
@@ -4645,7 +4659,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         {hasEntered && activeSubTimeline && activeSubStage && (
           <div
             data-draggable-panel
-            className="pointer-events-auto fixed top-[142px] right-4 z-30 max-h-[335px] w-[338px] overflow-y-auto rounded-2xl border bg-[#080E1A]/95 p-3.5 text-left shadow-2xl backdrop-blur-xl"
+            className="pointer-events-auto fixed top-[142px] right-4 z-30 md:top-[10.25rem] max-h-[335px] w-[338px] overflow-y-auto rounded-2xl border bg-[#080E1A]/95 p-3.5 text-left shadow-2xl backdrop-blur-xl"
             style={{
               ...subStageDrag.panelStyle,
               borderColor: `${activeSubStage.color}99`,
@@ -4861,8 +4875,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
                 hispBannerDrag.isDragging ? 'transition-none' : 'transition-all'
               } ${
                 isDrawerCollapsed
-                  ? 'left-1/2 w-[660px] -translate-x-1/2'
-                  : 'left-[30rem] right-[290px] max-w-[650px]'
+                  ? 'left-1/2 w-[min(660px,calc(100vw-47rem))] -translate-x-1/2'
+                  : 'left-[30rem] right-[375px] max-w-[650px]'
               }`}
             >
               <div
@@ -5038,7 +5052,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             {selectedHotspot && (
               <div
                 data-draggable-panel
-                className="pointer-events-auto fixed top-[142px] right-4 z-30 w-[320px] rounded-2xl border bg-[#080E1A]/95 p-3.5 text-left shadow-2xl backdrop-blur-xl"
+                className="pointer-events-auto fixed top-[142px] right-4 z-30 md:top-[10.25rem] w-[320px] rounded-2xl border bg-[#080E1A]/95 p-3.5 text-left shadow-2xl backdrop-blur-xl"
                 style={{
                   ...hispSpotDrag.panelStyle,
                   borderColor: `${selectedHotspot.color}99`,
@@ -5198,8 +5212,11 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         {hasEntered && inspectedRoute && (
           <section
             aria-label={`Route: ${inspectedRoute.routeName}`}
-            className="pointer-events-auto fixed inset-x-3 bottom-[calc(var(--timeline-height,11rem)+env(safe-area-inset-bottom)+0.9rem)] z-40 flex max-h-[46dvh] flex-col overflow-hidden rounded-2xl border bg-[#0B111E]/75 text-left shadow-[0_18px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl backdrop-saturate-150 md:right-4 md:left-auto md:w-[22rem] xl:right-[13.5rem]"
-            style={{ borderColor: `${inspectedRoute.color}66` }}
+            className="pointer-events-auto fixed inset-x-3 bottom-[calc(var(--timeline-height,11rem)+1.5rem)] z-40 flex max-h-[46dvh] flex-col overflow-hidden rounded-2xl border bg-[#0B111E]/75 text-left shadow-[0_18px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl backdrop-saturate-150 md:right-4 md:left-auto md:w-[22rem] xl:right-[13.5rem]"
+            style={{
+              borderColor: `${inspectedRoute.color}66`,
+              bottom: isPhone ? phoneBottomInsetPx + PHONE_CARD_GAP_PX : undefined,
+            }}
           >
             <div className="flex items-start gap-3 p-3 pb-0">
               {inspectedRoute.imageUrl && (

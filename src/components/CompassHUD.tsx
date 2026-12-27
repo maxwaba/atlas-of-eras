@@ -4,7 +4,7 @@ import type { PerformanceTier } from '../hooks/usePerformanceProfile';
 import {
   MobileSheetDetent,
   usePhoneViewport,
-  useSheetInsets,
+  useSheetTopInset,
   useSpringSheet,
 } from '../hooks/useSpringSheet';
 import {
@@ -17,8 +17,8 @@ import {
   RouteCategoryKey,
   RouteCategoryState,
 } from '../data/timelineData';
-
-export type VantagePreset = 'orbital' | 'regional' | 'closeup';
+import type { VantagePreset } from '../utils/cameraVantage';
+import type { ShareOutcome } from '../utils/pwaAndShare';
 
 interface CompassHUDProps {
   event: HistoricalEvent;
@@ -76,8 +76,8 @@ interface CompassHUDProps {
   vantagePreset?: VantagePreset;
   /** The altitude controls appear only when this is set. */
   onChangeVantagePreset?: (preset: VantagePreset) => void;
-  /** Replaces the built-in system share sheet and copy-link button */
-  onShare?: () => void;
+  /** Shares the current view. The Share button then says if the link was copied. */
+  onShare: () => Promise<ShareOutcome>;
 }
 
 const ROUTE_CATEGORY_ITEMS: {
@@ -301,14 +301,14 @@ const PhoneExploreSheet: React.FC<{
   const [detent, setOwnDetent] = useState<MobileSheetDetent>('peek');
   const frameRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const insets = useSheetInsets(frameRef);
+  const topInsetPx = useSheetTopInset(frameRef);
   const { sheetRef, handleProps, setDetent, isDragging, backdropOpacity } = useSpringSheet({
     detent,
     onDetentChange: setOwnDetent,
     peekHeight: 0,
     halfRatio: 0.88,
     fullRatio: 0.88,
-    topInsetPx: insets.top,
+    topInsetPx,
     scrollRef,
     onRest: (settled) => {
       if (settled === 'peek') onClosed(Boolean(sheetRef.current?.contains(document.activeElement)));
@@ -443,13 +443,14 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
   const [isExploreOpen, setIsExploreOpen] = useState(false);
   const [ownVantage, setOwnVantage] = useState<VantagePreset>('orbital');
   const exploreButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [shareOutcome, setShareOutcome] = useState<ShareOutcome | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const accent = event.atmosphere.lightAccent;
 
   const enabledRouteCount = Object.values(routeCategories).filter(Boolean).length;
   const allRoutesEnabled = enabledRouteCount === ROUTE_CATEGORY_ITEMS.length;
-  const is3DTilted = pitch > 20;
+  // The same limit as `toggleTilt` on the globe, so the label shows what a press will change.
+  const is3DTilted = pitch > 25;
 
   useEffect(() => {
     if (!isLayersOpen) return;
@@ -472,31 +473,11 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
     };
   }, [isLayersOpen]);
 
-  const copyLink = () => {
-    if (!navigator.clipboard) return;
-    navigator.clipboard
-      .writeText(window.location.href)
-      .then(() => {
-        setCopiedLink(true);
-        window.setTimeout(() => setCopiedLink(false), 1800);
-      })
-      .catch(() => {});
-  };
-
-  /** Phones prefer the system share sheet, and copy the link if there is none. */
-  const shareFromPhone = () => {
-    if (onShare) {
-      onShare();
-    } else if (navigator.share) {
-      navigator
-        .share({ title: `${event.title} · Atlas of Eras`, url: window.location.href })
-        .catch((err: unknown) => {
-          // Closing the share sheet is not a failure.
-          if (!(err instanceof DOMException && err.name === 'AbortError')) copyLink();
-        });
-    } else {
-      copyLink();
-    }
+  const share = async () => {
+    const outcome = await onShare();
+    if (outcome === 'shared') return;
+    setShareOutcome(outcome);
+    window.setTimeout(() => setShareOutcome(null), 1800);
   };
 
   const vantage = vantagePreset ?? ownVantage;
@@ -912,18 +893,22 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
                     </div>
                   </section>
 
+                  <button
+                    type="button"
+                    onClick={share}
+                    className="min-h-12 w-full cursor-pointer rounded-2xl border border-[#5CE1E6]/50 bg-[#5CE1E6]/15 text-sm font-bold text-[#CFF6F8] transition duration-100 active:scale-[0.98] active:bg-[#5CE1E6]/30"
+                  >
+                    {shareOutcome === 'copied'
+                      ? '✓ Link Copied'
+                      : shareOutcome === 'failed'
+                      ? 'Couldn’t Copy the Link'
+                      : '📤 Share This Era'}
+                  </button>
+
                   <section>
                     <h3 className={`mb-2 ${PHONE_SECTION_TITLE}`}>Map Style & Layers</h3>
                     {layerSettings}
                   </section>
-
-                  <button
-                    type="button"
-                    onClick={shareFromPhone}
-                    className="min-h-12 w-full cursor-pointer rounded-2xl border border-[#5CE1E6]/50 bg-[#5CE1E6]/15 text-sm font-bold text-[#CFF6F8] transition duration-100 active:scale-[0.98] active:bg-[#5CE1E6]/30"
-                  >
-                    {copiedLink ? '✓ Link Copied' : '📤 Share This Era'}
-                  </button>
                 </div>
               );
             }}
@@ -1071,11 +1056,11 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
             onClick={() => setIsLayersOpen((v) => !v)}
           />
           <ActionPill
-            icon={copiedLink ? '✓' : '🔗'}
-            label={copiedLink ? 'Copied' : 'Share'}
+            icon={shareOutcome === 'copied' ? '✓' : shareOutcome === 'failed' ? '✕' : '🔗'}
+            label={shareOutcome === 'copied' ? 'Copied' : shareOutcome === 'failed' ? 'Failed' : 'Share'}
             title="Copy shareable link to this chapter & year"
-            isActive={copiedLink}
-            onClick={onShare ?? copyLink}
+            isActive={shareOutcome === 'copied'}
+            onClick={share}
           />
           <ActionPill
             icon="⌖"
