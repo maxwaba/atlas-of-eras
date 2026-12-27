@@ -317,7 +317,7 @@ const PhoneExploreSheet: React.FC<{
   const close = () => setDetent('peek');
 
   useEffect(() => {
-    setDetent('half');
+    setOwnDetent('half');
     sheetRef.current?.focus({ preventScroll: true });
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setDetent('peek');
@@ -804,18 +804,18 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
               };
               return (
                 <div className="space-y-5">
-                  {onChangeVantagePreset && (
-                    <section>
-                      <div className="flex items-center justify-between">
-                        <h3 className={PHONE_SECTION_TITLE}>Earth Perspective</h3>
-                        <button
-                          type="button"
-                          onClick={onResetNorth}
-                          className="min-h-10 cursor-pointer px-2 text-[11px] font-semibold text-[#F4C430] active:text-white"
-                        >
-                          Face north
-                        </button>
-                      </div>
+                  <section>
+                    <div className="flex items-center justify-between">
+                      <h3 className={PHONE_SECTION_TITLE}>Earth Perspective</h3>
+                      <button
+                        type="button"
+                        onClick={onResetNorth}
+                        className="min-h-10 cursor-pointer px-2 text-[11px] font-semibold text-[#F4C430] active:text-white"
+                      >
+                        Face north
+                      </button>
+                    </div>
+                    {onChangeVantagePreset && (
                       <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white/5 p-1">
                         {VANTAGE_PRESETS.map((preset) => (
                           <button
@@ -841,8 +841,8 @@ export const CompassHUD: React.FC<CompassHUDProps> = React.memo(({
                           </button>
                         ))}
                       </div>
-                    </section>
-                  )}
+                    )}
+                  </section>
 
                   <section className="grid grid-cols-2 gap-2">
                     <FeatureCard
