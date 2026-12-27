@@ -36,6 +36,7 @@ import {
   generationColor,
   getAncestryCamera,
   getEventPlace,
+  getExtent,
   greatCircleArc,
   groupByBirthplace,
   isBornBy,
@@ -239,6 +240,8 @@ const MAP_RATIO = 2;
 /** Tenths of a degree. Narrower views would show a blank map with no coast in it. */
 const MIN_MAP_WIDTH = 340;
 const LABEL_HEIGHT = 17;
+/** More than a map of this size can fit. */
+const MAX_LABELS = 80;
 
 interface MapView {
   x: number;
@@ -257,11 +260,8 @@ interface MapFrame {
 function frameTrace(trace: AncestryTrace): MapFrame {
   const places = trace.nodes.flatMap(({ place }) => place ?? []);
   const arcs = trace.legs.map((leg) => greatCircleArc(leg.from, leg.to, leg.bow));
-  const longitudes = arcs.flat().map(([lng]) => lng);
-  const anchor =
-    longitudes.length > 0
-      ? (Math.min(...longitudes) + Math.max(...longitudes)) / 2
-      : (places[0]?.lng ?? 0);
+  const [west, east] = getExtent(arcs.flat().map(([lng]) => lng));
+  const anchor = arcs.length > 0 ? (west + east) / 2 : (places[0]?.lng ?? 0);
   const shift = (lng: number) => lng + 360 * Math.round((anchor - lng) / 360);
   const points: LngLat[] = places.map((place) => [shift(place.lng), place.lat]);
   for (const arc of arcs) {
@@ -269,9 +269,8 @@ function frameTrace(trace: AncestryTrace): MapFrame {
     for (const [lng, lat] of arc) points.push([lng + offset, lat]);
   }
   if (points.length === 0) points.push([-30, 30]);
-  const xs = points.map(([lng]) => lng * 10);
-  const ys = points.map(([, lat]) => -lat * 10);
-  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [left, right] = getExtent(points.map(([lng]) => lng * 10));
+  const [top, bottom] = getExtent(points.map(([, lat]) => -lat * 10));
   const width = Math.min(3600, Math.max(MIN_MAP_WIDTH, (right - left) * 1.22, (bottom - top) * 1.35 * MAP_RATIO));
   const height = width / MAP_RATIO;
   return {
@@ -313,7 +312,7 @@ function placeLabels(
 ): Map<string, Box> {
   const taken: Box[] = markers.map(({ x, y }) => ({ left: x - 5, top: y - 5, width: 10, height: 10 }));
   const placed = new Map<string, Box>();
-  markers.forEach(({ key, label, x, y }, i) => {
+  markers.slice(0, MAX_LABELS).forEach(({ key, label, x, y }, i) => {
     const size = { width: label.length * 6.9 + 4, height: LABEL_HEIGHT };
     const middle = y - LABEL_HEIGHT / 2;
     const centered = Math.max(2, Math.min(width - 2 - size.width, x - size.width / 2));
@@ -365,22 +364,26 @@ const MigrationMap: React.FC<{
     height
   );
 
+  const paths = useMemo(
+    () =>
+      trace.legs.flatMap((leg) => {
+        const progress = legProgress(leg, year);
+        if (progress === 0) return [];
+        const middle = greatCircleArc(leg.from, leg.to, leg.bow, 0.5).pop()?.[0] ?? leg.from.lng;
+        const offset = shift(middle) - middle;
+        const d = greatCircleArc(leg.from, leg.to, leg.bow, progress)
+          .map(([lng, lat], i) => `${i === 0 ? 'M' : 'L'}${((lng + offset) * 10).toFixed(1)} ${(-lat * 10).toFixed(1)}`)
+          .join('');
+        const isUncertain =
+          leg.isBridged || [leg.from, leg.to].some((p) => p.isApproximate || p.precision !== 'town');
+        return [{ leg, d, isUncertain }];
+      }),
+    [trace, year, shift]
+  );
   // The oldest moves come first, so that nearer generations draw on top of them.
-  const paths = [...trace.legs]
+  const orderedPaths = [...paths]
     .reverse()
-    .sort((a, b) => Number(isSelectedLeg(a)) - Number(isSelectedLeg(b)))
-    .flatMap((leg) => {
-      const progress = legProgress(leg, year);
-      if (progress === 0) return [];
-      const full = greatCircleArc(leg.from, leg.to, leg.bow);
-      const offset = shift(full[full.length >> 1][0]) - full[full.length >> 1][0];
-      const d = greatCircleArc(leg.from, leg.to, leg.bow, progress)
-        .map(([lng, lat], i) => `${i === 0 ? 'M' : 'L'}${((lng + offset) * 10).toFixed(1)} ${(-lat * 10).toFixed(1)}`)
-        .join('');
-      const isUncertain =
-        leg.isBridged || [leg.from, leg.to].some((p) => p.isApproximate || p.precision !== 'town');
-      return [{ leg, d, isUncertain }];
-    });
+    .sort((a, b) => Number(isSelectedLeg(a.leg)) - Number(isSelectedLeg(b.leg)));
 
   return (
     <div
@@ -408,7 +411,7 @@ const MigrationMap: React.FC<{
               vectorEffect="non-scaling-stroke"
             />
           ))}
-        {paths.map(({ leg, d, isUncertain }) => (
+        {orderedPaths.map(({ leg, d, isUncertain }) => (
           <path
             key={leg.id}
             d={d}
@@ -912,7 +915,7 @@ const TimelineToggle: React.FC<{
   onSelectYear?: (year: number) => void;
 }> = ({ trace, isOn, onToggle, selectedYear, onSelectYear }) => {
   const years = trace.nodes.flatMap(({ birthYear }) => birthYear ?? []);
-  const [first, last] = [Math.min(...years), Math.max(...years)];
+  const [first, last] = getExtent(years);
   if (selectedYear === undefined || years.length === 0) return null;
   return (
     <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5">

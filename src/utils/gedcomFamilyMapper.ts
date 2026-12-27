@@ -922,7 +922,10 @@ function getGazetteer(): Gazetteer {
     };
     size += 1;
     if (code) byCode.set(code, full);
-    for (const key of new Set(names.map(foldPlaceName))) {
+    // `MAR` is Morocco, but `Viña del Mar` isn't, so codes only match in capitals.
+    const isCode = (name: string) => entry.kind !== 'town' && /^[A-Z]{3}$/.test(name) && name !== 'USA';
+    for (const name of names.filter(isCode)) byCode.set(name, full);
+    for (const key of new Set(names.filter((name) => !isCode(name)).map(foldPlaceName))) {
       const others = byName.get(key);
       if (others) others.push(full);
       else byName.set(key, [full]);
@@ -981,7 +984,7 @@ interface PlaceToken {
 
 function matchToken(text: string, canBeCode: boolean): PlaceToken {
   const { byName, byCode } = getGazetteer();
-  if (canBeCode && /^[A-Z]{2}$/.test(text)) {
+  if (canBeCode && /^[A-Z]{2,3}$/.test(text)) {
     // `DE` is Delaware or Germany, so keep both and let the rest of the text decide.
     const matches = [`US-${text}`, `CA-${text}`, text].flatMap((code) => byCode.get(code) ?? []);
     if (matches.length > 0) return { text, matches, isCounty: false };
@@ -1651,6 +1654,17 @@ const EARTH_RADIUS_KM = 6371;
 const RADIANS = Math.PI / 180;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
+/** Lowest and highest value. `Math.min(...values)` overflows the stack on a large tree. */
+export function getExtent(values: Iterable<number>): [min: number, max: number] {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of values) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  return [min, max];
+}
+
 interface LatLng {
   lat: number;
   lng: number;
@@ -1962,17 +1976,22 @@ function circleRing({ lat, lng }: LatLng, radiusKm: number): LngLat[] {
 
 const placeKey = ({ lat, lng }: LatLng) => `${lat.toFixed(2)},${lng.toFixed(2)}`;
 
+const MAX_MARKER_KM = 32;
+const MARKER_SPACING_SHARE = 0.16;
+
 /** Marker sizes in kilometers: smaller where birthplaces crowd together. */
 function markerRadii(nodes: AncestorNode[]): Map<string, number> {
   const places = new Map<string, GeocodedPlace>();
   for (const { place } of nodes) if (place) places.set(placeKey(place), place);
   const radii = new Map<string, number>();
   for (const [key, place] of places) {
-    let nearest = Infinity;
+    let nearest = MAX_MARKER_KM / MARKER_SPACING_SHARE;
     for (const [otherKey, other] of places) {
-      if (otherKey !== key) nearest = Math.min(nearest, distanceKm(place, other));
+      // A degree of latitude is about 111 km. This skips most pairs in a large tree.
+      if (otherKey === key || Math.abs(other.lat - place.lat) * 111 > nearest) continue;
+      nearest = Math.min(nearest, distanceKm(place, other));
     }
-    radii.set(key, clamp(nearest * 0.16, 1.5, 32));
+    radii.set(key, clamp(nearest * MARKER_SPACING_SHARE, 1.5, MAX_MARKER_KM));
   }
   return radii;
 }
@@ -2069,7 +2088,7 @@ export function buildPersonalGedcomGlobeGeoJSON(
     });
     const [nearest] = people;
     const years = people.flatMap((p) => p.birthYear ?? []);
-    const [from, to] = [Math.min(...years), Math.max(...years)];
+    const [from, to] = getExtent(years);
     const span = years.length === 0 ? '' : from === to ? formatGedcomYear(from) : `${formatGedcomYear(from)}–${formatGedcomYear(to)}`;
     // The globe's font has no emoji.
     const name = nearest.individual.name.replace(/\p{Extended_Pictographic}/gu, '').trim();
@@ -2131,7 +2150,7 @@ export function getAncestryCamera(
     const step = 0.5 / (i + 1);
     center = toLatLng([0, 1, 2].map((k) => c[k] + (f[k] - c[k]) * step) as Vector);
   }
-  const radius = Math.max(...places.map((place) => distanceKm(center, place)));
+  const [, radius] = getExtent(places.map((place) => distanceKm(center, place)));
   const degrees = Math.max(0.35, radius / EARTH_RADIUS_KM / RADIANS);
   // A world of 512 px at zoom 0 spans 360 degrees.
   const zoom = Math.log2((0.38 * viewportPx * 360) / (512 * degrees));
@@ -2365,9 +2384,6 @@ export const SAMPLE_ATLANTIC_NEW_MEXICO_GEDCOM = `0 HEAD
 1 RESI
 2 DATE 1909
 2 PLAC Albuquerque, Bernalillo, New Mexico Territory, USA
-1 DEAT
-2 DATE 21 NOV 1951
-2 PLAC Albuquerque, Bernalillo, New Mexico, USA
 1 FAMC @F2@
 1 FAMS @F1@
 0 @I3@ INDI
@@ -2376,9 +2392,6 @@ export const SAMPLE_ATLANTIC_NEW_MEXICO_GEDCOM = `0 HEAD
 1 BIRT
 2 DATE 8 DEC 1889
 2 PLAC Chimayó, Rio Arriba, New Mexico Territory, USA
-1 DEAT
-2 DATE 1974
-2 PLAC Albuquerque, Bernalillo, New Mexico, USA
 1 FAMC @F3@
 1 FAMS @F1@
 0 @I4@ INDI
@@ -2405,9 +2418,6 @@ export const SAMPLE_ATLANTIC_NEW_MEXICO_GEDCOM = `0 HEAD
 1 IMMI
 2 DATE 1878
 2 PLAC Port of Galveston, Texas, USA
-1 DEAT
-2 DATE 1931
-2 PLAC Galveston, TX
 1 FAMS @F2@
 0 @I6@ INDI
 1 NAME Juan Nepomuceno /Salcedo/
@@ -2415,9 +2425,6 @@ export const SAMPLE_ATLANTIC_NEW_MEXICO_GEDCOM = `0 HEAD
 1 BIRT
 2 DATE 16 MAY 1856
 2 PLAC Chimayó, Santa Fe, New Mexico Territory, USA
-1 DEAT
-2 DATE 1927
-2 PLAC Chimayo, Rio Arriba County, New Mexico
 1 FAMC @F5@
 1 FAMS @F3@
 0 @I7@ INDI
@@ -2426,9 +2433,6 @@ export const SAMPLE_ATLANTIC_NEW_MEXICO_GEDCOM = `0 HEAD
 1 CHR
 2 DATE 4 JUL 1862
 2 PLAC San Felipe de Neri de Albuquerque, New Mexico Territory
-1 DEAT
-2 DATE 1940
-2 PLAC Chimayo, Rio Arriba County, New Mexico
 1 FAMS @F3@
 0 @I8@ INDI
 1 NAME Dietrich /Behrens/
