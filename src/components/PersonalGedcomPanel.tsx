@@ -1073,7 +1073,7 @@ const PlaceLookup: React.FC<{
 
 const PrivacyBadge: React.FC = () => (
   <p className="rounded-xl border border-[#34D399]/40 bg-[#34D399]/10 px-3 py-2 font-sans text-[13.5px] font-semibold leading-snug text-[#A7F3D0]">
-    🔒 100% Private In-Browser — Never leaves your device
+    🔒 100% Private In-Browser — Your file never leaves your device
   </p>
 );
 

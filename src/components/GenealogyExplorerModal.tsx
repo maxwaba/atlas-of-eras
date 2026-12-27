@@ -2648,7 +2648,7 @@ const GenealogyPanel: React.FC<{
               aria-controls={`${id}-panel`}
               tabIndex={t.id === tab ? 0 : -1}
               onClick={() => onChangeTab(t.id)}
-              className={`min-h-[46px] shrink-0 snap-start whitespace-nowrap border-b-2 px-3.5 font-sans text-[14.5px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#5CE1E6] ${
+              className={`min-h-[46px] shrink-0 snap-start whitespace-nowrap border-b-2 px-3 font-sans text-[14.5px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#5CE1E6] ${
                 t.id === tab
                   ? 'border-[#F4C430] text-[#F4C430]'
                   : 'border-transparent text-[#E8DFCA]/70 hover:text-white'

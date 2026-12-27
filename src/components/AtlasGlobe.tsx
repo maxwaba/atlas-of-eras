@@ -107,7 +107,12 @@ export interface FlyToCameraTarget {
   zoom: number;
   pitch?: number;
   bearing?: number;
+  /** Centers the target in the space beside the open story drawer, for views that span the globe */
+  besideDrawer?: boolean;
 }
+
+/** Right edge of the story drawer where it opens on larger screens */
+const STORY_DRAWER_EDGE_PX = 460;
 
 /** Historical map overlay: polygons, corridors & labels styled by feature properties */
 export interface CustomOverlayGeoJSON {
@@ -115,7 +120,7 @@ export interface CustomOverlayGeoJSON {
   polygons: FeatureCollection;
   /** Reads `color`, `width`, `opacity`, `glow` (default true), and `dashed` or `lineStyle: 'dashed'` */
   lines: FeatureCollection;
-  /** Reads `label` (or `name` / `title`), `color`, `size` */
+  /** Reads `label` (or `name` / `title`), `color`, `size`, and `dotRadius` for a dot above the label */
   labels: FeatureCollection;
 }
 
@@ -136,6 +141,8 @@ interface AtlasGlobeProps {
   onOpenEmpireExhibit?: (empire: 'aztec' | 'inca' | 'systems') => void;
   activeSubStageId?: string | null;
   onSelectSubStage?: (stageId: string | null) => void;
+  /** Leaves out the card of the active stage, whose route stays on the globe */
+  hideSubStageCard?: boolean;
   isDrawerCollapsed?: boolean;
   /** Space the timeline and the story sheet at `peek` take on phones, below the route card */
   phoneBottomInsetPx?: number;
@@ -1101,6 +1108,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       onOpenEmpireExhibit,
       activeSubStageId = null,
       onSelectSubStage,
+      hideSubStageCard = false,
       isDrawerCollapsed = false,
       phoneBottomInsetPx = 0,
       onInspectRoute,
@@ -1460,13 +1468,17 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           essential: true,
         });
       },
-      flyToCamera: ({ lng, lat, zoom, pitch, bearing }: FlyToCameraTarget) => {
+      flyToCamera: ({ lng, lat, zoom, pitch, bearing, besideDrawer }: FlyToCameraTarget) => {
         const map = mapRef.current;
         if (!map) return;
         closeAllPopups();
+        const isDrawerBeside = !isDrawerCollapsedRef.current && window.innerWidth >= 768;
         map.flyTo({
           center: [lng, lat],
           zoom,
+          ...(besideDrawer && {
+            padding: { left: isDrawerBeside ? STORY_DRAWER_EDGE_PX : 0, right: 0 },
+          }),
           pitch: Math.min(
             pitch ?? map.getPitch(),
             VANTAGE_TILT[vantagePresetRef.current]
@@ -2388,6 +2400,18 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           firstSymbolId
         );
         map.addLayer({
+          id: 'custom-overlay-labels-dot',
+          type: 'circle',
+          source: 'custom-overlay-labels',
+          filter: ['has', 'dotRadius'],
+          paint: {
+            'circle-radius': ['get', 'dotRadius'],
+            'circle-color': ['coalesce', ['get', 'color'], '#FFF6E0'],
+            'circle-stroke-width': 2.5,
+            'circle-stroke-color': '#080E1A',
+          },
+        });
+        map.addLayer({
           id: 'custom-overlay-labels-text',
           type: 'symbol',
           source: 'custom-overlay-labels',
@@ -2403,7 +2427,13 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             'text-size': ['coalesce', ['get', 'size'], 11],
             'text-letter-spacing': 0.08,
             'text-max-width': 13,
-            'text-anchor': 'center',
+            'text-anchor': ['case', ['has', 'dotRadius'], 'top', 'center'],
+            'text-offset': [
+              'case',
+              ['has', 'dotRadius'],
+              ['literal', [0, 1]],
+              ['literal', [0, 0]],
+            ],
             'text-allow-overlap': false,
           },
           paint: {
@@ -4752,10 +4782,16 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         {/* =====================================================================
             CAMPAIGN SUB-TIMELINE STAGE STORY & ARCHIVAL IMAGERY CARD (CORTÉS / PIZARRO)
             ===================================================================== */}
-        {hasEntered && activeSubTimeline && activeSubStage && (
+        {hasEntered && activeSubTimeline && activeSubStage && !hideSubStageCard && (
+          // Wide, tall screens keep the mini globe below this card. Narrower ones put the overlay
+          // legend there, so the card gives up height for it when the screen is also short.
           <div
             data-draggable-panel
-            className="pointer-events-auto fixed top-[142px] right-4 z-30 max-h-[335px] w-[338px] md:top-[10.25rem] md:max-h-[300px] overflow-y-auto rounded-2xl border bg-[#080E1A]/95 p-3.5 text-left shadow-2xl backdrop-blur-xl"
+            className={`pointer-events-auto fixed top-[142px] right-4 z-30 max-h-[335px] w-[338px] overflow-y-auto rounded-2xl border bg-[#080E1A]/95 p-3.5 text-left shadow-2xl backdrop-blur-xl md:top-[10.25rem] md:max-h-[300px] xl:[@media(min-height:860px)]:max-h-[min(300px,calc(100dvh_-_var(--timeline-height,11rem)_-_11.75rem_-_194px))] ${
+              customOverlayGeoJSON
+                ? 'md:max-xl:[@media(max-height:859px)]:max-h-[220px]'
+                : ''
+            }`}
             style={{
               ...subStageDrag.panelStyle,
               borderColor: `${activeSubStage.color}99`,

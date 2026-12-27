@@ -1176,14 +1176,11 @@ export function buildCoordinatePinGeoJSON(
     ? [...ring, [ring[RING_STEPS][0], pole], [ring[0][0], pole], ring[0]]
     : ring;
 
-  const addPolygon = (id: string, opacity: number, outline: LngLat[]) =>
-    overlay.polygons.features.push({
-      type: 'Feature',
-      properties: { ...base, id, opacity },
-      geometry: { type: 'Polygon', coordinates: [outline] },
-    });
-  addPolygon('radius', 0.1, disc);
-  addPolygon('pin', 0.95, geodesicRing(lng, pin.lat, radiusKm * 0.025));
+  overlay.polygons.features.push({
+    type: 'Feature',
+    properties: { ...base, id: 'radius', opacity: 0.1 },
+    geometry: { type: 'Polygon', coordinates: [disc] },
+  });
 
   for (const coordinates of splitAtAntimeridian(ring)) {
     overlay.lines.features.push({
@@ -1198,6 +1195,7 @@ export function buildCoordinatePinGeoJSON(
       ...base,
       label: `${formatCoordinate(lng, pin.lat)}\nWithin ${radiusKm.toLocaleString('en-US')} km`,
       size: 12,
+      dotRadius: 7,
     },
     geometry: { type: 'Point', coordinates: [lng, pin.lat] },
   });

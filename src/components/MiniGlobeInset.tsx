@@ -8,6 +8,8 @@ interface MiniGlobeInsetProps {
   accentColor: string;
   regionLabel: string;
   onRecenter: () => void;
+  /** The campaign stage card is open above, which leaves no room for the inset on short or narrow screens */
+  isBelowStageCard?: boolean;
 }
 
 /** Simplified continental outlines [lng, lat] for lightweight orthographic rendering */
@@ -86,6 +88,7 @@ export const MiniGlobeInset: React.FC<MiniGlobeInsetProps> = ({
   accentColor,
   regionLabel,
   onRecenter,
+  isBelowStageCard = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isVisible = zoom >= 4.5;
@@ -243,7 +246,7 @@ export const MiniGlobeInset: React.FC<MiniGlobeInsetProps> = ({
         isVisible
           ? 'translate-y-0 opacity-100'
           : 'pointer-events-none translate-y-4 opacity-0'
-      }`}
+      } ${isBelowStageCard ? 'md:max-xl:hidden xl:[@media(max-height:859px)]:hidden' : ''}`}
       style={{
         ...panelStyle,
         borderColor: `${accentColor}44`,

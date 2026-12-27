@@ -531,7 +531,7 @@ export default function App() {
   const handlePlotLineage = useCallback(
     (overlay: LineageOverlay | null, qid: string | null) => {
       setLineagePlot(overlay && qid ? { qid, overlay } : null);
-      if (overlay?.flyTarget) handleFlyToCamera(overlay.flyTarget);
+      if (overlay?.flyTarget) handleFlyToCamera({ ...overlay.flyTarget, besideDrawer: true });
     },
     [handleFlyToCamera]
   );
@@ -539,7 +539,7 @@ export default function App() {
   const handlePlotDna = useCallback(
     (plot: AncientDnaPlot | null) => {
       setDnaPlot(plot);
-      if (plot) handleFlyToCamera(plot.flyTarget);
+      if (plot) handleFlyToCamera({ ...plot.flyTarget, besideDrawer: true });
     },
     [handleFlyToCamera]
   );
@@ -554,7 +554,7 @@ export default function App() {
   const handlePlotFamily = useCallback(
     (geojson: CustomOverlayGeoJSON | null, camera?: FlyToCameraTarget) => {
       setFamilyOverlay(geojson);
-      if (camera) handleFlyToCamera(camera);
+      if (camera) handleFlyToCamera({ ...camera, besideDrawer: true });
     },
     [handleFlyToCamera]
   );
@@ -956,6 +956,7 @@ export default function App() {
         onOpenEmpireExhibit={handleOpenEmpireExhibit}
         activeSubStageId={activeSubStageId}
         onSelectSubStage={setActiveSubStageId}
+        hideSubStageCard={isPhone && playingEpisode !== null}
         isDrawerCollapsed={(isPhone ? mobileDetent === 'peek' : isDrawerCollapsed) || isPlayback}
         phoneBottomInsetPx={timelineHeight + SHEET_PEEK_HEIGHT_PX}
         onInspectRoute={handleInspectRoute}
@@ -1151,13 +1152,17 @@ export default function App() {
             accentColor={activeEvent.atmosphere.lightAccent}
             regionLabel={activeEvent.region}
             onRecenter={handleRecenter}
+            isBelowStageCard={activeSubStageId !== null}
           />
 
           {/* What is drawn on the globe: under the top bar on phones, under the camera controls on larger screens */}
           <div
             className={`pointer-events-none fixed top-[calc(max(0.5rem,env(safe-area-inset-top))+3.65rem)] left-1/2 z-20 flex w-max max-w-[calc(100vw-1.25rem)] -translate-x-1/2 flex-col items-center gap-1.5 md:top-[9.5rem] md:right-4 md:left-auto md:w-[19rem] md:translate-x-0 md:items-stretch ${
-              // The campaign stage card opens in the same corner, so make room beside it.
-              activeSubStageId ? 'xl:right-[22.5rem]' : ''
+              // The campaign stage card opens in the same corner, so make room beside it, or below it
+              // on narrower screens. Its height there comes from `AtlasGlobe`.
+              activeSubStageId
+                ? 'md:max-xl:top-[calc(10.75rem+300px)] md:max-xl:max-h-[calc(100dvh_-_var(--timeline-height,11rem)_-_12.25rem_-_300px)] md:max-xl:overflow-y-auto md:max-xl:[@media(max-height:859px)]:top-[calc(10.75rem+220px)] md:max-xl:[@media(max-height:859px)]:max-h-[calc(100dvh_-_var(--timeline-height,11rem)_-_12.25rem_-_220px)] xl:right-[22.5rem]'
+                : ''
             }`}
           >
             {activeMigrationRouteId && (
