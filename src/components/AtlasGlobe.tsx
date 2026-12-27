@@ -4659,7 +4659,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         {hasEntered && activeSubTimeline && activeSubStage && (
           <div
             data-draggable-panel
-            className="pointer-events-auto fixed top-[142px] right-4 z-30 md:top-[10.25rem] max-h-[335px] w-[338px] overflow-y-auto rounded-2xl border bg-[#080E1A]/95 p-3.5 text-left shadow-2xl backdrop-blur-xl"
+            className="pointer-events-auto fixed top-[142px] right-4 z-30 max-h-[335px] w-[338px] md:top-[10.25rem] md:max-h-[300px] overflow-y-auto rounded-2xl border bg-[#080E1A]/95 p-3.5 text-left shadow-2xl backdrop-blur-xl"
             style={{
               ...subStageDrag.panelStyle,
               borderColor: `${activeSubStage.color}99`,
@@ -5052,7 +5052,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             {selectedHotspot && (
               <div
                 data-draggable-panel
-                className="pointer-events-auto fixed top-[142px] right-4 z-30 md:top-[10.25rem] w-[320px] rounded-2xl border bg-[#080E1A]/95 p-3.5 text-left shadow-2xl backdrop-blur-xl"
+                className="pointer-events-auto fixed top-[142px] right-4 z-30 w-[320px] md:top-[10.25rem] rounded-2xl border bg-[#080E1A]/95 p-3.5 text-left shadow-2xl backdrop-blur-xl"
                 style={{
                   ...hispSpotDrag.panelStyle,
                   borderColor: `${selectedHotspot.color}99`,
