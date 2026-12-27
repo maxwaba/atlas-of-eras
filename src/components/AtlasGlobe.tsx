@@ -55,6 +55,14 @@ import {
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
 import { wikiArticleUrl } from '../utils/wikiAutoLinker';
 import {
+  computeYearDrivenTarget,
+  resolveVantageCamera,
+  toCameraOptions,
+  VANTAGE_TILT,
+  VantageCamera,
+  VantagePreset,
+} from '../utils/cameraVantage';
+import {
   PerformanceTier,
   usePerformanceProfile,
 } from '../hooks/usePerformanceProfile';
@@ -131,6 +139,8 @@ interface AtlasGlobeProps {
   terrainEnabled?: boolean;
   recenterTick?: number;
   cameraNavTick?: number;
+  /** Camera altitude for chapters and year changes; a new value moves the live camera */
+  vantagePreset?: VantagePreset;
   onCameraMove?: (telemetry: CameraTelemetry) => void;
   onActiveShipCountChange?: (count: number) => void;
   customOverlayGeoJSON?: CustomOverlayGeoJSON | null;
@@ -143,10 +153,11 @@ interface AtlasGlobeProps {
   performanceTier?: PerformanceTier;
 }
 
-interface HoveredRouteInfo {
-  x: number;
-  y: number;
+/** What the hover tooltip and the pinned card show about a route and its vessel */
+interface RouteInfo {
   routeId: string;
+  /** Chapter that owns the route, as an index into `events` */
+  eventIndex: number;
   routeName: string;
   corridor: string;
   explorer: string;
@@ -162,6 +173,11 @@ interface HoveredRouteInfo {
   isSeaLane: boolean;
   imageUrl: string;
   imageTitle: string;
+}
+
+interface HoveredRouteInfo extends RouteInfo {
+  x: number;
+  y: number;
 }
 
 /** The single pulsing DOM beacon (active chapter only); every other chapter is a GPU circle */
@@ -186,7 +202,6 @@ interface ActiveComet {
 
 interface ManagedShip {
   marker: Marker;
-  popup: Popup;
   coords: [number, number][];
   segLengths: number[];
   totalLength: number;
@@ -213,6 +228,29 @@ const IS_DASHED_OVERLAY_LINE: FilterSpecification = [
   ['==', ['get', 'dashed'], true],
   ['==', ['get', 'lineStyle'], 'dashed'],
 ];
+
+/** Slow globe turn behind the title screen */
+const getIntroCamera = (isMobile: boolean) => ({
+  zoom: isMobile ? 1.45 : 1.75,
+  pitch: 14,
+  bearing: 0,
+});
+
+const HISPANIOLA_CHAPTER_ID = 'conquest-of-hispaniola-1493';
+/** Farther out, the infographic's callouts cover the island and each other */
+const HISPANIOLA_CHIPS_MIN_ZOOM = 4.8;
+
+/** Width and height of a photo pin's card before scaling, and the height of its stem */
+const PHOTO_CARD = { width: 104, height: 104, gap: 8, stem: 20 };
+
+/** Year changes closer together than this are one continuous scrub */
+const SCRUB_GAP_MS = 140;
+/** Pause after the reader lets go of the globe before year changes may move it */
+const POINTER_COOLDOWN_MS = 250;
+/** Tilt changes smaller than this come from pinching or rotating, not from tilting */
+const MANUAL_TILT_DEG = 4;
+/** How much of the reader's own zoom carries over to year changes */
+const MAX_ZOOM_BIAS = 1.5;
 
 const EMPTY_FEATURES: FeatureCollection = {
   type: 'FeatureCollection',
@@ -614,8 +652,41 @@ function getVesselClassLabel(kind?: VesselKind): string {
   return '⛵ Ship Type';
 }
 
+/** Reads a route feature's properties, which MapLibre returns untyped */
+function readRouteInfo(p: Record<string, unknown>): RouteInfo {
+  return {
+    routeId: String(p.routeId || ''),
+    eventIndex: Number(p.eventIndex ?? -1),
+    routeName: String(p.routeName || ''),
+    corridor: String(p.corridor || ''),
+    explorer: String(p.explorer || ''),
+    vesselName: String(p.vesselName || ''),
+    shipClass: String(p.shipClass || ''),
+    rigSummary: String(p.rigSummary || ''),
+    shipClassColor: String(p.shipClassColor || '#F4C430'),
+    shipClassLabel: String(p.shipClassLabel || getVesselClassLabel()),
+    cargo: String(p.cargo || ''),
+    powerLabel: String(p.powerLabel || ''),
+    yearDisplay: String(p.yearDisplay || ''),
+    color: String(p.color || '#F4C430'),
+    isSeaLane: Boolean(p.isSeaLane),
+    imageUrl: String(p.imageUrl || ''),
+    imageTitle: String(p.imageTitle || ''),
+  };
+}
+
+function highlightRoute(map: MapLibreMap, routeId: string) {
+  if (!map.getLayer('routes-hover-highlight')) return;
+  map.setFilter('routes-hover-highlight', ['==', ['get', 'routeId'], routeId]);
+}
+
 /** Computes a cinematic 3D camera framing for any clicked route line */
-function flyCameraToRoute(map: MapLibreMap, route: RouteLine) {
+function flyCameraToRoute(
+  map: MapLibreMap,
+  route: RouteLine,
+  preset: VantagePreset,
+  isMobile: boolean
+) {
   const pts = route.coordinates;
   if (pts.length === 0) return;
 
@@ -647,10 +718,14 @@ function flyCameraToRoute(map: MapLibreMap, route: RouteLine) {
   else targetZoom = 12.6;
 
   map.flyTo({
-    center: [mid.lng, mid.lat],
-    zoom: targetZoom,
-    pitch: targetZoom >= 3.5 ? 50 : 38,
-    bearing: Math.max(-28, Math.min(28, mid.headingDeg * 0.2)),
+    ...toCameraOptions({
+      center: [mid.lng, mid.lat],
+      // A phone shows about a quarter of the width, and the route card covers its lower half
+      zoom: isMobile ? Math.max(1.45, targetZoom - 1.5) : targetZoom,
+      pitch: Math.min(targetZoom >= 3.5 ? 50 : 38, VANTAGE_TILT[preset]),
+      bearing: Math.max(-28, Math.min(28, mid.headingDeg * 0.2)),
+      offset: [0, isMobile ? -window.innerHeight * 0.24 : 0],
+    }),
     speed: 0.9,
     curve: 1.35,
     essential: true,
@@ -1010,6 +1085,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       terrainEnabled: terrainEnabledProp,
       recenterTick = 0,
       cameraNavTick = 0,
+      vantagePreset = 'orbital',
       onCameraMove,
       onActiveShipCountChange,
       customOverlayGeoJSON = null,
@@ -1087,6 +1163,19 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     isPageVisibleRef.current = isPageVisible;
     const maxThreePixelRatioRef = useRef(maxThreePixelRatio);
     maxThreePixelRatioRef.current = maxThreePixelRatio;
+    const isMobileRef = useRef(isMobile);
+    isMobileRef.current = isMobile;
+    const vantagePresetRef = useRef(vantagePreset);
+    vantagePresetRef.current = vantagePreset;
+
+    /** True while a finger or mouse button is down on the globe, and shortly after */
+    const isUserPointerInteractingRef = useRef(false);
+    /** The last view chosen for the reader, to tell their own tilt and zoom apart from it */
+    const autoViewRef = useRef({ zoom: 0, pitch: 0 });
+    const hasManualTiltRef = useRef(false);
+    const zoomBiasRef = useRef(0);
+    /** Year set by a control that also flies the camera, so the year must not move it too */
+    const directedYearRef = useRef<number | null>(null);
 
     const wikiEntriesById = useMemo(() => {
       const byId = new Map<string, SpanishAmericasWikiEntry>();
@@ -1104,6 +1193,10 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     const [hoveredRoute, setHoveredRoute] = useState<HoveredRouteInfo | null>(
       null
     );
+    /** Route or vessel the reader tapped; its card replaces the hover tooltip */
+    const [inspectedRoute, setInspectedRoute] = useState<RouteInfo | null>(null);
+    const inspectedRouteIdRef = useRef('');
+    inspectedRouteIdRef.current = inspectedRoute?.routeId ?? '';
     const [showHispaniolaInfographic, setShowHispaniolaInfographic] =
       useState(true);
     const [selectedHotspotId, setSelectedHotspotId] = useState<string | null>(
@@ -1122,7 +1215,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     const activeSubStage: CampaignSubStage | null =
       activeSubTimeline?.stages.find((s) => s.id === activeSubStageId) ?? null;
     const isHispaniolaChapter =
-      hasEntered && activeEvent?.id === 'conquest-of-hispaniola-1493';
+      hasEntered && activeEvent?.id === HISPANIOLA_CHAPTER_ID;
     const isTrailOfTearsChapter =
       hasEntered && activeEvent?.id === 'trail-of-tears-1830';
     const isAztecTerritoryVisible =
@@ -1146,8 +1239,60 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
 
     const closeAllPopups = () => {
       beaconsRef.current.forEach((b) => b.popup.remove());
-      shipsRef.current.forEach((ship) => ship.popup.remove());
       milestonePopupRef.current?.remove();
+      setInspectedRoute(null);
+    };
+
+    const getChapterView = (event: HistoricalEvent): VantageCamera => {
+      const view = resolveVantageCamera(
+        event.camera,
+        vantagePresetRef.current,
+        isMobileRef.current,
+        event.beaconCoord,
+        isDrawerCollapsedRef.current
+      );
+      // The infographic is laid out around the island and collapses into a pile from orbit
+      if (event.id === HISPANIOLA_CHAPTER_ID) {
+        view.zoom = Math.max(view.zoom, event.camera.zoom - 0.6);
+      }
+      return view;
+    };
+
+    /** Records an automatic view, so later zooming and tilting count as the reader's own */
+    const trackAutoView = ({ zoom, pitch }: VantageCamera, keepsManualTilt = false) => {
+      autoViewRef.current = { zoom, pitch };
+      zoomBiasRef.current = 0;
+      if (!keepsManualTilt) hasManualTiltRef.current = false;
+    };
+
+    /** Notes the tilt a gesture or the 2D/3D button left behind */
+    const noteManualTilt = (pitch: number) => {
+      hasManualTiltRef.current =
+        Math.abs(pitch - autoViewRef.current.pitch) > MANUAL_TILT_DEG;
+    };
+
+    const noteManualZoom = (zoom: number) => {
+      zoomBiasRef.current = Math.max(
+        -MAX_ZOOM_BIAS,
+        Math.min(MAX_ZOOM_BIAS, zoom - autoViewRef.current.zoom)
+      );
+    };
+
+    const inspectRoute = (info: RouteInfo) => {
+      closeAllPopups();
+      hoveredRouteIdRef.current = '';
+      setHoveredRoute(null);
+      setInspectedRoute(info);
+    };
+
+    const frameRoute = (routeId: string) => {
+      const map = mapRef.current;
+      const route = eventsRef.current
+        .flatMap((ev) => ev.routes)
+        .find((r) => r.id === routeId);
+      if (map && route) {
+        flyCameraToRoute(map, route, vantagePresetRef.current, isMobileRef.current);
+      }
     };
 
     const openWikiPopup = (map: MapLibreMap, entry: SpanishAmericasWikiEntry) => {
@@ -1183,12 +1328,15 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       zoomBy: (delta: number) => {
         const map = mapRef.current;
         if (!map) return;
-        map.easeTo({ zoom: map.getZoom() + delta, duration: 380 });
+        const zoom = map.getZoom() + delta;
+        noteManualZoom(zoom);
+        map.easeTo({ zoom, duration: 380 });
       },
       toggleTilt: () => {
         const map = mapRef.current;
         if (!map) return;
         const nextPitch = map.getPitch() > 25 ? 0 : 56;
+        noteManualTilt(nextPitch);
         map.easeTo({ pitch: nextPitch, duration: 550 });
       },
       orbitBy: (deltaBearing: number) => {
@@ -1196,32 +1344,28 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         if (!map) return;
         map.easeTo({
           bearing: map.getBearing() + deltaBearing,
-          pitch: Math.max(map.getPitch(), 42),
+          pitch: Math.max(
+            map.getPitch(),
+            Math.min(42, VANTAGE_TILT[vantagePresetRef.current])
+          ),
           duration: 500,
         });
       },
       resetNorth: () => {
         const map = mapRef.current;
         if (!map) return;
-        map.easeTo({ bearing: 0, pitch: 35, duration: 600 });
+        hasManualTiltRef.current = false;
+        map.easeTo({
+          bearing: 0,
+          pitch: Math.min(35, VANTAGE_TILT[vantagePresetRef.current]),
+          duration: 600,
+        });
       },
-      flyToRouteById: (routeId: string) => {
-        const map = mapRef.current;
-        if (!map) return;
-        for (const ev of eventsRef.current) {
-          const found = ev.routes.find((r) => r.id === routeId);
-          if (found) {
-            flyCameraToRoute(map, found);
-            return;
-          }
-        }
-      },
+      flyToRouteById: frameRoute,
       flyToMilestone: (milestone: TimelineMilestoneNote) => {
         const map = mapRef.current;
         if (!map) return;
-        beaconsRef.current.forEach((b) => b.popup.remove());
-        shipsRef.current.forEach((s) => s.popup.remove());
-        milestonePopupRef.current?.remove();
+        closeAllPopups();
 
         const popupEl = document.createElement('div');
         popupEl.className = 'atlas-popup-card';
@@ -1256,10 +1400,15 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         milestonePopupRef.current = popup;
 
         map.flyTo({
-          center: [milestone.location.lng, milestone.location.lat],
-          zoom: milestone.location.zoom,
-          pitch: milestone.location.pitch,
-          bearing: milestone.location.bearing,
+          ...toCameraOptions(
+            resolveVantageCamera(
+              milestone.location,
+              vantagePresetRef.current,
+              isMobileRef.current,
+              undefined,
+              isDrawerCollapsedRef.current
+            )
+          ),
           speed: 0.85,
           curve: 1.05,
           essential: true,
@@ -1269,6 +1418,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         const map = mapRef.current;
         if (!map) return;
 
+        directedYearRef.current = entry.year;
         openWikiPopup(map, entry);
 
         map.easeTo({
@@ -1287,7 +1437,10 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         map.flyTo({
           center: [lng, lat],
           zoom,
-          pitch: pitch ?? map.getPitch(),
+          pitch: Math.min(
+            pitch ?? map.getPitch(),
+            VANTAGE_TILT[vantagePresetRef.current]
+          ),
           bearing: bearing ?? map.getBearing(),
           speed: 0.9,
           curve: 1.3,
@@ -1302,7 +1455,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
 
       const map = new maplibregl.Map({
         container: containerRef.current,
-        minZoom: 1.5,
+        minZoom: 1.25,
         maxPitch: 80,
         aroundCenter: true,
         boxZoom: false,
@@ -1323,9 +1476,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         },
         style: CARTO_DARK_MATTER_GL_STYLE,
         center: [-24, 18],
-        zoom: 1.85,
-        pitch: 18,
-        bearing: 0,
+        ...getIntroCamera(isMobile),
       });
 
       // Tune scroll-wheel & pinch zoom to feel crisp and cursor-targeted like Google Earth
@@ -1364,6 +1515,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       const onPointerUp = () => {
         if (!geOrbitActive) return;
         geOrbitActive = false;
+        noteManualTilt(map.getPitch());
         map.dragPan.enable();
         canvasContainer.style.cursor = '';
       };
@@ -1374,10 +1526,45 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         const now = performance.now();
         if (now - lastRightClick < 340) {
           e.preventDefault();
-          map.easeTo({ zoom: map.getZoom() - 1.5, duration: 420 });
+          const zoom = map.getZoom() - 1.5;
+          noteManualZoom(zoom);
+          map.easeTo({ zoom, duration: 420 });
         }
         lastRightClick = now;
       };
+
+      // Year changes leave the camera alone while the reader is holding the globe. The release
+      // is heard on `window`, because it can happen over the panels.
+      let pointerCooldown = 0;
+      const onGlobeHeld = () => {
+        window.clearTimeout(pointerCooldown);
+        isUserPointerInteractingRef.current = true;
+      };
+      const onGlobeReleased = (e?: MouseEvent | TouchEvent) => {
+        if (!isUserPointerInteractingRef.current) return;
+        if (e && 'touches' in e && e.touches.length > 0) return;
+        window.clearTimeout(pointerCooldown);
+        pointerCooldown = window.setTimeout(() => {
+          isUserPointerInteractingRef.current = false;
+        }, POINTER_COOLDOWN_MS);
+      };
+      canvasContainer.addEventListener('mousedown', onGlobeHeld, { capture: true });
+      canvasContainer.addEventListener('touchstart', onGlobeHeld, {
+        capture: true,
+        passive: true,
+      });
+      map.on('dragstart', onGlobeHeld);
+      map.on('dragend', () => onGlobeReleased());
+      const releaseEvents = ['mouseup', 'touchend', 'touchcancel'] as const;
+      releaseEvents.forEach((type) => window.addEventListener(type, onGlobeReleased));
+
+      // Only gestures carry an original event; the app's own camera moves do not
+      map.on('pitchend', (e) => {
+        if (e.originalEvent) noteManualTilt(map.getPitch());
+      });
+      map.on('zoomend', (e) => {
+        if (e.originalEvent) noteManualZoom(map.getZoom());
+      });
 
       canvasContainer.addEventListener('mousedown', onPointerDown, {
         capture: true,
@@ -2197,8 +2384,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           layout: { 'line-join': 'round', 'line-cap': 'round' },
           paint: {
             'line-color': '#FFFFFF',
-            'line-width': 18,
-            'line-opacity': 0.01,
+            'line-width': 26,
+            'line-opacity': 0.001,
           },
         });
 
@@ -2282,8 +2469,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           layout: { 'line-join': 'round', 'line-cap': 'round' },
           paint: {
             'line-color': '#FFFFFF',
-            'line-width': 24,
-            'line-opacity': 0.01,
+            'line-width': 26,
+            'line-opacity': 0.001,
           },
         });
 
@@ -2417,7 +2604,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           },
         });
 
-        // Interactive Mouseover & Click-to-Fly on Travel Lines
+        // Hover previews a route on a mouse; a click or tap pins its card
+        const canHover = window.matchMedia('(hover: hover)').matches;
         const interactiveLineLayers = [
           'routes-hit-area',
           'era-sea-lanes-hit-area',
@@ -2431,8 +2619,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           }
 
           map.getCanvas().style.cursor = 'pointer';
-          const p = feat.properties;
-          const routeId = String(p.routeId || '');
+          if (inspectedRouteIdRef.current) return;
+          const routeId = String(feat.properties.routeId || '');
 
           // Still on the same line: slide the tooltip without re-rendering the globe component
           if (routeId === hoveredRouteIdRef.current && hoverTooltipRef.current) {
@@ -2443,33 +2631,11 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           }
           hoveredRouteIdRef.current = routeId;
 
-          if (map.getLayer('routes-hover-highlight')) {
-            map.setFilter('routes-hover-highlight', [
-              '==',
-              ['get', 'routeId'],
-              routeId,
-            ]);
-          }
-
+          highlightRoute(map, routeId);
           setHoveredRoute({
+            ...readRouteInfo(feat.properties),
             x: e.point.x,
             y: e.point.y,
-            routeId,
-            routeName: String(p.routeName || ''),
-            corridor: String(p.corridor || ''),
-            explorer: String(p.explorer || ''),
-            vesselName: String(p.vesselName || ''),
-            shipClass: String(p.shipClass || ''),
-            rigSummary: String(p.rigSummary || ''),
-            shipClassColor: String(p.shipClassColor || '#F4C430'),
-            shipClassLabel: String(p.shipClassLabel || getVesselClassLabel()),
-            cargo: String(p.cargo || ''),
-            powerLabel: String(p.powerLabel || ''),
-            yearDisplay: String(p.yearDisplay || ''),
-            color: String(p.color || '#F4C430'),
-            isSeaLane: Boolean(p.isSeaLane),
-            imageUrl: String(p.imageUrl || ''),
-            imageTitle: String(p.imageTitle || ''),
           });
         };
 
@@ -2477,38 +2643,15 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           hoveredRouteIdRef.current = '';
           setHoveredRoute(null);
           map.getCanvas().style.cursor = '';
-          if (map.getLayer('routes-hover-highlight')) {
-            map.setFilter('routes-hover-highlight', [
-              '==',
-              ['get', 'routeId'],
-              '',
-            ]);
-          }
+          highlightRoute(map, inspectedRouteIdRef.current);
         };
 
-        const handleRouteClick = (props: Record<string, unknown>) => {
-          const routeId = String(props.routeId || '');
-          const ownerEventIndex = Number(props.eventIndex ?? -1);
-          const isSeaLane = Boolean(props.isSeaLane);
-
-          // Find route and smoothly fly camera to frame it!
-          for (const ev of eventsRef.current) {
-            const matched = ev.routes.find((r) => r.id === routeId);
-            if (matched) {
-              if (isSeaLane && ownerEventIndex >= 0) {
-                onSelectIndexRef.current(ownerEventIndex);
-              } else {
-                flyCameraToRoute(map, matched);
-              }
-              return;
-            }
-          }
-        };
-
-        interactiveLineLayers.forEach((layerId) => {
-          map.on('mousemove', layerId, handleRouteHover);
-          map.on('mouseleave', layerId, handleRouteLeave);
-        });
+        if (canHover) {
+          interactiveLineLayers.forEach((layerId) => {
+            map.on('mousemove', layerId, handleRouteHover);
+            map.on('mouseleave', layerId, handleRouteLeave);
+          });
+        }
 
         const pointLayers = [
           'chapter-nodes-core',
@@ -2546,10 +2689,11 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
               pendingBeaconPopupRef.current = clickedIdx;
               onSelectIndexRef.current(clickedIdx);
             } else {
-              handleRouteClick(props);
+              inspectRoute(readRouteInfo(props));
             }
             return;
           }
+          setInspectedRoute(null);
         });
       });
 
@@ -2630,6 +2774,11 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         window.removeEventListener('mousemove', onPointerMove);
         window.removeEventListener('mouseup', onPointerUp);
         canvasContainer.removeEventListener('contextmenu', onContextMenu);
+        canvasContainer.removeEventListener('mousedown', onGlobeHeld, { capture: true });
+        canvasContainer.removeEventListener('touchstart', onGlobeHeld, { capture: true });
+        releaseEvents.forEach((type) => window.removeEventListener(type, onGlobeReleased));
+        window.clearTimeout(pointerCooldown);
+        isUserPointerInteractingRef.current = false;
 
         if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
         if (orbitFrameRef.current) cancelAnimationFrame(orbitFrameRef.current);
@@ -2637,10 +2786,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         if (settleTimer !== null) window.clearTimeout(settleTimer);
         if (prewarmTimerRef.current !== null) window.clearTimeout(prewarmTimerRef.current);
         fleetLoopRef.current = null;
-        shipsRef.current.forEach(({ marker, popup }) => {
-          popup.remove();
-          marker.remove();
-        });
+        shipsRef.current.forEach(({ marker }) => marker.remove());
         shipsRef.current = [];
         beaconsRef.current.forEach(({ marker, popup }) => {
           popup.remove();
@@ -2698,9 +2844,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         currentLng = normalizeLng(currentLng - dtSec * 4.8);
         map.jumpTo({
           center: [currentLng, 18],
-          zoom: 1.85,
-          pitch: 18,
-          bearing: 0,
+          ...getIntroCamera(isMobileRef.current),
         });
         orbitFrameRef.current = requestAnimationFrame(spinStep);
       };
@@ -2834,20 +2978,17 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         if (!wasOpen) {
           popup.setLngLat([beaconLng, beaconLat]).addTo(map);
         }
+        const chapterView = getChapterView(event);
         // If already viewing this high-zoom landmark, zoom in even closer onto the exact beacon!
         const alreadyFocusedHere =
-          map.getZoom() >= event.camera.zoom - 0.6 && event.camera.zoom >= 13;
+          map.getZoom() >= chapterView.zoom - 0.6 && event.camera.zoom >= 13;
         const nextZoom = alreadyFocusedHere
           ? Math.min(15.2, Math.max(map.getZoom() + 0.55, 14.9))
-          : event.camera.zoom;
+          : chapterView.zoom;
 
         map.flyTo({
-          center: alreadyFocusedHere
-            ? [beaconLng, beaconLat]
-            : [event.camera.lng, event.camera.lat],
+          ...toCameraOptions(chapterView),
           zoom: nextZoom,
-          pitch: event.camera.pitch,
-          bearing: event.camera.bearing,
           speed: nextZoom >= 13 ? 1.35 : 0.85,
           curve: 1.35,
           essential: true,
@@ -2965,7 +3106,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     const lastCameraNavTickRef = useRef(cameraNavTick);
     const hasInitialCameraEntryRef = useRef(false);
 
-    // 6. Camera Transition & Era-Reactive Sky (preserves user's chosen globe orientation & never yanks on year scrub!)
+    // 6. Camera Transition & Era-Reactive Sky. Year changes are handled in 6b.
     useEffect(() => {
       const map = mapRef.current;
       if (!map || !activeEvent || !hasEntered) return;
@@ -2977,15 +3118,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       const isInitialEntry = !hasInitialCameraEntryRef.current;
       hasInitialCameraEntryRef.current = true;
 
-      // Chapter cameras leave room for the desktop story panel. On a phone that pushes the
-      // landmark of a close-up chapter off the edge, so aim at the landmark instead, and
-      // lift it clear of the panels at the bottom.
-      const { camera, beaconCoord } = activeEvent;
-      const target = isMobile && beaconCoord && camera.zoom >= 4 ? beaconCoord : camera;
-      const framing = {
-        center: [target.lng, target.lat] as [number, number],
-        offset: [0, isMobile ? -window.innerHeight * 0.1 : 0] as [number, number],
-      };
+      const chapterView = getChapterView(activeEvent);
 
       const flyToChapter = () => {
         if (isExplicitRecenter || isInitialEntry) {
@@ -2995,32 +3128,24 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             orbitFrameRef.current = null;
           }
           // On first entry or explicit Recenter, glide smoothly to the chapter's showcase vantage
-          map.easeTo({
-            ...framing,
-            zoom: activeEvent.camera.zoom,
-            pitch: activeEvent.camera.pitch,
-            bearing: activeEvent.camera.bearing,
-            duration: 1200,
-            essential: true,
-          });
+          trackAutoView(chapterView);
+          map.easeTo({ ...toCameraOptions(chapterView), duration: 1200, essential: true });
         } else if (isExplicitChapterNav) {
           closeAllPopups();
           if (orbitFrameRef.current) {
             cancelAnimationFrame(orbitFrameRef.current);
             orbitFrameRef.current = null;
           }
-          // When explicitly stepping chapters, KEEP the user's chosen globe orientation (bearing & pitch)
+          // When explicitly stepping chapters, keep the reader's bearing, and their tilt if they set one
+          trackAutoView(chapterView, true);
           map.easeTo({
-            ...framing,
-            zoom: activeEvent.camera.zoom,
+            ...toCameraOptions(chapterView),
             bearing: map.getBearing(),
-            pitch: map.getPitch(),
+            pitch: hasManualTiltRef.current ? map.getPitch() : chapterView.pitch,
             duration: 1100,
             essential: true,
           });
         }
-        // When scrubbing the timeline year (neither recenter nor explicit chapter nav),
-        // leave the camera right where the user positioned it while highlighting events live!
 
         // Silently pre-warm browser cache with satellite tiles for adjacent chapters
         // so clicking Next/Prev glides in with minimal loading blocks
@@ -3037,11 +3162,11 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             (i) => i >= 0 && i < events.length
           );
           for (const nIdx of neighborIdxs) {
-            const cam = events[nIdx].camera;
-            const z = Math.max(2, Math.min(prewarm.maxZoom, Math.round(cam.zoom)));
+            const { center, zoom } = getChapterView(events[nIdx]);
+            const z = Math.max(2, Math.min(prewarm.maxZoom, Math.round(zoom)));
             const n = Math.pow(2, z);
-            const cx = Math.floor(((cam.lng + 180) / 360) * n);
-            const latRad = (cam.lat * Math.PI) / 180;
+            const cx = Math.floor(((center[0] + 180) / 360) * n);
+            const latRad = (center[1] * Math.PI) / 180;
             const cy = Math.floor(
               ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) /
                 2) *
@@ -3089,6 +3214,103 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       }
     }, [hasEntered, activeEvent, recenterTick, cameraNavTick]);
 
+    // 6b. Glide the globe with the timeline, toward where history is moving next
+    const glideYear = selectedYear ?? activeEvent?.year ?? 1492;
+    const glideStateRef = useRef({ year: glideYear, recenterTick, cameraNavTick, changedAt: 0 });
+    const glideFrameRef = useRef<number | null>(null);
+    useEffect(() => {
+      const last = glideStateRef.current;
+      const isYearChange = glideYear !== last.year;
+      // Chapter navigation also sets the year, and effect 6 has already started its flight
+      const isChapterFlight =
+        recenterTick !== last.recenterTick || cameraNavTick !== last.cameraNavTick;
+      const now = performance.now();
+      const isScrubbing = now - last.changedAt < SCRUB_GAP_MS;
+      glideStateRef.current = {
+        year: glideYear,
+        recenterTick,
+        cameraNavTick,
+        changedAt: isYearChange ? now : last.changedAt,
+      };
+      if (!isYearChange && !isChapterFlight) return;
+
+      // Only the newest year in a frame moves the camera
+      if (glideFrameRef.current !== null) cancelAnimationFrame(glideFrameRef.current);
+      glideFrameRef.current = null;
+      const isDirected = directedYearRef.current === glideYear;
+      directedYearRef.current = null;
+      if (isChapterFlight || isDirected || !hasEntered) return;
+
+      glideFrameRef.current = requestAnimationFrame(() => {
+        glideFrameRef.current = null;
+        const map = mapRef.current;
+        if (!map || !mapLoadedRef.current || isUserPointerInteractingRef.current) return;
+        const target = computeYearDrivenTarget(
+          eventsRef.current,
+          activeIndex,
+          glideYear,
+          vantagePresetRef.current,
+          isMobileRef.current,
+          isDrawerCollapsedRef.current
+        );
+        autoViewRef.current = { zoom: target.zoom, pitch: target.pitch };
+        // A jump across the timeline can cross the planet, so it gets longer than one press
+        const travelDeg =
+          map.getCenter().distanceTo(maplibregl.LngLat.convert(target.center)) / 111195;
+        map.easeTo({
+          ...toCameraOptions(target),
+          zoom: target.zoom + zoomBiasRef.current,
+          bearing: map.getBearing(),
+          pitch: hasManualTiltRef.current ? map.getPitch() : target.pitch,
+          duration: isScrubbing ? 160 : Math.min(1100, 480 + Math.max(0, travelDeg - 12) * 7),
+          easing: (t) => 1 - Math.pow(1 - t, 3),
+          essential: true,
+        });
+      });
+    }, [glideYear, hasEntered, recenterTick, cameraNavTick]);
+
+    useEffect(
+      () => () => {
+        if (glideFrameRef.current !== null) cancelAnimationFrame(glideFrameRef.current);
+        glideFrameRef.current = null;
+      },
+      []
+    );
+
+    // 6c. Move to the same chapter or year at the newly chosen altitude
+    const lastVantagePresetRef = useRef(vantagePreset);
+    useEffect(() => {
+      if (lastVantagePresetRef.current === vantagePreset) return;
+      lastVantagePresetRef.current = vantagePreset;
+      const map = mapRef.current;
+      if (!map || !activeEvent || !hasEntered) return;
+      const view =
+        glideYear === activeEvent.year
+          ? getChapterView(activeEvent)
+          : computeYearDrivenTarget(
+              events,
+              activeIndex,
+              glideYear,
+              vantagePreset,
+              isMobile,
+              isDrawerCollapsed
+            );
+      trackAutoView(view);
+      map.easeTo({ ...toCameraOptions(view), duration: 900, essential: true });
+    }, [vantagePreset]);
+
+    // On a phone the open story drawer covers the globe and the pinned card
+    useEffect(() => {
+      if (isMobile && !isDrawerCollapsed) setInspectedRoute(null);
+    }, [isMobile, isDrawerCollapsed]);
+
+    // 6d. Keep the pinned route lit on the globe
+    useEffect(() => {
+      if (mapRef.current && mapLoadedRef.current) {
+        highlightRoute(mapRef.current, inspectedRoute?.routeId ?? '');
+      }
+    }, [inspectedRoute]);
+
     // 7. Route Lines, Motion Gradient, Explorer Line Labels & Sailing Fleet Engine
     useEffect(() => {
       const map = mapRef.current;
@@ -3104,10 +3326,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           cometCtx.setTransform(1, 0, 0, 1, 0, 0);
           cometCtx.clearRect(0, 0, cometCanvas.width, cometCanvas.height);
         }
-        shipsRef.current.forEach(({ marker, popup }) => {
-          popup.remove();
-          marker.remove();
-        });
+        shipsRef.current.forEach(({ marker }) => marker.remove());
         shipsRef.current = [];
       };
 
@@ -3280,15 +3499,15 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           features: seaLaneFeatures,
         });
 
-        // Spawn Live Sailing Vessels (Clicking any vessel flies camera to it & opens manifest!)
+        // Spawn Live Sailing Vessels (clicking any vessel opens its card)
         const managedShips: ManagedShip[] = [];
 
         const createVesselMarker = (
           route: RouteLine,
           ownerEvent: HistoricalEvent,
           densified: [number, number][],
+          info: RouteInfo,
           isFeatured: boolean,
-          eraWindowLabel: string,
           idxSeed: number
         ) => {
           const vessel = route.vessel;
@@ -3339,64 +3558,6 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             );
           }
 
-          const corridor = ROUTE_CORRIDORS[route.id] ?? route.name;
-          const gallery = getChapterGallery(ownerEvent.id);
-          const routePos = Math.max(
-            0,
-            ownerEvent.routes.findIndex((rt) => rt.id === route.id)
-          );
-          const shipImg =
-            gallery.length > 0
-              ? gallery[(routePos + 1) % gallery.length] ?? gallery[0]
-              : undefined;
-
-          const shipClassInfo = resolveRouteShipClassInfo(
-            route.id,
-            vessel.vesselKind,
-            vessel.power
-          );
-
-          const popupEl = document.createElement('div');
-          popupEl.className = 'atlas-popup-card';
-          popupEl.innerHTML = `
-            ${
-              shipImg
-                ? `<img src="${shipImg.url}" alt="${shipImg.title.replace(/"/g, '&quot;')}" loading="lazy" onload="this.style.objectFit=(this.naturalWidth/Math.max(1,this.naturalHeight)<1.25)?'contain':'cover'" onerror="this.style.display='none'" style="width: 100%; height: 120px; object-fit: contain; object-position: center 28%; background: #060B15; border-radius: 8px; margin-bottom: 6px; border: 1px solid rgba(255,255,255,0.14); display: block;" />`
-                : ''
-            }
-            <div style="font-family: ui-monospace, monospace; font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: ${color}; font-weight: 700;">
-              ${powerMeta.shortLabel} · ${eraWindowLabel}
-            </div>
-            <div style="font-family: Cinzel, Georgia, serif; font-size: 13.5px; font-weight: 700; color: #FFFFFF; margin-top: 2px;">
-              ${vessel.vesselName}
-            </div>
-            <div style="margin-top: 5px; padding: 4px 7px; border-radius: 7px; background: ${shipClassInfo.accentColor}22; border: 1px solid ${shipClassInfo.accentColor}66;">
-              <div style="font-family: ui-monospace, monospace; font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: ${shipClassInfo.accentColor};">
-                ${getVesselClassLabel(vessel.vesselKind)}: ${shipClassInfo.shipClass}
-              </div>
-              <div style="font-size: 9.5px; color: rgba(255,248,231,0.88); margin-top: 1px;">
-                ${shipClassInfo.rigSummary}
-              </div>
-            </div>
-            <div style="font-size: 11px; font-weight: 600; color: #F4C430; margin-top: 4px;">
-              ${vessel.character}
-            </div>
-            <div style="font-size: 10px; color: rgba(232,223,202,0.82); margin-top: 3px;">
-              ${corridor}
-            </div>
-            <div style="font-size: 10.5px; line-height: 1.4; color: #5CE1E6; margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.1);">
-              <strong>Cargo / Mission:</strong> ${vessel.cargoOrRiches}
-            </div>
-          `;
-
-          const popup = new maplibregl.Popup({
-            offset: 14,
-            closeButton: true,
-            closeOnClick: false,
-            maxWidth: '275px',
-            className: 'atlas-dark-popup',
-          }).setDOMContent(popupEl);
-
           const initialSample = sampleVesselPosition(
             densified,
             segLengths,
@@ -3415,22 +3576,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
 
           el.addEventListener('click', (e) => {
             e.stopPropagation();
-            const wasOpen = popup.isOpen();
-            beaconsRef.current.forEach((b) => b.popup.remove());
-            shipsRef.current.forEach((s) => s.popup.remove());
-            const lngLat = marker.getLngLat();
-            if (!wasOpen) {
-              popup.setLngLat(lngLat).addTo(map);
-            }
-            // Click-to-fly camera directly toward this moving ship!
-            map.flyTo({
-              center: [lngLat.lng, lngLat.lat],
-              zoom: Math.max(map.getZoom(), 4.8),
-              pitch: Math.max(map.getPitch(), 48),
-              speed: 0.9,
-              curve: 1.3,
-              essential: true,
-            });
+            inspectRoute(info);
           });
 
           // Spawn historically accurate 3D ship models (and multi-ship convoys!) in Three.js
@@ -3477,7 +3623,6 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
 
           managedShips.push({
             marker,
-            popup,
             coords: densified,
             segLengths,
             totalLength,
@@ -3549,15 +3694,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         });
 
         if (showSeaLanes) {
-          preparedActive.forEach(({ route, densified }, i) => {
-            createVesselMarker(
-              route,
-              activeEvent,
-              densified,
-              true,
-              activeEvent.yearDisplay,
-              i
-            );
+          preparedActive.forEach(({ route, densified, props }, i) => {
+            createVesselMarker(route, activeEvent, densified, props, true, i);
           });
         }
 
@@ -3679,9 +3817,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
               ) {
                 s.lastX = leadPt.x;
                 s.lastY = leadPt.y;
-                const lngLat: [number, number] = [scratch.lng, scratch.lat];
-                s.marker.setLngLat(lngLat);
-                if (s.popup.isOpen()) s.popup.setLngLat(lngLat);
+                s.marker.setLngLat([scratch.lng, scratch.lat]);
               }
 
               // Compute projected screen pose + horizon occlusion for every 3D ship in this squadron
@@ -3880,7 +4016,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
     useEffect(() => {
       setSelectedHotspotId(null);
       setSubStageLightboxImg(null);
-      if (activeEvent?.id === 'conquest-of-hispaniola-1493') {
+      setInspectedRoute(null);
+      if (activeEvent?.id === HISPANIOLA_CHAPTER_ID) {
         setShowHispaniolaInfographic(true);
       }
     }, [activeEvent?.id, recenterTick]);
@@ -3909,10 +4046,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
             hasEntered
           ) {
             map.flyTo({
-              center: [activeEvent.camera.lng, activeEvent.camera.lat],
-              zoom: activeEvent.camera.zoom,
-              pitch: activeEvent.camera.pitch,
-              bearing: activeEvent.camera.bearing,
+              ...toCameraOptions(getChapterView(activeEvent)),
               speed: 0.9,
               curve: 1.35,
               essential: true,
@@ -3948,9 +4082,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           })),
         });
 
-        beaconsRef.current.forEach((b) => b.popup.remove());
-        shipsRef.current.forEach((s) => s.popup.remove());
-        milestonePopupRef.current?.remove();
+        closeAllPopups();
 
         map.flyTo({
           center: [activeSubStage.camera.lng, activeSubStage.camera.lat],
@@ -4030,7 +4162,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         }
 
         // B. Project Hispaniola Over-the-Island Infographic Hotspots & SVG Leader Lines
-        const showHisp = isHispaniolaChapter && showHispaniolaInfographic;
+        const showHisp =
+          isHispaniolaChapter && showHispaniolaInfographic && zoom >= HISPANIOLA_CHIPS_MIN_ZOOM;
         for (const hs of HISPANIOLA_INFOGRAPHIC_HOTSPOTS) {
           const pinEl = hispaniolaPinRefs.current[hs.id];
           const chipEl = hispaniolaChipRefs.current[hs.id];
@@ -4107,8 +4240,8 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           const t = clamp01((x - edge0) / (edge1 - edge0));
           return t * t * (3 - 2 * t);
         };
-        // Far fade-in (zoom 2.6 -> 4.2), Near clip-out (zoom 10.2 -> 12.6)
-        const farFade = smoothstep(2.6, 4.2, zoom);
+        // Far fade-in (zoom 1.2 -> 2.3, full by the closest orbital view), Near clip-out (zoom 10.2 -> 12.6)
+        const farFade = smoothstep(1.2, 2.3, zoom);
         const nearFade = 1 - smoothstep(10.2, 12.6, zoom);
         const zoomOpacity = farFade * nearFade;
         // Smooth growth as you zoom closer (0.62 at zoom 3.5 -> 1.48 at zoom 10.5 -> 1.72 while clipping out)
@@ -4117,18 +4250,14 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           clamp01((zoom - 3.5) / 7.0) * 0.86 +
           smoothstep(10.2, 12.6, zoom) * 0.24;
 
+        const shown: { el: HTMLButtonElement; x: number; y: number; scale: number }[] = [];
         for (const pin of activeGeoPhotoPins) {
           const el = geoPhotoPinRefs.current[pin.id];
           if (!el) continue;
-          if (zoomOpacity <= 0.02) {
-            el.style.display = 'none';
-            continue;
-          }
-          const occluded =
-            isBehindGlobe(map, new maplibregl.LngLat(pin.lng, pin.lat));
           const pt = map.project([pin.lng, pin.lat]);
           if (
-            occluded ||
+            zoomOpacity <= 0.02 ||
+            isBehindGlobe(map, new maplibregl.LngLat(pin.lng, pin.lat)) ||
             pt.x < leftSafeX - 20 ||
             pt.x > w - 24 ||
             pt.y < 85 ||
@@ -4141,21 +4270,45 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
           const depthRatio = clamp01((pt.y - 80) / Math.max(1, h - 160));
           const pitchDepthBoost =
             1 + (pitch / 60) * ((depthRatio - 0.5) * 0.26);
-          const finalScale = Math.max(
-            0.52,
-            Math.min(1.85, zoomScale * pitchDepthBoost)
-          );
+          const scale = Math.max(0.52, Math.min(1.85, zoomScale * pitchDepthBoost));
+          shown.push({ el, x: pt.x, y: pt.y, scale });
+        }
 
-          el.style.display = 'flex';
-          el.style.opacity = zoomOpacity.toFixed(3);
-          el.style.pointerEvents = zoomOpacity < 0.15 ? 'none' : 'auto';
-          el.style.zIndex = String(Math.round(pt.y));
-          el.style.transformOrigin = 'bottom center';
-          el.style.transform = `translate3d(${Math.round(
-            pt.x
-          )}px, ${Math.round(pt.y)}px, 0) translate(-50%, -100%) scale(${finalScale.toFixed(
-            3
-          )}) perspective(480px) rotateX(${pitchTilt.toFixed(1)}deg)`;
+        // Cards that would cover each other line up in a row, each tied to its own ground point
+        shown.sort((a, b) => a.x - b.x);
+        for (let start = 0; start < shown.length; ) {
+          const { scale } = shown[start];
+          const spacing = (PHOTO_CARD.width + PHOTO_CARD.gap) * scale;
+          let end = start + 1;
+          while (
+            end < shown.length &&
+            shown[end].x - shown[end - 1].x < spacing &&
+            Math.abs(shown[end].y - shown[end - 1].y) < PHOTO_CARD.height * scale
+          ) {
+            end++;
+          }
+          const row = shown.slice(start, end);
+          const middle = row.reduce((sum, pin) => sum + pin.x, 0) / row.length;
+          row.forEach(({ el, x, y }, i) => {
+            const shift = (middle + (i - (row.length - 1) / 2) * spacing - x) / scale;
+            const lean = Math.atan(shift / PHOTO_CARD.stem);
+            const [card, stem] = el.children as unknown as HTMLElement[];
+            card.style.translate = `${shift.toFixed(1)}px`;
+            stem.style.transform = `skewX(${(-lean).toFixed(3)}rad)`;
+            stem.style.width = `${(2 / Math.cos(lean)).toFixed(1)}px`;
+
+            el.style.display = 'flex';
+            el.style.opacity = zoomOpacity.toFixed(3);
+            el.inert = zoomOpacity < 0.15;
+            el.style.zIndex = String(Math.round(y));
+            el.style.transformOrigin = 'bottom center';
+            el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(
+              y
+            )}px, 0) translate(-50%, -100%) scale(${scale.toFixed(
+              3
+            )}) perspective(480px) rotateX(${pitchTilt.toFixed(1)}deg)`;
+          });
+          start = end;
         }
       };
 
@@ -4319,9 +4472,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       const map = mapRef.current;
       setSelectedHotspotId(hotspot.id);
       if (!map) return;
-      beaconsRef.current.forEach((b) => b.popup.remove());
-      shipsRef.current.forEach((s) => s.popup.remove());
-      milestonePopupRef.current?.remove();
+      closeAllPopups();
       map.flyTo({
         center: [hotspot.lng, hotspot.lat],
         zoom: hotspot.zoomTarget.zoom,
@@ -4337,11 +4488,10 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
       const map = mapRef.current;
       setSelectedHotspotId(null);
       if (!map || !activeEvent) return;
+      // The infographic is drawn around the whole island, so it keeps the island's own zoom
       map.flyTo({
-        center: [activeEvent.camera.lng, activeEvent.camera.lat],
+        ...toCameraOptions(getChapterView(activeEvent)),
         zoom: activeEvent.camera.zoom,
-        pitch: activeEvent.camera.pitch,
-        bearing: activeEvent.camera.bearing,
         speed: 0.85,
         curve: 1.35,
         essential: true,
@@ -4388,6 +4538,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
                   geoPhotoPinRefs.current[pin.id] = el;
                 }}
                 onClick={() => {
+                  setInspectedRoute(null);
                   const map = mapRef.current;
                   if (map && pin.zoomTarget) {
                     map.flyTo({
@@ -4409,10 +4560,12 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
                 }}
                 style={{ display: 'none' }}
                 title={`${pin.title} (${pin.year}) — Click to fly & enlarge archival plate`}
-                className="group pointer-events-auto absolute top-0 left-0 flex cursor-pointer flex-col items-center focus:outline-none"
+                // Only the card takes taps: it is at least 54px square at the smallest scale, and
+                // the rest of the button can lie over a neighboring pin's card
+                className="group pointer-events-none absolute top-0 left-0 flex cursor-pointer touch-manipulation flex-col items-center focus:outline-none"
               >
                 <div
-                  className="w-[104px] overflow-hidden rounded-xl border-2 bg-[#070D19]/95 shadow-[0_14px_30px_rgba(0,0,0,0.8)] transition duration-200 group-hover:scale-125 group-hover:z-50"
+                  className="pointer-events-auto w-[104px] overflow-hidden rounded-xl border-2 bg-[#070D19]/95 shadow-[0_14px_30px_rgba(0,0,0,0.8)] transition duration-200 group-hover:scale-125 group-hover:z-50"
                   style={{ borderColor: pin.color }}
                 >
                   <ArchivalImageFrame
@@ -4434,7 +4587,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
                 </div>
                 {/* Glowing 3D Anchor Stem & Ground Contact Dot */}
                 <span
-                  className="h-5 w-[2px]"
+                  className="h-5 w-[2px] origin-bottom"
                   style={{
                     background: `linear-gradient(to bottom, ${pin.color}, rgba(255,255,255,0.9))`,
                     boxShadow: `0 0 8px ${pin.color}`,
@@ -4961,7 +5114,7 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
         )}
 
         {/* Floating Johnny Harris-style Travel Line Explorer Hover Tooltip */}
-        {hoveredRoute && (
+        {hoveredRoute && !inspectedRoute && (
           <div
             ref={hoverTooltipRef}
             className="pointer-events-none fixed z-50 max-w-xs rounded-xl border border-white/20 bg-[#080E1A]/95 px-3.5 py-2.5 text-left shadow-2xl backdrop-blur-xl"
@@ -5036,9 +5189,104 @@ export const AtlasGlobe = memo(forwardRef<AtlasGlobeHandle, AtlasGlobeProps>(
               </p>
             )}
             <p className="mt-1.5 border-t border-white/10 pt-1 text-[9px] font-medium uppercase tracking-wider text-white/55">
-              Click line to fly camera to route ⌖
+              Click to keep this card open
             </p>
           </div>
+        )}
+
+        {/* Pinned Route & Vessel Card: opened by tapping a route line or a vessel */}
+        {hasEntered && inspectedRoute && (
+          <section
+            aria-label={`Route: ${inspectedRoute.routeName}`}
+            className="pointer-events-auto fixed inset-x-3 bottom-[calc(var(--timeline-height,11rem)+env(safe-area-inset-bottom)+0.9rem)] z-40 flex max-h-[46dvh] flex-col overflow-hidden rounded-2xl border bg-[#0B111E]/75 text-left shadow-[0_18px_50px_rgba(0,0,0,0.6)] backdrop-blur-2xl backdrop-saturate-150 md:right-4 md:left-auto md:w-[22rem] xl:right-[13.5rem]"
+            style={{ borderColor: `${inspectedRoute.color}66` }}
+          >
+            <div className="flex items-start gap-3 p-3 pb-0">
+              {inspectedRoute.imageUrl && (
+                <ArchivalImageFrame
+                  src={inspectedRoute.imageUrl}
+                  alt={inspectedRoute.imageTitle || inspectedRoute.explorer}
+                  className="h-16 w-16 shrink-0 rounded-xl border border-white/15"
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <p
+                  className="font-mono text-[9.5px] font-bold uppercase tracking-[0.1em]"
+                  style={{ color: inspectedRoute.color }}
+                >
+                  {inspectedRoute.powerLabel} · {inspectedRoute.yearDisplay}
+                </p>
+                <h4 className="mt-0.5 line-clamp-2 font-serif text-sm leading-snug font-bold text-white">
+                  {inspectedRoute.vesselName}
+                </h4>
+                {inspectedRoute.explorer !== inspectedRoute.vesselName && (
+                  <p className="mt-0.5 line-clamp-2 text-[11px] font-semibold text-[#F4C430]">
+                    {inspectedRoute.explorer}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectedRoute(null)}
+                aria-label="Close route card"
+                className="-mt-1 -mr-1 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-xl leading-none text-white/75 transition hover:bg-white/15 hover:text-white"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2">
+              {inspectedRoute.shipClass && (
+                <div
+                  className="rounded-xl border px-2.5 py-1.5"
+                  style={{
+                    backgroundColor: `${inspectedRoute.shipClassColor}1F`,
+                    borderColor: `${inspectedRoute.shipClassColor}66`,
+                  }}
+                >
+                  <p
+                    className="font-mono text-[9.5px] font-extrabold uppercase tracking-wide"
+                    style={{ color: inspectedRoute.shipClassColor }}
+                  >
+                    {inspectedRoute.shipClassLabel}: {inspectedRoute.shipClass}
+                  </p>
+                  {inspectedRoute.rigSummary && (
+                    <p className="mt-0.5 text-[10px] text-[#FFF8E7]/90">
+                      {inspectedRoute.rigSummary}
+                    </p>
+                  )}
+                </div>
+              )}
+              <p className="mt-2 text-[11px] text-[#E8DFCA]">{inspectedRoute.corridor}</p>
+              {inspectedRoute.cargo && (
+                <p className="mt-1.5 text-[11px] text-[#5CE1E6]">
+                  {inspectedRoute.shipClass && (
+                    <span className="text-white/60">Cargo and mission: </span>
+                  )}
+                  {inspectedRoute.cargo}
+                </p>
+              )}
+            </div>
+
+            <div className="flex gap-2 p-3">
+              <button
+                type="button"
+                onClick={() => frameRoute(inspectedRoute.routeId)}
+                className="min-h-11 flex-1 cursor-pointer rounded-xl border border-[#F4C430]/50 bg-[#F4C430]/15 px-3 text-xs font-bold text-[#F4C430] transition hover:bg-[#F4C430]/30"
+              >
+                ⌖ Frame Route
+              </button>
+              {inspectedRoute.isSeaLane && inspectedRoute.eventIndex >= 0 && (
+                <button
+                  type="button"
+                  onClick={() => onSelectIndex(inspectedRoute.eventIndex)}
+                  className="min-h-11 flex-1 cursor-pointer rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-bold text-white transition hover:bg-white/20"
+                >
+                  Open Chapter
+                </button>
+              )}
+            </div>
+          </section>
         )}
       </div>
     );
