@@ -48,7 +48,7 @@ export interface AncientDnaPlot {
 export interface AncientDnaHaplogroupPanelProps {
   /** Year on the app's timeline. Negative means BCE. Without it, the timeline filter is hidden. */
   currentYear?: number;
-  /** ID of the plot that the globe shows now, or null. */
+  /** ID of the ancient DNA plot that the globe shows now, or null. */
   activePlotId?: string | null;
   /** Puts a plot on the globe, or removes it with null. */
   onPlotOnGlobe: (plot: AncientDnaPlot | null) => void;
@@ -975,6 +975,20 @@ export const AncientDnaHaplogroupPanel: React.FC<AncientDnaHaplogroupPanelProps>
       <div className="shrink-0 border-b border-white/[0.08] px-3 py-1.5">
         <Segments label="View" value={view} onChange={setView} options={VIEW_OPTIONS} />
       </div>
+      {/* The plotted branch or filter may no longer be the one selected here, for example after
+          the modal reopens, so clearing the globe can't depend on the selection. */}
+      {activePlotId !== null && (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#34D399]/[0.07] px-4 font-sans text-[13.5px] text-[#D5F7E9] md:py-1.5">
+          <span className="min-w-0">Dig sites are on the globe</span>
+          <button
+            type="button"
+            onClick={() => onPlotOnGlobe(null)}
+            className={`min-h-[44px] shrink-0 rounded-sm font-semibold text-[#5CE1E6] transition hover:text-white md:min-h-0 ${FOCUS}`}
+          >
+            Clear globe
+          </button>
+        </div>
+      )}
       {view === 'tree' ? (
         <TreeView
           tree={tree}

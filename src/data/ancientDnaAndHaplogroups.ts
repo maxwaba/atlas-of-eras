@@ -1988,7 +1988,7 @@ export const Y_DNA_PHYLOGENY: HaplogroupNode[] = [
   },
   {
     id: 'y-I1', parentId: 'y-IJ', label: 'I1', definingMutation: 'M253', ageKa: 27,
-    originLabel: 'Scandinavia', originCoord: [14, 57.5], color: '#93C5FD',
+    originLabel: 'Europe, expanded from Scandinavia', originCoord: [14, 57.5], color: '#93C5FD',
     story: 'The most common line in Sweden. All living carriers descend from one man of about 4,600 years ago. It spread with Germanic-speaking peoples and Vikings.',
     dispersalPath: [[47, 35], [38, 40], [27, 43], [20, 49], [11, 53], [10, 56.5], [14, 57.5]], sidePaths: [[[10, 56.5], [6.5, 52.5], [0, 52.5]]], wikiSlug: 'Haplogroup_I-M253',
   },
@@ -2036,7 +2036,7 @@ export const Y_DNA_PHYLOGENY: HaplogroupNode[] = [
   },
   {
     id: 'y-P', parentId: 'y-K', label: 'P', definingMutation: 'P295 / M45', ageKa: 45,
-    originLabel: 'Southeast or Central Asia', originCoord: [87, 50], color: '#F9A8D4',
+    originLabel: 'Southeast or Central Asia, shown here in the Altai', originCoord: [87, 50], color: '#F9A8D4',
     story: 'The parent of Q and R. The two Yana men, who lived in the Arctic 32,000 years ago, belonged to P1, just before Q and R separated.',
     dispersalPath: [[68, 33], [71, 41], [79, 47], [87, 50]], sidePaths: [[[87, 50], [105, 58], [125, 67], [135.4, 70.7]]], wikiSlug: 'Haplogroup_P1_(Y-DNA)',
   },
